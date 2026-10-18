@@ -107,6 +107,15 @@ builder.Services
     })
     .RedactLoggedHeaders(new[] { "Authorization" });
 
+builder.Services
+    .AddHttpClient<SuppliersApiClient>(client =>
+    {
+        client.BaseAddress = apiUri;
+        client.Timeout = TimeSpan.FromSeconds(90);
+        client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+    })
+    .RedactLoggedHeaders(new[] { "Authorization" });
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

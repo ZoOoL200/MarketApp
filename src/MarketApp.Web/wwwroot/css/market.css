@@ -989,3 +989,217 @@ a {
         width: 100%;
     }
 }
+
+/* Supplier management */
+
+.suppliers-actions,
+.supplier-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.supplier-editor {
+    margin-block-end: 24px;
+    padding: clamp(18px, 3vw, 28px);
+    background: var(--market-surface);
+    border: 1px solid var(--market-border);
+    border-radius: var(--market-radius);
+}
+
+    .supplier-editor h2 {
+        margin-block: 0 24px;
+        font-size: 1.2rem;
+    }
+
+    .supplier-editor fieldset {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
+.supplier-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 24px;
+}
+
+    .supplier-form-grid .market-field {
+        min-width: 0;
+        margin: 0;
+    }
+
+.supplier-form-wide {
+    grid-column: 1 / -1;
+}
+
+.supplier-editor textarea {
+    resize: vertical;
+}
+
+.supplier-editor .validation-message {
+    margin-block-start: 8px;
+    color: var(--market-danger);
+}
+
+.supplier-editor .invalid {
+    border-color: var(--market-danger);
+}
+
+.supplier-active-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-block-start: 24px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .supplier-active-option input {
+        width: 20px;
+        height: 20px;
+        accent-color: var(--market-primary);
+    }
+
+.supplier-editor-actions {
+    margin-block-start: 24px;
+    padding-block-start: 20px;
+    border-block-start: 1px solid var(--market-border);
+}
+
+.suppliers-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-block-end: 22px;
+}
+
+.suppliers-filter {
+    width: min(100%, 280px);
+}
+
+    .suppliers-filter label {
+        display: block;
+        margin-block-end: 8px;
+        font-weight: 600;
+    }
+
+.suppliers-toolbar p {
+    margin: 0;
+    padding-block-end: 12px;
+}
+
+.suppliers-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.supplier-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 22px;
+    background: var(--market-surface);
+    border: 1px solid var(--market-border);
+    border-radius: var(--market-radius);
+}
+
+.supplier-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.supplier-code {
+    color: var(--market-muted);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.supplier-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+    .supplier-status.is-active {
+        color: #135d48;
+        background: #eaf5ee;
+    }
+
+    .supplier-status.is-inactive {
+        color: #675d51;
+        background: #f2eee7;
+    }
+
+.supplier-card h2 {
+    margin-block: 18px;
+    font-size: 1.15rem;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+.supplier-details {
+    display: grid;
+    gap: 14px;
+    margin: 0 0 24px;
+}
+
+    .supplier-details dt {
+        margin-block-end: 4px;
+        color: var(--market-muted);
+        font-size: 0.85rem;
+        font-weight: 400;
+    }
+
+    .supplier-details dd {
+        margin: 0;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+    }
+
+.supplier-card > button {
+    width: 100%;
+    margin-block-start: auto;
+}
+
+.suppliers-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-block-start: 28px;
+}
+
+@media (max-width: 1100px) {
+    .suppliers-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .suppliers-grid,
+    .supplier-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .supplier-card {
+        padding: 18px;
+    }
+
+    .suppliers-filter {
+        width: 100%;
+    }
+}
