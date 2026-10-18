@@ -17,9 +17,12 @@ public class InventoryLocationService : IInventoryLocationService
     }
 
     public async Task<PagedResult<InventoryLocationDto>> GetPageAsync(
-        InventoryLocationQueryDto query,
-        CancellationToken cancellationToken = default)
+    InventoryLocationQueryDto query,
+    CancellationToken cancellationToken = default)
     {
+        var search = query.Search?.Trim().ToLowerInvariant()
+            ?? string.Empty;
+
         var page = await _unitOfWork.InventoryLocations.GetPageAsync(
             pageNumber: query.PageNumber,
             pageSize: query.PageSize,
@@ -28,9 +31,17 @@ public class InventoryLocationService : IInventoryLocationService
                 .ThenBy(l => l.Id),
             predicate: l =>
                 (!query.BranchId.HasValue ||
-                    l.BranchId == query.BranchId.Value) &&
+                    l.BranchId == query.BranchId.Value)
+                &&
+                (!query.CentralOnly ||
+                    l.BranchId == null)
+                &&
                 (!query.IsActive.HasValue ||
-                    l.IsActive == query.IsActive.Value),
+                    l.IsActive == query.IsActive.Value)
+                &&
+                (search == string.Empty ||
+                    l.Name.ToLower().Contains(search) ||
+                    l.Code.ToLower().Contains(search)),
             includes: [l => l.Branch!],
             cancellationToken: cancellationToken);
 

@@ -13,4 +13,9 @@ public class InventoryLocationQueryDto
     public Guid? BranchId { get; set; }
 
     public bool? IsActive { get; set; }
+
+    public bool CentralOnly { get; set; }
+
+    [StringLength(200)]
+    public string? Search { get; set; }
 }
