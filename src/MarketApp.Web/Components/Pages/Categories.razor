@@ -1,0 +1,506 @@
+﻿@page "/categories"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+@implements IDisposable
+
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Models.Categories
+@using MarketApp.Web.Services
+
+@inject CategoriesApiClient CategoriesApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>التصنيفات | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المنتجات</p>
+            <h1>التصنيفات</h1>
+            <p class="market-muted">
+                نظّم المنتجات في تصنيفات واضحة وسهلة الوصول.
+            </p>
+        </div>
+
+        <div class="categories-actions">
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled="@(_busy || EditorOpen)"
+                    @onclick="RefreshAsync">
+                تحديث
+            </button>
+
+            <button type="button"
+                    class="market-button"
+                    disabled="@(_busy || !_loaded || EditorOpen)"
+                    @onclick="StartCreate">
+                إضافة تصنيف
+            </button>
+        </div>
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error"
+             role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_success is not null)
+    {
+        <div class="categories-alert categories-alert-success"
+             role="status">
+            @_success
+        </div>
+    }
+
+    @if (_busy)
+    {
+        <p class="market-muted" role="status">
+            جارٍ تنفيذ الطلب...
+        </p>
+    }
+
+    @if (_showForm && _loaded)
+    {
+        <section class="category-editor"
+                 aria-labelledby="category-editor-title">
+
+            <h2 id="category-editor-title">
+                @(_editingId.HasValue ? "تعديل التصنيف" : "إضافة تصنيف")
+            </h2>
+
+            <EditForm Model="@_model"
+                      OnValidSubmit="SaveAsync"
+                      @key="_model">
+
+                <DataAnnotationsValidator />
+
+                <fieldset disabled="@_busy">
+                    <div class="market-field">
+                        <label for="category-name">اسم التصنيف</label>
+
+                        <InputText id="category-name"
+                                   class="market-input"
+                                   @bind-Value="_model.Name"
+                                   maxlength="100"
+                                   autocomplete="off"
+                                   dir="auto" />
+
+                        <ValidationMessage For="@(() => _model.Name)" />
+
+                        <p class="market-field-hint">
+                            مثال: المشروبات، المواد الغذائية، المنظفات.
+                        </p>
+                    </div>
+
+                    <div class="categories-actions">
+                        <button type="submit" class="market-button">
+                            @(_busy ? "جارٍ الحفظ..." : "حفظ")
+                        </button>
+
+                        <button type="button"
+                                class="market-button market-button-secondary"
+                                @onclick="CloseEditor">
+                            إلغاء
+                        </button>
+                    </div>
+                </fieldset>
+            </EditForm>
+        </section>
+    }
+
+    @if (_deleteTarget is not null && _loaded)
+    {
+        <section class="category-delete"
+                 aria-labelledby="category-delete-title">
+
+            <h2 id="category-delete-title">تأكيد حذف التصنيف</h2>
+
+            <p>
+                هل تريد حذف التصنيف
+                <strong><bdi>@_deleteTarget.Name</bdi></strong>؟
+            </p>
+
+            <p class="market-muted">
+                لا يمكن حذف تصنيف مرتبط بمنتجات.
+                انقل المنتجات إلى تصنيف آخر أولاً.
+            </p>
+
+            <div class="categories-actions">
+                <button type="button"
+                        class="market-button category-delete-button"
+                        disabled="@_busy"
+                        @onclick="DeleteAsync">
+                    تأكيد الحذف
+                </button>
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@_busy"
+                        @onclick="CloseEditor">
+                    إلغاء
+                </button>
+            </div>
+        </section>
+    }
+
+    @if (_loaded)
+    {
+        @if (_categories.Count == 0)
+        {
+            <div class="products-message">
+                <h2>لا توجد تصنيفات بعد</h2>
+                <p class="market-muted">
+                    أضف أول تصنيف، ثم استخدمه عند إنشاء المنتجات.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="categories-table-container">
+                <table class="categories-table">
+                    <caption>
+                        التصنيفات المسجلة: @_categories.Count
+                    </caption>
+
+                    <thead>
+                        <tr>
+                            <th scope="col">اسم التصنيف</th>
+                            <th scope="col">الإجراءات</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var category in _categories)
+                        {
+                            <tr @key="category.Id">
+                                <td><bdi>@category.Name</bdi></td>
+                                <td>
+                                    <div class="categories-actions">
+                                        <button type="button"
+                                                class="market-button market-button-secondary"
+                                                disabled="@(_busy || EditorOpen)"
+                                                @onclick="() => StartEdit(category)">
+                                            تعديل
+                                        </button>
+
+                                        <button type="button"
+                                                class="market-button category-delete-button"
+                                                disabled="@(_busy || EditorOpen)"
+                                                @onclick="() => StartDelete(category)">
+                                            حذف
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+    else if (!_busy)
+    {
+        <div class="products-message">
+            <p>
+                اضغط «تحديث» لتحميل أحدث البيانات قبل إجراء أي تغيير.
+            </p>
+        </div>
+    }
+</section>
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private IReadOnlyList<CategoryDetails> _categories = [];
+    private CategoryEditorModel _model = new();
+
+    private string? _sessionKey;
+    private string? _error;
+    private string? _success;
+
+    private Guid? _editingId;
+    private CategoryDetails? _deleteTarget;
+
+    private bool _busy;
+    private bool _loaded;
+    private bool _showForm;
+
+    private bool EditorOpen => _showForm || _deleteTarget is not null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await RefreshAsync();
+    }
+
+    private async Task LoadListAsync()
+    {
+        _categories = await CategoriesApi.GetAllAsync(
+            _sessionKey,
+            _lifetime.Token);
+
+        _loaded = true;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _loaded = false;
+        _error = null;
+        _success = null;
+
+        try
+        {
+            await LoadListAsync();
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = ex is HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Forbidden
+            }
+                ? "ليس لديك صلاحية لعرض التصنيفات."
+                : "تعذر تحميل التصنيفات. تحقق من الاتصال ثم اضغط تحديث.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartCreate()
+    {
+        if (_busy || !_loaded || EditorOpen)
+        {
+            return;
+        }
+
+        ClearMessages();
+        _editingId = null;
+        _model = new CategoryEditorModel();
+        _showForm = true;
+    }
+
+    private void StartEdit(CategoryDetails category)
+    {
+        if (_busy || !_loaded || EditorOpen)
+        {
+            return;
+        }
+
+        ClearMessages();
+        _editingId = category.Id;
+
+        _model = new CategoryEditorModel
+        {
+            Name = category.Name
+        };
+
+        _showForm = true;
+    }
+
+    private void StartDelete(CategoryDetails category)
+    {
+        if (_busy || !_loaded || EditorOpen)
+        {
+            return;
+        }
+
+        ClearMessages();
+        _deleteTarget = category;
+    }
+
+    private void CloseEditor()
+    {
+        _showForm = false;
+        _editingId = null;
+        _deleteTarget = null;
+        _model = new CategoryEditorModel();
+    }
+
+    private void ClearMessages()
+    {
+        _error = null;
+        _success = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy || !_loaded)
+        {
+            return;
+        }
+
+        var name = _model.Name.Trim();
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            _error = "أدخل اسم التصنيف.";
+            return;
+        }
+
+        var id = _editingId;
+
+        await ChangeAsync(
+            () => CategoriesApi.SaveAsync(
+                _sessionKey,
+                id,
+                new SaveCategoryRequest(name),
+                _lifetime.Token),
+            id.HasValue
+                ? "تم تعديل التصنيف."
+                : "تم إنشاء التصنيف.");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_busy || !_loaded || _deleteTarget is null)
+        {
+            return;
+        }
+
+        var id = _deleteTarget.Id;
+
+        await ChangeAsync(
+            () => CategoriesApi.DeleteAsync(
+                _sessionKey,
+                id,
+                _lifetime.Token),
+            "تم حذف التصنيف.");
+    }
+
+    private async Task ChangeAsync(
+        Func<Task> change,
+        string successMessage)
+    {
+        if (_busy || !_loaded)
+        {
+            return;
+        }
+
+        _busy = true;
+        ClearMessages();
+
+        var changeCompleted = false;
+
+        try
+        {
+            await change();
+            changeCompleted = true;
+
+            CloseEditor();
+
+            _loaded = false;
+            await LoadListAsync();
+
+            _success = successMessage;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            if (changeCompleted)
+            {
+                _loaded = false;
+                CloseEditor();
+
+                _error =
+                    "تم تنفيذ العملية، لكن تعذر تحديث القائمة. اضغط تحديث.";
+            }
+            else
+            {
+                var status = (ex as HttpRequestException)?.StatusCode;
+
+                _error = status switch
+                {
+                    HttpStatusCode.BadRequest =>
+                        "تحقق من الاسم. الحد الأقصى 100 حرف.",
+
+                    HttpStatusCode.Forbidden =>
+                        "ليس لديك صلاحية لتنفيذ هذه العملية.",
+
+                    HttpStatusCode.NotFound =>
+                        "التصنيف لم يعد موجوداً. أغلق النموذج وحدّث القائمة.",
+
+                    HttpStatusCode.Conflict =>
+                        "لا يمكن حذف التصنيف لأنه مرتبط بمنتجات. "
+                        + "انقل جميع منتجاته إلى تصنيف آخر أولاً، "
+                        + "بما فيها المنتجات غير النشطة.",
+
+                    HttpStatusCode.TooManyRequests =>
+                        "طلبات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.",
+
+                    _ => null
+                };
+
+                if (_error is null)
+                {
+                    _loaded = false;
+                    CloseEditor();
+
+                    _error =
+                        "تعذر تأكيد نتيجة العملية. "
+                        + "قد يكون التغيير قد تم حفظه. "
+                        + "اضغط تحديث وراجع القائمة قبل إعادة المحاولة.";
+                }
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void GoToLogin()
+    {
+        Navigation.NavigateTo(
+            "/account/login?returnUrl=%2Fcategories",
+            forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

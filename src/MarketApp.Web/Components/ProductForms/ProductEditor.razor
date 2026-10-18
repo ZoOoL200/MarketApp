@@ -25,7 +25,7 @@
 
     <button type="button"
             class="market-button market-button-secondary"
-            disabled="@_saving"
+            disabled="@(_saving || _photosBusy)"
             @onclick="GoBack">
         العودة إلى المنتجات
     </button>
@@ -76,7 +76,7 @@ else
             <DataAnnotationsValidator />
 
             <fieldset class="product-editor-fields"
-                      disabled="@(_saving || _saveUncertain)">
+                      disabled="@(_saving || _saveUncertain || _photosBusy)">
 
                 <div class="product-editor-grid">
                     <div class="market-field">
@@ -170,6 +170,24 @@ else
     </div>
 }
 
+
+@if (!_loading && _loadError is null)
+{
+    @if (ProductId.HasValue)
+    {
+        <ProductPhotoManager ProductId="@ProductId.Value"
+                             CanUpload="@_savedIsActive"
+                             Disabled="@(_saving || _saveUncertain)"
+                             BusyChanged="OnPhotosBusyChanged"
+                             @key="ProductId.Value" />
+    }
+    else
+    {
+        <p class="photo-notice">
+            احفظ المنتج أولاً، ثم افتح تعديل المنتج لإضافة الصور.
+        </p>
+    }
+}
 @code {
     [Parameter]
     public Guid? ProductId { get; set; }
@@ -186,6 +204,14 @@ else
     private bool _loading = true;
     private bool _saving;
     private bool _saveUncertain;
+
+    private bool _photosBusy;
+    private bool _savedIsActive;
+
+    private void OnPhotosBusyChanged(bool busy)
+    {
+        _photosBusy = busy;
+    }
 
     protected override Task OnInitializedAsync()
     {
@@ -229,6 +255,7 @@ else
                     CategoryId = product.CategoryId,
                     IsActive = product.IsActive
                 };
+                _savedIsActive = product.IsActive;
             }
             else
             {
@@ -270,7 +297,7 @@ else
 
     private async Task SaveAsync()
     {
-        if (_saving || _saveUncertain)
+        if (_saving || _saveUncertain || _photosBusy)
         {
             return;
         }

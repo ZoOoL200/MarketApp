@@ -1,0 +1,516 @@
+﻿@using System.Net
+@using System.Text.Json
+@using MarketApp.Web.Components.Shared
+@using MarketApp.Web.Models.Products
+@using MarketApp.Web.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+@implements IDisposable
+
+@inject AuthenticationStateProvider AuthenticationState
+@inject ProductPhotosApiClient PhotosApi
+@inject NavigationManager Navigation
+
+<section class="photo-manager" aria-labelledby="photo-manager-title">
+    <div class="products-heading">
+        <div>
+            <h2 id="photo-manager-title">صور المنتج</h2>
+
+            <p class="market-muted">
+                الصورة الأولى في ترتيب العرض تظهر في قائمة المنتجات.
+            </p>
+        </div>
+
+        <button type="button"
+                class="market-button market-button-secondary"
+                disabled="@(_busy || Disabled)"
+                @onclick="RefreshAsync">
+            تحديث الصور
+        </button>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="product-save-error" role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_message is not null)
+    {
+        <div class="photo-success" role="status">
+            @_message
+        </div>
+    }
+
+    @if (!CanUpload)
+    {
+        <p class="photo-notice">
+            رفع الصور متاح للمنتجات النشطة فقط.
+            فعّل المنتج واحفظ التغيير أولاً.
+        </p>
+    }
+
+    <fieldset class="photo-upload-panel"
+              disabled="@ControlsDisabled">
+
+        <label for="product-photo-file">اختر صورة</label>
+
+        <InputFile id="product-photo-file"
+                   @key="_inputKey"
+                   OnChange="SelectFile"
+                   accept=".jpg,.jpeg,.png,.webp"
+                   disabled="@(!CanUpload)" />
+
+        <p class="market-field-hint">
+            JPEG أو PNG أو WebP، بحجم أقصى 5 MB ودقة أقصى 20 مليون بكسل.
+            تُضغط الصورة تلقائياً إلى حجم لا يتجاوز 150 KiB.
+        </p>
+
+        @if (_selectedFile is not null)
+        {
+            <p class="photo-selected-name">
+                الملف المحدد:
+                <bdi>@_selectedFile.Name</bdi>
+            </p>
+        }
+
+        <button type="button"
+                class="market-button"
+                disabled="@(!CanUpload || _selectedFile is null)"
+                @onclick="UploadAsync">
+            رفع الصورة
+        </button>
+    </fieldset>
+
+    @if (_busy)
+    {
+        <p role="status" class="market-muted">
+            جارٍ تنفيذ الطلب...
+        </p>
+    }
+
+    @if (_loaded && _photos.Count == 0)
+    {
+        <div class="products-message">
+            لا توجد صور لهذا المنتج بعد.
+        </div>
+    }
+    else if (_photos.Count > 0)
+    {
+        <p class="market-muted">
+            الرقم الأصغر يظهر أولاً. استخدم أرقاماً مختلفة مثل 0 و10 و20.
+        </p>
+
+        <div class="photo-manager-grid">
+            @foreach (var photo in _photos)
+            {
+                <article class="photo-manager-card" @key="photo.Id">
+                    <ProductThumbnail ProductId="@ProductId"
+                                      PhotoId="@photo.Id"
+                                      AltText="صورة المنتج" />
+
+                    <div class="photo-manager-card-body">
+                        @if (photo.Id == _photos[0].Id)
+                        {
+                            <span class="product-status is-active">
+                                الصورة الرئيسية
+                            </span>
+                        }
+
+                        <p>ترتيب العرض: @photo.SortOrder</p>
+
+                        @if (_editingOrderId == photo.Id)
+                        {
+                            <div class="photo-order-editor">
+                                <label for="@($"photo-order-{photo.Id}")">
+                                    رقم الترتيب الجديد
+                                </label>
+
+                                <input id="@($"photo-order-{photo.Id}")"
+                                       class="market-input"
+                                       type="number"
+                                       min="0"
+                                       max="2147483647"
+                                       step="1"
+                                       disabled="@(_busy || Disabled)"
+                                       @bind="_newOrder" />
+
+                                <div class="photo-actions">
+                                    <button type="button"
+                                            class="market-button"
+                                            disabled="@(_busy || Disabled)"
+                                            @onclick="SaveOrderAsync">
+                                        حفظ الترتيب
+                                    </button>
+
+                                    <button type="button"
+                                            class="market-button market-button-secondary"
+                                            disabled="@(_busy || Disabled)"
+                                            @onclick="CancelOrder">
+                                        إلغاء
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else if (_deleteId == photo.Id)
+                        {
+                            <div class="photo-delete-confirmation"
+                                 role="alert">
+                                <p>هل تريد حذف هذه الصورة؟</p>
+
+                                <div class="photo-actions">
+                                    <button type="button"
+                                            class="market-button photo-danger-button"
+                                            disabled="@(_busy || Disabled)"
+                                            @onclick="ConfirmDeleteAsync">
+                                        نعم، حذف الصورة
+                                    </button>
+
+                                    <button type="button"
+                                            class="market-button market-button-secondary"
+                                            disabled="@(_busy || Disabled)"
+                                            @onclick="CancelDelete">
+                                        إلغاء
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="photo-actions">
+                                <button type="button"
+                                        class="market-button market-button-secondary"
+                                        disabled="@ControlsDisabled"
+                                        @onclick="() => BeginOrder(photo)">
+                                    تعديل الترتيب
+                                </button>
+
+                                <button type="button"
+                                        class="market-button photo-danger-button"
+                                        disabled="@ControlsDisabled"
+                                        @onclick="() => BeginDelete(photo.Id)">
+                                    حذف
+                                </button>
+                            </div>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter]
+    public Guid ProductId { get; set; }
+
+    [Parameter]
+    public bool CanUpload { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> BusyChanged { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private IReadOnlyList<ProductPhotoItem> _photos = [];
+    private IBrowserFile? _selectedFile;
+
+    private string? _sessionKey;
+    private string? _error;
+    private string? _message;
+
+    private Guid? _editingOrderId;
+    private Guid? _deleteId;
+    private int? _newOrder;
+
+    private int _inputKey;
+    private bool _busy;
+    private bool _loaded;
+    private bool _disposed;
+
+    private bool ControlsDisabled =>
+        _busy
+        || Disabled
+        || !_loaded
+        || _editingOrderId.HasValue
+        || _deleteId.HasValue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authentication = await AuthenticationState
+            .GetAuthenticationStateAsync();
+
+        _sessionKey = authentication.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await RefreshAsync();
+    }
+
+    private Task RefreshAsync()
+    {
+        return RunAsync();
+    }
+
+    private void SelectFile(InputFileChangeEventArgs args)
+    {
+        _error = null;
+        _message = null;
+        _selectedFile = null;
+
+        var file = args.File;
+
+        if (file.Size <= 0)
+        {
+            _error = "اختر ملف صورة غير فارغ.";
+            return;
+        }
+
+        if (file.Size > ProductPhotosApiClient.MaximumUploadBytes)
+        {
+            _error = "حجم الصورة يجب ألا يتجاوز 5 MB.";
+            return;
+        }
+
+        _selectedFile = file;
+    }
+
+    private async Task UploadAsync()
+    {
+        if (ControlsDisabled || !CanUpload || _selectedFile is null)
+        {
+            return;
+        }
+
+        var file = _selectedFile;
+
+        var order = _photos.Count == 0
+            ? 0
+            : (int)Math.Min(
+                int.MaxValue,
+                (long)_photos.Max(photo => photo.SortOrder) + 10);
+
+        await RunAsync(
+            () => PhotosApi.UploadAsync(
+                _sessionKey,
+                ProductId,
+                file,
+                order,
+                _lifetime.Token),
+            "تم رفع الصورة بنجاح.");
+
+        // A new selection is required before another upload.
+        _selectedFile = null;
+        _inputKey++;
+    }
+
+    private void BeginOrder(ProductPhotoItem photo)
+    {
+        if (ControlsDisabled)
+        {
+            return;
+        }
+
+        _error = null;
+        _message = null;
+        _editingOrderId = photo.Id;
+        _newOrder = photo.SortOrder;
+    }
+
+    private void CancelOrder()
+    {
+        _editingOrderId = null;
+        _newOrder = null;
+    }
+
+    private Task SaveOrderAsync()
+    {
+        if (_editingOrderId is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_newOrder is null || _newOrder < 0)
+        {
+            _error = "أدخل رقم ترتيب صحيحاً يساوي صفراً أو أكبر.";
+            return Task.CompletedTask;
+        }
+
+        var photoId = _editingOrderId.Value;
+        var order = _newOrder.Value;
+
+        return RunAsync(
+            () => PhotosApi.SetOrderAsync(
+                _sessionKey,
+                ProductId,
+                photoId,
+                order,
+                _lifetime.Token),
+            "تم تحديث ترتيب الصورة.");
+    }
+
+    private void BeginDelete(Guid photoId)
+    {
+        if (ControlsDisabled)
+        {
+            return;
+        }
+
+        _error = null;
+        _message = null;
+        _deleteId = photoId;
+    }
+
+    private void CancelDelete()
+    {
+        _deleteId = null;
+    }
+
+    private Task ConfirmDeleteAsync()
+    {
+        if (_deleteId is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var photoId = _deleteId.Value;
+
+        return RunAsync(
+            () => PhotosApi.DeleteAsync(
+                _sessionKey,
+                ProductId,
+                photoId,
+                _lifetime.Token),
+            "تم حذف الصورة.");
+    }
+
+    private async Task RunAsync(
+        Func<Task>? change = null,
+        string? successMessage = null)
+    {
+        if (_busy || Disabled || (change is not null && !_loaded))
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _message = null;
+
+        var changeCompleted = false;
+
+        try
+        {
+            await BusyChanged.InvokeAsync(true);
+
+            if (change is not null)
+            {
+                await change();
+                changeCompleted = true;
+            }
+
+            _editingOrderId = null;
+            _newOrder = null;
+            _deleteId = null;
+
+            var photos = await PhotosApi.GetListAsync(
+                _sessionKey,
+                ProductId,
+                _lifetime.Token);
+
+            _photos = photos
+                .OrderBy(photo => photo.SortOrder)
+                .ThenBy(photo => photo.Id)
+                .ToArray();
+
+            _loaded = true;
+            _message = successMessage;
+        }
+        catch (HttpRequestException exception)
+            when (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo(
+                "/account/login",
+                forceLoad: true);
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+            // Normal when leaving the page.
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException
+                or IOException
+                or JsonException
+                or OperationCanceledException
+                or JSException)
+        {
+            _loaded = false;
+            _editingOrderId = null;
+            _deleteId = null;
+
+            if (changeCompleted)
+            {
+                _error =
+                    "تمت العملية، لكن تعذر تحديث قائمة الصور. " +
+                    "اضغط تحديث الصور.";
+            }
+            else if (exception is HttpRequestException http
+                && http.StatusCode is HttpStatusCode.BadRequest
+                    or HttpStatusCode.Forbidden
+                    or HttpStatusCode.NotFound
+                    or HttpStatusCode.Conflict
+                    or HttpStatusCode.RequestEntityTooLarge
+                    or HttpStatusCode.TooManyRequests)
+            {
+                _error = http.StatusCode switch
+                {
+                    HttpStatusCode.BadRequest =>
+                        "راجع نوع الصورة وحجمها ودقتها ورقم الترتيب، ثم حدّث القائمة.",
+
+                    HttpStatusCode.Forbidden =>
+                        "حسابك لا يملك صلاحية إدارة الصور.",
+
+                    HttpStatusCode.NotFound =>
+                        "المنتج أو الصورة لم يعد موجوداً. حدّث القائمة.",
+
+                    HttpStatusCode.Conflict =>
+                        "تعذر إكمال العملية. تأكد من تفعيل المنتج وحفظه، ثم حدّث القائمة.",
+
+                    HttpStatusCode.RequestEntityTooLarge =>
+                        "حجم الملف أكبر من الحد المسموح. اختر صورة أصغر ثم حدّث القائمة.",
+
+                    _ =>
+                        "عدد الطلبات كبير. انتظر قليلاً ثم حدّث القائمة."
+                };
+            }
+            else
+            {
+                _error = change is null
+                    ? "تعذر تحميل الصور. حاول تحديث القائمة بعد قليل."
+                    : "تعذر تأكيد نتيجة العملية. قد تكون تمت بالفعل. " +
+                      "حدّث قائمة الصور وتحقق منها قبل إعادة المحاولة.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+
+            if (!_disposed)
+            {
+                await BusyChanged.InvokeAsync(false);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

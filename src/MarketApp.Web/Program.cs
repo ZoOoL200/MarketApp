@@ -85,7 +85,24 @@ builder.Services
     {
         client.BaseAddress = apiUri;
         client.Timeout = TimeSpan.FromSeconds(90);
+        client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+    })
+    .RedactLoggedHeaders(new[] { "Authorization" });
 
+builder.Services
+    .AddHttpClient<ProductPhotosApiClient>(client =>
+    {
+        client.BaseAddress = apiUri;
+        client.Timeout = TimeSpan.FromMinutes(3);
+        client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+    })
+    .RedactLoggedHeaders(new[] { "Authorization" });
+
+builder.Services
+    .AddHttpClient<CategoriesApiClient>(client =>
+    {
+        client.BaseAddress = apiUri;
+        client.Timeout = TimeSpan.FromSeconds(90);
         client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
     })
     .RedactLoggedHeaders(new[] { "Authorization" });
