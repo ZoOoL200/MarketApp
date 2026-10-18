@@ -1,0 +1,70 @@
+﻿<div class="product-image">
+    @if (PhotoId is null)
+    {
+        <span class="product-image-placeholder">لا توجد صورة</span>
+    }
+    else if (_failed)
+    {
+        <div class="product-image-failure">
+            <span>تعذر تحميل الصورة</span>
+
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    @onclick="Retry">
+                إعادة المحاولة
+            </button>
+        </div>
+    }
+    else
+    {
+        <img src="@ImageUrl"
+             alt="@AltText"
+             loading="lazy"
+             decoding="async"
+             @onerror="OnImageError" />
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid ProductId { get; set; }
+
+    [Parameter]
+    public Guid? PhotoId { get; set; }
+
+    [Parameter]
+    public string AltText { get; set; } = "صورة المنتج";
+
+    private Guid _previousProductId;
+    private Guid? _previousPhotoId;
+    private bool _failed;
+    private int _attempt;
+
+    private string ImageUrl =>
+        $"/media/products/{ProductId}/photos/{PhotoId}?attempt={_attempt}";
+
+    protected override void OnParametersSet()
+    {
+        if (_previousProductId == ProductId
+            && _previousPhotoId == PhotoId)
+        {
+            return;
+        }
+
+        _previousProductId = ProductId;
+        _previousPhotoId = PhotoId;
+        _failed = false;
+        _attempt = 0;
+    }
+
+    private void OnImageError()
+    {
+        _failed = true;
+    }
+
+    private void Retry()
+    {
+        _attempt++;
+        _failed = false;
+    }
+}

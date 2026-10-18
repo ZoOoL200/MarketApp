@@ -1,0 +1,100 @@
+﻿@page "/account/login"
+@model MarketApp.Web.Pages.Account.LoginModel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>تسجيل الدخول | MarketApp</title>
+
+    <link rel="stylesheet"
+          href="~/css/market.css"
+          asp-append-version="true" />
+</head>
+
+<body class="login-page">
+    <main class="login-card">
+        <div class="market-brand">
+            <span class="market-brand-mark" aria-hidden="true">م</span>
+
+            <div>
+                <strong>ماركت</strong>
+                <small>بوابة المالك</small>
+            </div>
+        </div>
+
+        <div class="login-introduction">
+            <p class="market-eyebrow">مرحباً بعودتك</p>
+            <h1>تسجيل الدخول</h1>
+            <p class="market-muted">
+                أدخل بيانات حسابك للوصول إلى لوحة الإدارة.
+            </p>
+        </div>
+
+        <form method="post"
+              action="/account/login"
+              asp-antiforgery="true"
+              novalidate>
+
+            <input asp-for="ReturnUrl" type="hidden" />
+
+            <div asp-validation-summary="ModelOnly"
+                 role="alert"></div>
+
+            <div class="market-field">
+                <label asp-for="Input.UserName">اسم المستخدم</label>
+
+                <input asp-for="Input.UserName"
+                       class="market-input"
+                       dir="ltr"
+                       autocomplete="username"
+                       autocapitalize="none"
+                       spellcheck="false"
+                       maxlength="256"
+                       placeholder="ahmed.mohamed"
+                       aria-describedby="username-hint username-error"
+                       required />
+
+                <small id="username-hint" class="market-field-hint">
+                    استخدم اسم المستخدم المكتوب بالأحرف الإنجليزية.
+                </small>
+
+                <span asp-validation-for="Input.UserName"
+                      id="username-error"></span>
+            </div>
+
+            <div class="market-field">
+                <label asp-for="Input.Password">كلمة المرور</label>
+
+                <input asp-for="Input.Password"
+                       type="password"
+                       class="market-input"
+                       dir="ltr"
+                       autocomplete="current-password"
+                       maxlength="1024"
+                       aria-describedby="password-error"
+                       required />
+
+                <span asp-validation-for="Input.Password"
+                      id="password-error"></span>
+            </div>
+
+            <button type="submit"
+                    class="market-button market-button-wide">
+                تسجيل الدخول
+            </button>
+        </form>
+
+        <p class="login-footer">
+            بوابة إدارة الفروع والمخزون والمبيعات
+        </p>
+    </main>
+</body>
+</html>

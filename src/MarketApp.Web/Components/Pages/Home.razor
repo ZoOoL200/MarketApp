@@ -1,0 +1,90 @@
+﻿@page "/"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Stakeholder")]
+
+<PageTitle>الرئيسية | ماركت</PageTitle>
+
+<AuthorizeView Roles="Stakeholder">
+    <Authorized Context="authentication">
+        <section class="market-welcome" aria-labelledby="welcome-title">
+            <p class="market-eyebrow">لوحة الإدارة</p>
+
+            <h1 id="welcome-title">
+                مرحباً،
+                <bdi>
+                    @(authentication.User
+                        .FindFirst("market:full_name")?.Value
+                        ?? "بك")
+                </bdi>
+            </h1>
+
+            <p class="market-muted">
+                مساحة واحدة لمتابعة أعمالك وإدارة فروعك.
+            </p>
+        </section>
+
+        <div class="market-section-heading">
+            <h2>أقسام الإدارة</h2>
+            <p class="market-muted">
+                ستتوفر هذه الأقسام تدريجياً مع اكتمال إعداد البوابة.
+            </p>
+        </div>
+
+        <div class="market-feature-grid">
+            <section class="market-feature-card">
+                <h2>المنتجات</h2>
+
+                <p>
+                    استعرض المنتجات والصور والتصنيفات وحالة التفعيل.
+                </p>
+
+                <a href="/products"
+                   class="market-button"
+                   style="margin-top: 18px;">
+                    عرض المنتجات
+                </a>
+            </section>
+
+            <section class="market-feature-card">
+                <span class="market-badge">قريباً</span>
+                <h2>المشتريات والتحويلات</h2>
+                <p>
+                    إدارة فواتير الشراء وحركة نقل المنتجات بين المواقع.
+                </p>
+            </section>
+
+            <section class="market-feature-card">
+                <span class="market-badge">قريباً</span>
+                <h2>المبيعات والمرتجعات</h2>
+                <p>
+                    مراجعة الفواتير ومتابعة عمليات البيع والإرجاع.
+                </p>
+            </section>
+
+            <section class="market-feature-card">
+                <span class="market-badge">قريباً</span>
+                <h2>الأسعار</h2>
+                <p>
+                    إدارة الأسعار الأساسية وأسعار البيع الخاصة بالفروع.
+                </p>
+            </section>
+
+            <section class="market-feature-card">
+                <span class="market-badge">قريباً</span>
+                <h2>الأرباح والمصروفات</h2>
+                <p>
+                    متابعة أرباح المالك والفروع وسجلات المصروفات.
+                </p>
+            </section>
+
+            <section class="market-feature-card">
+                <span class="market-badge">قريباً</span>
+                <h2>الفروع والمستخدمون</h2>
+                <p>
+                    إدارة الفروع وحسابات العاملين والصلاحيات.
+                </p>
+            </section>
+        </div>
+    </Authorized>
+</AuthorizeView>

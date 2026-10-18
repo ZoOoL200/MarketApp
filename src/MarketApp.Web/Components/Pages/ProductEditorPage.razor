@@ -1,0 +1,19 @@
+﻿@page "/products/new"
+@page "/products/{Id:guid}/edit"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+
+@using MarketApp.Web.Components.ProductForms
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Web
+
+<PageTitle>
+    @(Id.HasValue ? "تعديل المنتج | ماركت" : "إضافة منتج | ماركت")
+</PageTitle>
+
+<ProductEditor ProductId="@Id" @key="Id" />
+
+@code {
+    [Parameter]
+    public Guid? Id { get; set; }
+}

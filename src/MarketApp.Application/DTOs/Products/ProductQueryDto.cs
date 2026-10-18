@@ -13,4 +13,7 @@ public class ProductQueryDto
     public Guid? CategoryId { get; set; }
 
     public bool? IsActive { get; set; }
+
+    [StringLength(200)]
+    public string? Search { get; set; }
 }

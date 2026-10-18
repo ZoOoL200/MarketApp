@@ -1,0 +1,329 @@
+﻿@page "/products"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+@implements IDisposable
+
+@using System.Net
+@using System.Text.Json
+@using MarketApp.Web.Components.Shared
+@using MarketApp.Web.Models.Products
+@using MarketApp.Web.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+
+@inject AuthenticationStateProvider AuthenticationState
+@inject ProductsApiClient ProductsApi
+@inject NavigationManager Navigation
+
+<PageTitle>المنتجات | ماركت</PageTitle>
+
+<div class="products-heading">
+    <div>
+        <p class="market-eyebrow">دليل المنتجات</p>
+
+        <h1>المنتجات</h1>
+
+        <p class="market-muted">
+            استعرض المنتجات وصورها وتصنيفاتها وحالة تفعيلها.
+        </p>
+    </div>
+
+    <button type="button"
+            class="market-button market-button-secondary"
+            disabled="@_loading"
+            @onclick="() => LoadAsync(_pageNumber)">
+        تحديث القائمة
+    </button>
+
+    <a href="/products/new"
+       class="market-button"
+       data-enhance-nav="false">
+        إضافة منتج
+    </a>
+</div>
+
+<form class="products-search"
+      @onsubmit="SearchAsync"
+      @onsubmit:preventDefault>
+
+    <div class="products-search-field">
+        <label for="product-search">البحث عن منتج</label>
+
+        <input id="product-search"
+               class="market-input"
+               type="search"
+               dir="auto"
+               maxlength="200"
+               placeholder="اسم المنتج أو رمزه"
+               disabled="@_loading"
+               @bind="_searchInput"
+               @bind:event="oninput" />
+    </div>
+
+    <button type="submit"
+            class="market-button"
+            disabled="@_loading">
+        بحث
+    </button>
+
+    <button type="button"
+            class="market-button market-button-secondary"
+            disabled="@_loading"
+            @onclick="ClearSearchAsync">
+        مسح البحث
+    </button>
+</form>
+
+<div class="products-toolbar">
+    <div class="products-filter">
+        <label for="product-status">حالة المنتج</label>
+
+        <select id="product-status"
+                class="market-input"
+                disabled="@_loading"
+                @bind="_status"
+                @bind:after="OnFilterChangedAsync">
+
+            <option value="all">جميع المنتجات</option>
+            <option value="active">المنتجات النشطة</option>
+            <option value="inactive">المنتجات غير النشطة</option>
+        </select>
+    </div>
+
+    @if (_page is not null && !_loading)
+    {
+        <p class="market-muted products-count">
+            عدد النتائج:
+            <strong>@_page.TotalCount</strong>
+        </p>
+    }
+</div>
+
+@if (_loading)
+{
+    <div class="products-message" role="status">
+        جارٍ تحميل المنتجات...
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="products-message products-error" role="alert">
+        <p>@_error</p>
+
+        <button type="button"
+                class="market-button market-button-secondary"
+                @onclick="() => LoadAsync(_pageNumber)">
+            إعادة المحاولة
+        </button>
+    </div>
+}
+else if (_page is not null && _page.Items.Count == 0)
+{
+    <div class="products-message">
+        <h2>لا توجد منتجات مطابقة</h2>
+
+        <p class="market-muted">
+            جرّب تغيير عبارة البحث أو حالة المنتج.
+        </p>
+    </div>
+}
+else if (_page is not null)
+{
+    <div class="products-grid">
+        @foreach (var product in _page.Items)
+        {
+            var photo = product.Photos
+                .OrderBy(item => item.SortOrder)
+                .ThenBy(item => item.Id)
+                .FirstOrDefault();
+
+            <article class="product-card" @key="product.Id">
+                <ProductThumbnail ProductId="@product.Id"
+                                  PhotoId="@(photo?.Id)"
+                                  AltText="@($"صورة {product.Name}")" />
+
+                <div class="product-card-body">
+                    <div class="product-card-topline">
+                        <span class="product-category">
+                            @product.CategoryName
+                        </span>
+
+                        <span class="product-status @(product.IsActive ? "is-active" : "is-inactive")">
+                            @(product.IsActive ? "نشط" : "غير نشط")
+                        </span>
+                    </div>
+
+                    <h2>
+                        <bdi>@product.Name</bdi>
+                    </h2>
+
+                    <p class="product-sku">
+                        رمز المنتج:
+                        <bdi dir="ltr">@product.Sku</bdi>
+                    </p>
+
+                    <a href="@($"/products/{product.Id}/edit")"
+                       class="market-button market-button-secondary product-edit-link"
+                       data-enhance-nav="false">
+                        تعديل المنتج
+                    </a>
+                </div>
+            </article>
+        }
+    </div>
+
+    <nav class="products-pagination"
+         aria-label="صفحات المنتجات">
+
+        <button type="button"
+                class="market-button market-button-secondary"
+                disabled="@(_pageNumber <= 1)"
+                @onclick="() => LoadAsync(_pageNumber - 1)">
+            السابق
+        </button>
+
+        <span aria-live="polite">
+            الصفحة @_pageNumber من @_page.TotalPages
+        </span>
+
+        <button type="button"
+                class="market-button market-button-secondary"
+                disabled="@(_pageNumber >= _page.TotalPages)"
+                @onclick="() => LoadAsync(_pageNumber + 1)">
+            التالي
+        </button>
+    </nav>
+}
+
+@code {
+    private const int PageSize = 12;
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private ProductPage? _page;
+    private string? _sessionKey;
+    private string? _error;
+
+    private string _status = "all";
+    private string _searchInput = string.Empty;
+    private string? _appliedSearch;
+
+    private int _pageNumber = 1;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authentication = await AuthenticationState
+            .GetAuthenticationStateAsync();
+
+        _sessionKey = authentication.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadAsync(1);
+    }
+
+    private Task OnFilterChangedAsync()
+    {
+        return LoadAsync(1);
+    }
+
+    private Task SearchAsync()
+    {
+        _appliedSearch = string.IsNullOrWhiteSpace(_searchInput)
+            ? null
+            : _searchInput.Trim();
+
+        return LoadAsync(1);
+    }
+
+    private Task ClearSearchAsync()
+    {
+        _searchInput = string.Empty;
+        _appliedSearch = null;
+
+        return LoadAsync(1);
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        _loading = true;
+        _error = null;
+        _page = null;
+        _pageNumber = pageNumber;
+
+        try
+        {
+            bool? isActive = _status switch
+            {
+                "active" => true,
+                "inactive" => false,
+                _ => null
+            };
+
+            var result = await ProductsApi.GetPageAsync(
+                _sessionKey,
+                pageNumber,
+                PageSize,
+                isActive,
+                _appliedSearch,
+                _lifetime.Token);
+
+            // The last page may disappear if data changes elsewhere.
+            var lastAvailablePage = Math.Max(1, result.TotalPages);
+
+            if (pageNumber > lastAvailablePage)
+            {
+                result = await ProductsApi.GetPageAsync(
+                    _sessionKey,
+                    lastAvailablePage,
+                    PageSize,
+                    isActive,
+                    _appliedSearch,
+                    _lifetime.Token);
+            }
+
+            _page = result;
+            _pageNumber = result.PageNumber;
+        }
+        catch (HttpRequestException exception)
+            when (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo(
+                "/account/login",
+                forceLoad: true);
+        }
+        catch (HttpRequestException exception)
+            when (exception.StatusCode == HttpStatusCode.Forbidden)
+        {
+            _error = "حسابك لا يملك صلاحية عرض المنتجات.";
+        }
+        catch (HttpRequestException)
+        {
+            _error = "تعذر تحميل المنتجات. حاول مرة أخرى بعد قليل.";
+        }
+        catch (JsonException)
+        {
+            _error = "تعذر قراءة بيانات المنتجات. حاول مرة أخرى.";
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+            // Normal when leaving the page.
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "استغرق الاتصال وقتاً طويلاً. حاول مرة أخرى.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

@@ -1,0 +1,89 @@
+﻿@using MarketApp.Web.Components.Shared
+@using Microsoft.AspNetCore.Components.Web
+@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+
+<a class="market-skip-link" href="#main-content">
+    الانتقال إلى المحتوى
+</a>
+
+<div class="market-app">
+    <aside class="market-sidebar">
+        <a class="market-brand" href="/" aria-label="ماركت - الرئيسية">
+            <span class="market-brand-mark" aria-hidden="true">م</span>
+
+            <div>
+                <strong>ماركت</strong>
+                <small>بوابة المالك</small>
+            </div>
+        </a>
+
+        <NavMenu />
+    </aside>
+
+    <div class="market-main">
+        <header class="market-topbar">
+            <AuthorizeView>
+                <Authorized Context="authentication">
+                    <div class="market-account">
+                        <strong>
+                            <bdi>
+                                @(authentication.User
+                                    .FindFirst("market:full_name")?.Value
+                                    ?? "حساب المالك")
+                            </bdi>
+                        </strong>
+
+                        <small>
+                            <bdi dir="ltr">
+                                @authentication.User.Identity?.Name
+                            </bdi>
+                        </small>
+                    </div>
+
+                    <form method="post"
+                          action="/account/logout"
+                          data-enhance="false">
+                        <AntiforgeryToken />
+
+                        <button type="submit"
+                                class="market-button market-button-secondary">
+                            تسجيل الخروج
+                        </button>
+                    </form>
+                </Authorized>
+
+                <NotAuthorized>
+                    <span class="market-muted">بوابة المالك</span>
+
+                    <a href="/account/login"
+                       class="market-button"
+                       data-enhance-nav="false">
+                        تسجيل الدخول
+                    </a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </header>
+
+        <main id="main-content"
+              class="market-content"
+              tabindex="-1">
+
+            <AuthorizeView>
+                <Authorized>
+                    <SessionMonitor @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                </Authorized>
+            </AuthorizeView>
+
+            @Body
+        </main>
+    </div>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    حدث خطأ غير متوقع.
+
+    <a href="." class="reload">إعادة تحميل الصفحة</a>
+
+    <a class="dismiss" role="button" aria-label="إغلاق">×</a>
+</div>

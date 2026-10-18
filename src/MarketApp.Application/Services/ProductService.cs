@@ -17,21 +17,34 @@ public class ProductService : IProductService
     }
 
     public async Task<PagedResult<ProductDto>> GetPageAsync(
-        ProductQueryDto query,
-        CancellationToken cancellationToken = default)
+    ProductQueryDto query,
+    CancellationToken cancellationToken = default)
     {
+        var search = query.Search?
+            .Trim()
+            .ToLowerInvariant() ?? string.Empty;
+
         var page = await _unitOfWork.Products.GetPageAsync(
             pageNumber: query.PageNumber,
             pageSize: query.PageSize,
+
             orderBy: products => products
                 .OrderBy(p => p.Name)
                 .ThenBy(p => p.Id),
+
             predicate: p =>
                 (!query.CategoryId.HasValue ||
                     p.CategoryId == query.CategoryId.Value) &&
+
                 (!query.IsActive.HasValue ||
-                    p.IsActive == query.IsActive.Value),
+                    p.IsActive == query.IsActive.Value) &&
+
+                (search == string.Empty ||
+                    p.Name.ToLower().Contains(search) ||
+                    p.Sku.ToLower().Contains(search)),
+
             includes: [p => p.Category, p => p.Photos],
+
             cancellationToken: cancellationToken);
 
         var items = page.Items

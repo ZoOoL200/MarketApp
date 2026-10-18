@@ -1,0 +1,117 @@
+﻿@using System.Text.Json
+@using MarketApp.Web.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@implements IAsyncDisposable
+
+@inject AuthenticationStateProvider AuthenticationState
+@inject WebSessionStore Sessions
+@inject AuthApiClient AuthApi
+@inject NavigationManager Navigation
+
+@if (_serviceUnavailable)
+{
+    <div class="market-session-warning" role="status">
+        تعذر الاتصال بالخدمة مؤقتاً. سنحاول الاتصال مرة أخرى تلقائياً.
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+
+    private Task _monitorTask = Task.CompletedTask;
+    private bool _serviceUnavailable;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var authentication = await AuthenticationState
+            .GetAuthenticationStateAsync();
+
+        var key = authentication.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        _monitorTask = MonitorAsync(key, _stop.Token);
+    }
+
+    private async Task MonitorAsync(
+        string? key,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(
+            TimeSpan.FromMinutes(1));
+
+        try
+        {
+            do
+            {
+                try
+                {
+                    var accessToken = await Sessions.GetAccessTokenAsync(
+                        key,
+                        AuthApi,
+                        cancellationToken);
+
+                    if (accessToken is null)
+                    {
+                        await InvokeAsync(() =>
+                        {
+                            Navigation.NavigateTo(
+                                "/account/login",
+                                forceLoad: true);
+                        });
+
+                        return;
+                    }
+
+                    await SetUnavailableAsync(false);
+                }
+                catch (HttpRequestException)
+                {
+                    await SetUnavailableAsync(true);
+                }
+                catch (JsonException)
+                {
+                    await SetUnavailableAsync(true);
+                }
+                catch (OperationCanceledException)
+                    when (!cancellationToken.IsCancellationRequested)
+                {
+                    await SetUnavailableAsync(true);
+                }
+            }
+            while (await timer.WaitForNextTickAsync(
+                cancellationToken));
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            // Normal when the component is disposed.
+        }
+    }
+
+    private Task SetUnavailableAsync(bool value)
+    {
+        return InvokeAsync(() =>
+        {
+            if (_serviceUnavailable == value)
+            {
+                return;
+            }
+
+            _serviceUnavailable = value;
+            StateHasChanged();
+        });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        await _monitorTask;
+
+        _stop.Dispose();
+    }
+}

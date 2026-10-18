@@ -20,6 +20,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketApp.Photos.Tests", "t
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketApp.Api.Tests", "tests\MarketApp.Api.Tests\MarketApp.Api.Tests.csproj", "{D272785F-E65A-4B1F-B1C6-3F0673936534}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketApp.Web", "src\MarketApp.Web\MarketApp.Web.csproj", "{C713A162-788F-160E-075E-CFDB9DC6E86B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -114,6 +116,18 @@ Global
 		{D272785F-E65A-4B1F-B1C6-3F0673936534}.Release|x64.Build.0 = Release|Any CPU
 		{D272785F-E65A-4B1F-B1C6-3F0673936534}.Release|x86.ActiveCfg = Release|Any CPU
 		{D272785F-E65A-4B1F-B1C6-3F0673936534}.Release|x86.Build.0 = Release|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Debug|x64.Build.0 = Debug|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Debug|x86.Build.0 = Debug|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|x64.ActiveCfg = Release|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|x64.Build.0 = Release|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|x86.ActiveCfg = Release|Any CPU
+		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

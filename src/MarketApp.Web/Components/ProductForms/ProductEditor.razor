@@ -1,0 +1,390 @@
+﻿@using System.Net
+@using System.Text.Json
+@using MarketApp.Web.Models.Products
+@using MarketApp.Web.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@implements IDisposable
+
+@inject AuthenticationStateProvider AuthenticationState
+@inject ProductsApiClient ProductsApi
+@inject NavigationManager Navigation
+
+<div class="products-heading">
+    <div>
+        <p class="market-eyebrow">دليل المنتجات</p>
+
+        <h1>
+            @(ProductId.HasValue ? "تعديل المنتج" : "إضافة منتج")
+        </h1>
+
+        <p class="market-muted">
+            أدخل بيانات المنتج واختر تصنيفه.
+        </p>
+    </div>
+
+    <button type="button"
+            class="market-button market-button-secondary"
+            disabled="@_saving"
+            @onclick="GoBack">
+        العودة إلى المنتجات
+    </button>
+</div>
+
+@if (_loading)
+{
+    <div class="products-message" role="status">
+        جارٍ تحميل بيانات النموذج...
+    </div>
+}
+else if (_loadError is not null)
+{
+    <div class="products-message products-error" role="alert">
+        <p>@_loadError</p>
+
+        <button type="button"
+                class="market-button market-button-secondary"
+                @onclick="LoadAsync">
+            إعادة المحاولة
+        </button>
+    </div>
+}
+else if (_categories.Count == 0)
+{
+    <div class="products-message">
+        <h2>لا توجد تصنيفات</h2>
+
+        <p class="market-muted">
+            يجب إضافة تصنيف واحد على الأقل قبل إنشاء المنتجات.
+        </p>
+    </div>
+}
+else
+{
+    <div class="product-editor-panel">
+        @if (_saveError is not null)
+        {
+            <div class="product-save-error" role="alert">
+                @_saveError
+            </div>
+        }
+
+        <EditForm Model="_model"
+                  OnValidSubmit="SaveAsync"
+                  FormName="product-editor">
+
+            <DataAnnotationsValidator />
+
+            <fieldset class="product-editor-fields"
+                      disabled="@(_saving || _saveUncertain)">
+
+                <div class="product-editor-grid">
+                    <div class="market-field">
+                        <label for="product-name">اسم المنتج</label>
+
+                        <InputText id="product-name"
+                                   class="market-input"
+                                   dir="auto"
+                                   maxlength="200"
+                                   @bind-Value="_model.Name" />
+
+                        <ValidationMessage For="@(() => _model.Name)" />
+                    </div>
+
+                    <div class="market-field">
+                        <label for="product-sku">رمز المنتج</label>
+
+                        <InputText id="product-sku"
+                                   class="market-input"
+                                   dir="ltr"
+                                   maxlength="64"
+                                   spellcheck="false"
+                                   @bind-Value="_model.Sku" />
+
+                        <small class="market-field-hint">
+                            يجب أن يكون الرمز مختلفاً عن رموز المنتجات الأخرى.
+                        </small>
+
+                        <ValidationMessage For="@(() => _model.Sku)" />
+                    </div>
+
+                    <div class="market-field">
+                        <label for="product-category">التصنيف</label>
+
+                        <InputSelect id="product-category"
+                                     class="market-input"
+                                     TValue="Guid?"
+                                     @bind-Value="_model.CategoryId">
+
+                            <option value="">اختر التصنيف</option>
+
+                            @foreach (var category in _categories)
+                            {
+                                <option value="@category.Id">
+                                    @category.Name
+                                </option>
+                            }
+                        </InputSelect>
+
+                        <ValidationMessage For="@(() => _model.CategoryId)" />
+                    </div>
+
+                    <div class="market-field">
+                        <label class="product-active-option"
+                               for="product-active">
+
+                            <InputCheckbox id="product-active"
+                                           @bind-Value="_model.IsActive" />
+
+                            <span>منتج نشط</span>
+                        </label>
+
+                        <small class="market-field-hint">
+                            يمكنك تغيير حالة التفعيل لاحقاً.
+                        </small>
+                    </div>
+                </div>
+
+                <div class="product-editor-actions">
+                    <button type="submit" class="market-button">
+                        @(_saving ? "جارٍ الحفظ..." : "حفظ المنتج")
+                    </button>
+
+                    <button type="button"
+                            class="market-button market-button-secondary"
+                            @onclick="GoBack">
+                        إلغاء
+                    </button>
+                </div>
+            </fieldset>
+        </EditForm>
+
+        @if (_saveUncertain)
+        {
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    @onclick="GoBack">
+                مراجعة قائمة المنتجات
+            </button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid? ProductId { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private ProductEditorModel _model = new();
+    private IReadOnlyList<CategoryItem> _categories = [];
+
+    private string? _sessionKey;
+    private string? _loadError;
+    private string? _saveError;
+
+    private bool _loading = true;
+    private bool _saving;
+    private bool _saveUncertain;
+
+    protected override Task OnInitializedAsync()
+    {
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+
+        try
+        {
+            var authentication = await AuthenticationState
+                .GetAuthenticationStateAsync();
+
+            _sessionKey = authentication.User
+                .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+            _categories = await ProductsApi.GetCategoriesAsync(
+                _sessionKey,
+                _lifetime.Token);
+
+            if (ProductId.HasValue)
+            {
+                var product = await ProductsApi.GetByIdAsync(
+                    _sessionKey,
+                    ProductId.Value,
+                    _lifetime.Token);
+
+                if (product is null)
+                {
+                    _loadError = "المنتج المطلوب غير موجود.";
+                    return;
+                }
+
+                _model = new ProductEditorModel
+                {
+                    Name = product.Name,
+                    Sku = product.Sku,
+                    CategoryId = product.CategoryId,
+                    IsActive = product.IsActive
+                };
+            }
+            else
+            {
+                _model = new ProductEditorModel();
+            }
+        }
+        catch (HttpRequestException exception)
+            when (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            RedirectToLogin();
+        }
+        catch (HttpRequestException exception)
+            when (exception.StatusCode == HttpStatusCode.Forbidden)
+        {
+            _loadError = "حسابك لا يملك صلاحية إدارة المنتجات.";
+        }
+        catch (HttpRequestException)
+        {
+            _loadError = "تعذر تحميل بيانات النموذج. حاول مرة أخرى.";
+        }
+        catch (JsonException)
+        {
+            _loadError = "تعذر قراءة البيانات. حاول مرة أخرى.";
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+            // Normal when leaving the page.
+        }
+        catch (OperationCanceledException)
+        {
+            _loadError = "استغرق الاتصال وقتاً طويلاً. حاول مرة أخرى.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || _saveUncertain)
+        {
+            return;
+        }
+
+        _saveError = null;
+
+        if (_model.CategoryId is null
+            || _model.CategoryId == Guid.Empty)
+        {
+            _saveError = "اختر تصنيفاً صحيحاً.";
+            return;
+        }
+
+        _saving = true;
+
+        try
+        {
+            var request = new SaveProductRequest(
+                _model.Name.Trim(),
+                _model.Sku.Trim().ToUpperInvariant(),
+                _model.CategoryId.Value,
+                _model.IsActive);
+
+            await ProductsApi.SaveAsync(
+                _sessionKey,
+                ProductId,
+                request,
+                _lifetime.Token);
+
+            GoBack();
+        }
+        catch (HttpRequestException exception)
+        {
+            switch (exception.StatusCode)
+            {
+                case HttpStatusCode.Unauthorized:
+                    RedirectToLogin();
+                    break;
+
+                case HttpStatusCode.Forbidden:
+                    _saveError = "حسابك لا يملك صلاحية حفظ المنتجات.";
+                    break;
+
+                case HttpStatusCode.Conflict:
+                    _saveError =
+                        "رمز المنتج مستخدم بالفعل. اختر رمزاً آخر.";
+                    break;
+
+                case HttpStatusCode.BadRequest:
+                    _saveError =
+                        "راجع بيانات المنتج والتصنيف المختار ثم حاول مرة أخرى.";
+                    break;
+
+                case HttpStatusCode.NotFound:
+                    _saveError =
+                        "المنتج لم يعد موجوداً. ارجع إلى قائمة المنتجات.";
+                    break;
+
+                case HttpStatusCode.TooManyRequests:
+                    _saveError =
+                        "عدد الطلبات كبير. انتظر قليلاً ثم حاول مرة أخرى.";
+                    break;
+
+                default:
+                    MarkSaveUncertain();
+                    break;
+            }
+        }
+        catch (JsonException)
+        {
+            MarkSaveUncertain();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+            // The user left the page. Do not retry the save.
+        }
+        catch (OperationCanceledException)
+        {
+            MarkSaveUncertain();
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void MarkSaveUncertain()
+    {
+        _saveUncertain = true;
+
+        _saveError =
+            "لم نتمكن من تأكيد نتيجة الحفظ. " +
+            "قد يكون المنتج قد حُفظ بالفعل. " +
+            "راجع قائمة المنتجات قبل المحاولة مرة أخرى.";
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo(
+            "/products",
+            forceLoad: true);
+    }
+
+    private void RedirectToLogin()
+    {
+        Navigation.NavigateTo(
+            "/account/login",
+            forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}
