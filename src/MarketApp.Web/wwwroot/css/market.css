@@ -1203,3 +1203,56 @@ a {
         width: 100%;
     }
 }
+/* Search for supplier and branch directories */
+
+.directory-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-block-end: 20px;
+    padding: 20px;
+    background: var(--market-surface);
+    border: 1px solid var(--market-border);
+    border-radius: var(--market-radius);
+}
+
+.directory-search-field {
+    flex: 1 1 300px;
+    min-width: 0;
+}
+
+    .directory-search-field label {
+        display: block;
+        margin-block-end: 8px;
+        font-weight: 600;
+    }
+
+.directory-search-summary {
+    margin-block: 0 20px;
+    color: var(--market-muted);
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+
+    .directory-search-summary strong {
+        color: var(--market-text);
+    }
+
+@media (max-width: 640px) {
+    .directory-search {
+        padding: 16px;
+    }
+
+    .directory-search-field {
+        flex-basis: 100%;
+    }
+
+    .directory-search > .suppliers-actions {
+        width: 100%;
+    }
+
+        .directory-search > .suppliers-actions > button {
+            flex: 1;
+        }
+}

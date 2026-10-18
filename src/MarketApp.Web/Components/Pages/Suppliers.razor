@@ -196,6 +196,52 @@
             </EditForm>
         </section>
     }
+    <form class="directory-search"
+          role="search"
+          aria-label="البحث في القائمة"
+          @onsubmit="SearchAsync"
+          @onsubmit:preventDefault="true">
+
+        <div class="directory-search-field">
+            <label for="directory-search-input">
+                البحث بالاسم أو الرمز أو الهاتف
+            </label>
+
+            <input id="directory-search-input"
+                   type="search"
+                   class="market-input"
+                   placeholder="اكتب كلمة البحث..."
+                   maxlength="200"
+                   autocomplete="off"
+                   dir="auto"
+                   disabled="@(_busy || _showForm)"
+                   @bind="_searchInput"
+                   @bind:event="oninput" />
+        </div>
+
+        <div class="suppliers-actions">
+            <button type="submit"
+                    class="market-button"
+                    disabled="@(_busy || _showForm)">
+                بحث
+            </button>
+
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled="@(_busy || _showForm || (string.IsNullOrEmpty(_searchInput) && string.IsNullOrEmpty(_appliedSearch)))"
+                    @onclick="ClearSearchAsync">
+                مسح البحث
+            </button>
+        </div>
+    </form>
+
+    @if (!string.IsNullOrWhiteSpace(_appliedSearch))
+    {
+        <p class="directory-search-summary">
+            نتائج البحث عن:
+            <strong><bdi>@_appliedSearch</bdi></strong>
+        </p>
+    }
 
     <div class="suppliers-toolbar">
         <div class="suppliers-filter">
@@ -227,7 +273,7 @@
             <div class="products-message">
                 <h2>لا يوجد موردون مطابقون</h2>
                 <p class="market-muted">
-                    أضف مورداً جديداً أو غيّر فلتر الحالة.
+                    جرّب كلمة بحث أخرى، أو امسح البحث، أو غيّر فلتر الحالة.
                 </p>
             </div>
         }
@@ -338,6 +384,45 @@
     private bool _loaded;
     private bool _showForm;
 
+    private string _searchInput = string.Empty;
+    private string _appliedSearch = string.Empty;
+
+    private async Task SearchAsync()
+    {
+        if (_busy || _showForm)
+        {
+            return;
+        }
+
+        var search = _searchInput.Trim();
+
+        if (search.Length > 200)
+        {
+            _error = "الحد الأقصى للبحث 200 حرف.";
+            return;
+        }
+
+        _searchInput = search;
+        _appliedSearch = search;
+        _pageNumber = 1;
+
+        await LoadAsync(1);
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        if (_busy || _showForm)
+        {
+            return;
+        }
+
+        _searchInput = string.Empty;
+        _appliedSearch = string.Empty;
+        _pageNumber = 1;
+
+        await LoadAsync(1);
+    }
+
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthenticationState.GetAuthenticationStateAsync();
@@ -386,6 +471,7 @@
             pageNumber,
             PageSize,
             ActiveFilter,
+            _appliedSearch,
             _lifetime.Token);
 
         var lastPage = Math.Max(1, page.TotalPages);
@@ -397,6 +483,7 @@
                 lastPage,
                 PageSize,
                 ActiveFilter,
+                _appliedSearch,
                 _lifetime.Token);
         }
 
@@ -554,6 +641,11 @@
             {
                 _success +=
                     " المورد لا يظهر ضمن فلتر الحالة الحالي.";
+            }
+            if (!string.IsNullOrWhiteSpace(_appliedSearch))
+            {
+                _success +=
+                    " البحث ما زال مفعّلاً؛ امسحه لعرض بقية النتائج.";
             }
         }
         catch (HttpRequestException ex)

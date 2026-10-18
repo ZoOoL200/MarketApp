@@ -17,9 +17,12 @@ public class SupplierService : ISupplierService
     }
 
     public async Task<PagedResult<SupplierDto>> GetPageAsync(
-        SupplierQueryDto query,
-        CancellationToken cancellationToken = default)
+    SupplierQueryDto query,
+    CancellationToken cancellationToken = default)
     {
+        var search = query.Search?.Trim().ToLowerInvariant()
+            ?? string.Empty;
+
         var page = await _unitOfWork.Suppliers.GetPageAsync(
             pageNumber: query.PageNumber,
             pageSize: query.PageSize,
@@ -27,8 +30,14 @@ public class SupplierService : ISupplierService
                 .OrderBy(s => s.Name)
                 .ThenBy(s => s.Id),
             predicate: s =>
-                !query.IsActive.HasValue ||
-                s.IsActive == query.IsActive.Value,
+                (!query.IsActive.HasValue ||
+                    s.IsActive == query.IsActive.Value)
+                &&
+                (search == string.Empty ||
+                    s.Name.ToLower().Contains(search) ||
+                    s.Code.ToLower().Contains(search) ||
+                    (s.Phone != null &&
+                        s.Phone.ToLower().Contains(search))),
             cancellationToken: cancellationToken);
 
         var items = page.Items

@@ -11,4 +11,7 @@ public class SupplierQueryDto
     public int PageSize { get; set; } = 20;
 
     public bool? IsActive { get; set; }
+
+    [StringLength(200)]
+    public string? Search { get; set; }
 }

@@ -12,11 +12,12 @@ public sealed class BranchesApiClient(
     WebSessionStore sessions)
 {
     public async Task<BranchPage> GetPageAsync(
-        string? sessionKey,
-        int pageNumber,
-        int pageSize,
-        bool? isActive,
-        CancellationToken cancellationToken = default)
+    string? sessionKey,
+    int pageNumber,
+    int pageSize,
+    bool? isActive,
+    string? search,
+    CancellationToken cancellationToken = default)
     {
         var path =
             $"api/branches?PageNumber={pageNumber}&PageSize={pageSize}";
@@ -26,6 +27,11 @@ public sealed class BranchesApiClient(
             path += isActive.Value
                 ? "&IsActive=true"
                 : "&IsActive=false";
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            path += $"&Search={Uri.EscapeDataString(search.Trim())}";
         }
 
         using var response = await SendAsync(

@@ -17,9 +17,12 @@ public class BranchService : IBranchService
     }
 
     public async Task<PagedResult<BranchDto>> GetPageAsync(
-        BranchQueryDto query,
-        CancellationToken cancellationToken = default)
+    BranchQueryDto query,
+    CancellationToken cancellationToken = default)
     {
+        var search = query.Search?.Trim().ToLowerInvariant()
+            ?? string.Empty;
+
         var page = await _unitOfWork.Branches.GetPageAsync(
             pageNumber: query.PageNumber,
             pageSize: query.PageSize,
@@ -27,8 +30,14 @@ public class BranchService : IBranchService
                 .OrderBy(b => b.Name)
                 .ThenBy(b => b.Id),
             predicate: b =>
-                !query.IsActive.HasValue ||
-                b.IsActive == query.IsActive.Value,
+                (!query.IsActive.HasValue ||
+                    b.IsActive == query.IsActive.Value)
+                &&
+                (search == string.Empty ||
+                    b.Name.ToLower().Contains(search) ||
+                    b.Code.ToLower().Contains(search) ||
+                    (b.Phone != null &&
+                        b.Phone.ToLower().Contains(search))),
             cancellationToken: cancellationToken);
 
         var items = page.Items
