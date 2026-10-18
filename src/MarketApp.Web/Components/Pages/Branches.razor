@@ -1,0 +1,610 @@
+﻿@page "/branches"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+@implements IDisposable
+
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Models.Branches
+@using MarketApp.Web.Services
+
+@inject BranchesApiClient BranchesApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>الفروع | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المنشأة</p>
+            <h1>الفروع</h1>
+            <p class="market-muted">
+                إدارة بيانات الفروع ومعلومات التواصل وحالة النشاط.
+            </p>
+        </div>
+
+        <div class="suppliers-actions">
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled="@(_busy || _showForm)"
+                    @onclick="RefreshAsync">
+                تحديث
+            </button>
+
+            <button type="button"
+                    class="market-button"
+                    disabled="@(_busy || !_loaded || _showForm)"
+                    @onclick="StartCreate">
+                إضافة فرع
+            </button>
+        </div>
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error"
+             role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_success is not null)
+    {
+        <div class="categories-alert categories-alert-success"
+             role="status">
+            @_success
+        </div>
+    }
+
+    @if (_busy)
+    {
+        <p class="market-muted" role="status">
+            جارٍ تنفيذ الطلب...
+        </p>
+    }
+
+    @if (_showForm && _loaded)
+    {
+        <section class="supplier-editor"
+                 aria-labelledby="branch-editor-title">
+
+            <h2 id="branch-editor-title">
+                @(_editingId.HasValue ? "تعديل الفرع" : "إضافة فرع")
+            </h2>
+
+            <EditForm Model="@_model"
+                      OnValidSubmit="SaveAsync"
+                      @key="_model">
+
+                <DataAnnotationsValidator />
+
+                <fieldset disabled="@_busy">
+                    <div class="supplier-form-grid">
+                        <div class="market-field">
+                            <label for="branch-name">
+                                اسم الفرع *
+                            </label>
+
+                            <InputText id="branch-name"
+                                       class="market-input"
+                                       @bind-Value="_model.Name"
+                                       maxlength="100"
+                                       autocomplete="off"
+                                       dir="auto" />
+
+                            <ValidationMessage For="@(() => _model.Name)" />
+                        </div>
+
+                        <div class="market-field">
+                            <label for="branch-code">
+                                رمز الفرع *
+                            </label>
+
+                            <InputText id="branch-code"
+                                       class="market-input"
+                                       @bind-Value="_model.Code"
+                                       maxlength="32"
+                                       autocomplete="off"
+                                       dir="ltr" />
+
+                            <ValidationMessage For="@(() => _model.Code)" />
+
+                            <p class="market-field-hint">
+                                رمز فريد، مثل BR-001.
+                            </p>
+                        </div>
+
+                        <div class="market-field">
+                            <label for="branch-phone">
+                                رقم الهاتف
+                            </label>
+
+                            <InputText id="branch-phone"
+                                       type="tel"
+                                       class="market-input"
+                                       @bind-Value="_model.Phone"
+                                       maxlength="30"
+                                       autocomplete="tel"
+                                       dir="ltr" />
+
+                            <ValidationMessage For="@(() => _model.Phone)" />
+                        </div>
+
+                        <div class="market-field supplier-form-wide">
+                            <label for="branch-address">
+                                العنوان
+                            </label>
+
+                            <InputTextArea id="branch-address"
+                                           class="market-input"
+                                           @bind-Value="_model.Address"
+                                           maxlength="300"
+                                           rows="3"
+                                           autocomplete="street-address"
+                                           dir="auto" />
+
+                            <ValidationMessage For="@(() => _model.Address)" />
+                        </div>
+                    </div>
+
+                    <label class="supplier-active-option"
+                           for="branch-active">
+                        <InputCheckbox id="branch-active"
+                                       @bind-Value="_model.IsActive" />
+                        <span>الفرع نشط</span>
+                    </label>
+
+                    <p class="market-field-hint">
+                        إلغاء هذا الخيار يغيّر حالة الفرع إلى غير نشط،
+                        ولا يحذف سجلاته.
+                    </p>
+
+                    <div class="supplier-editor-actions">
+                        <button type="submit"
+                                class="market-button">
+                            @(_busy ? "جارٍ الحفظ..." : "حفظ")
+                        </button>
+
+                        <button type="button"
+                                class="market-button market-button-secondary"
+                                @onclick="CloseEditor">
+                            إلغاء
+                        </button>
+                    </div>
+                </fieldset>
+            </EditForm>
+        </section>
+    }
+
+    <div class="suppliers-toolbar">
+        <div class="suppliers-filter">
+            <label for="branch-status">حالة الفرع</label>
+
+            <select id="branch-status"
+                    class="market-input"
+                    disabled="@(_busy || _showForm)"
+                    @bind="_status"
+                    @bind:after="FilterChangedAsync">
+                <option value="all">جميع الفروع</option>
+                <option value="active">الفروع النشطة</option>
+                <option value="inactive">الفروع غير النشطة</option>
+            </select>
+        </div>
+
+        @if (_loaded && _page is not null)
+        {
+            <p class="market-muted">
+                عدد النتائج: @_page.TotalCount
+            </p>
+        }
+    </div>
+
+    @if (_loaded && _page is not null)
+    {
+        @if (_page.Items.Count == 0)
+        {
+            <div class="products-message">
+                <h2>لا توجد فروع مطابقة</h2>
+                <p class="market-muted">
+                    أضف فرعاً جديداً أو غيّر فلتر الحالة.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="suppliers-grid">
+                @foreach (var branch in _page.Items)
+                {
+                    <article class="supplier-card" @key="branch.Id">
+                        <header class="supplier-card-header">
+                            <span class="supplier-code">
+                                <bdi>@branch.Code</bdi>
+                            </span>
+
+                            <span class="supplier-status @(branch.IsActive ? "is-active" : "is-inactive")">
+                                @(branch.IsActive ? "نشط" : "غير نشط")
+                            </span>
+                        </header>
+
+                        <h2><bdi>@branch.Name</bdi></h2>
+
+                        <dl class="supplier-details">
+                            <div>
+                                <dt>الهاتف</dt>
+                                <dd>
+                                    <bdi>@Display(branch.Phone)</bdi>
+                                </dd>
+                            </div>
+
+                            <div>
+                                <dt>العنوان</dt>
+                                <dd>
+                                    <bdi>@Display(branch.Address)</bdi>
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <button type="button"
+                                class="market-button market-button-secondary"
+                                disabled="@(_busy || _showForm)"
+                                @onclick="() => StartEdit(branch)">
+                            تعديل البيانات والحالة
+                        </button>
+                    </article>
+                }
+            </div>
+        }
+
+        @if (_page.TotalPages > 1)
+        {
+            <nav class="suppliers-pagination"
+                 aria-label="صفحات الفروع">
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@(_busy || _showForm || _pageNumber <= 1)"
+                        @onclick="PreviousAsync">
+                    السابق
+                </button>
+
+                <span>
+                    الصفحة @_pageNumber من @_page.TotalPages
+                </span>
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@(_busy || _showForm || _pageNumber >= _page.TotalPages)"
+                        @onclick="NextAsync">
+                    التالي
+                </button>
+            </nav>
+        }
+    }
+    else if (!_busy)
+    {
+        <div class="products-message">
+            <p>
+                اضغط «تحديث» لتحميل أحدث البيانات قبل إجراء أي تغيير.
+            </p>
+        </div>
+    }
+</section>
+
+@code {
+    private const int PageSize = 12;
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private BranchPage? _page;
+    private BranchEditorModel _model = new();
+
+    private string? _sessionKey;
+    private string? _error;
+    private string? _success;
+    private string _status = "all";
+
+    private Guid? _editingId;
+
+    private int _pageNumber = 1;
+    private bool _busy;
+    private bool _loaded;
+    private bool _showForm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadAsync(1);
+    }
+
+    private bool? ActiveFilter => _status switch
+    {
+        "active" => true,
+        "inactive" => false,
+        _ => null
+    };
+
+    private static string Display(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? "غير مسجل"
+            : value;
+    }
+
+    private static string? Optional(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? null
+            : value.Trim();
+    }
+
+    private Task RefreshAsync() => LoadAsync(_pageNumber);
+
+    private Task FilterChangedAsync() => LoadAsync(1);
+
+    private Task PreviousAsync() =>
+        LoadAsync(Math.Max(1, _pageNumber - 1));
+
+    private Task NextAsync() =>
+        LoadAsync(_pageNumber + 1);
+
+    private async Task LoadPageCoreAsync(int pageNumber)
+    {
+        var page = await BranchesApi.GetPageAsync(
+            _sessionKey,
+            pageNumber,
+            PageSize,
+            ActiveFilter,
+            _lifetime.Token);
+
+        var lastPage = Math.Max(1, page.TotalPages);
+
+        if (pageNumber > lastPage)
+        {
+            page = await BranchesApi.GetPageAsync(
+                _sessionKey,
+                lastPage,
+                PageSize,
+                ActiveFilter,
+                _lifetime.Token);
+        }
+
+        _page = page;
+        _pageNumber = page.PageNumber;
+        _loaded = true;
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        if (_busy || _showForm)
+        {
+            return;
+        }
+
+        _busy = true;
+        _loaded = false;
+        ClearMessages();
+
+        try
+        {
+            await LoadPageCoreAsync(pageNumber);
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = ex is HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Forbidden
+            }
+                ? "ليس لديك صلاحية لعرض الفروع."
+                : "تعذر تحميل الفروع. تحقق من الاتصال ثم اضغط تحديث.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartCreate()
+    {
+        if (_busy || !_loaded || _showForm)
+        {
+            return;
+        }
+
+        ClearMessages();
+        _editingId = null;
+        _model = new BranchEditorModel();
+        _showForm = true;
+    }
+
+    private void StartEdit(BranchItem branch)
+    {
+        if (_busy || !_loaded || _showForm)
+        {
+            return;
+        }
+
+        ClearMessages();
+        _editingId = branch.Id;
+
+        _model = new BranchEditorModel
+        {
+            Name = branch.Name,
+            Code = branch.Code,
+            Address = branch.Address,
+            Phone = branch.Phone,
+            IsActive = branch.IsActive
+        };
+
+        _showForm = true;
+    }
+
+    private void CloseEditor()
+    {
+        _showForm = false;
+        _editingId = null;
+        _model = new BranchEditorModel();
+    }
+
+    private void ClearMessages()
+    {
+        _error = null;
+        _success = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy || !_loaded)
+        {
+            return;
+        }
+
+        var name = _model.Name.Trim();
+        var code = _model.Code.Trim().ToUpperInvariant();
+
+        if (string.IsNullOrWhiteSpace(name)
+            || string.IsNullOrWhiteSpace(code))
+        {
+            _error = "أدخل اسم الفرع ورمزه.";
+            return;
+        }
+
+        var editingId = _editingId;
+
+        var request = new SaveBranchRequest(
+            name,
+            code,
+            Optional(_model.Address),
+            Optional(_model.Phone),
+            _model.IsActive);
+
+        _busy = true;
+        ClearMessages();
+
+        var saveCompleted = false;
+
+        try
+        {
+            await BranchesApi.SaveAsync(
+                _sessionKey,
+                editingId,
+                request,
+                _lifetime.Token);
+
+            saveCompleted = true;
+
+            CloseEditor();
+
+            _loaded = false;
+
+            await LoadPageCoreAsync(
+                editingId.HasValue ? _pageNumber : 1);
+
+            _success = editingId.HasValue
+                ? "تم تحديث بيانات الفرع."
+                : "تم إنشاء الفرع.";
+
+            if (ActiveFilter.HasValue
+                && ActiveFilter.Value != request.IsActive)
+            {
+                _success +=
+                    " الفرع لا يظهر ضمن فلتر الحالة الحالي.";
+            }
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            if (saveCompleted)
+            {
+                _loaded = false;
+                CloseEditor();
+
+                _error =
+                    "تم الحفظ، لكن تعذر تحديث القائمة. اضغط تحديث.";
+            }
+            else
+            {
+                var status = (ex as HttpRequestException)?.StatusCode;
+
+                _error = status switch
+                {
+                    HttpStatusCode.BadRequest =>
+                        "تحقق من البيانات وأطوال الحقول.",
+
+                    HttpStatusCode.Forbidden =>
+                        "ليس لديك صلاحية لتعديل الفروع.",
+
+                    HttpStatusCode.NotFound =>
+                        "الفرع لم يعد موجوداً. أغلق النموذج وحدّث القائمة.",
+
+                    HttpStatusCode.Conflict =>
+                        "رمز الفرع مستخدم بالفعل. أدخل رمزاً مختلفاً.",
+
+                    HttpStatusCode.TooManyRequests =>
+                        "طلبات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.",
+
+                    _ => null
+                };
+
+                if (_error is null)
+                {
+                    _loaded = false;
+                    CloseEditor();
+
+                    _error =
+                        "تعذر تأكيد نتيجة الحفظ. "
+                        + "قد تكون العملية قد تمت. "
+                        + "اضغط تحديث وراجع الفروع قبل إعادة المحاولة.";
+                }
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void GoToLogin()
+    {
+        Navigation.NavigateTo(
+            "/account/login?returnUrl=%2Fbranches",
+            forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}
