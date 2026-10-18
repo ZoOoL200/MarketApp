@@ -1256,3 +1256,147 @@ a {
             flex: 1;
         }
 }
+
+/* Purchase invoices */
+
+.purchase-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    margin-block-end: 24px;
+    background: var(--market-surface);
+    border: 1px solid var(--market-border);
+    border-radius: var(--market-radius);
+}
+
+.purchase-table {
+    width: 100%;
+    min-width: 900px;
+    border-collapse: collapse;
+    text-align: start;
+}
+
+    .purchase-table.purchase-lines {
+        min-width: 680px;
+    }
+
+    .purchase-table caption {
+        caption-side: top;
+        padding: 18px 20px;
+        color: var(--market-muted);
+        text-align: start;
+    }
+
+    .purchase-table th,
+    .purchase-table td {
+        padding: 16px;
+        text-align: start;
+        vertical-align: middle;
+        border-block-start: 1px solid var(--market-border);
+    }
+
+    .purchase-table thead,
+    .purchase-table tfoot {
+        background: #f7faf9;
+    }
+
+    .purchase-table th {
+        font-weight: 600;
+    }
+
+.purchase-number {
+    max-width: 280px;
+    overflow-wrap: anywhere;
+    font-size: 0.9rem;
+    line-height: 1.7;
+}
+
+.purchase-numeric {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.purchase-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.purchase-status-draft {
+    color: #805b16;
+    background: #fff3d9;
+}
+
+.purchase-status-posted {
+    color: #135d48;
+    background: #eaf5ee;
+}
+
+.purchase-status-unknown {
+    color: #57616a;
+    background: #eef1f3;
+}
+
+.purchase-panel {
+    margin-block-end: 24px;
+    padding: clamp(18px, 3vw, 28px);
+    background: var(--market-surface);
+    border: 1px solid var(--market-border);
+    border-radius: var(--market-radius);
+}
+
+    .purchase-panel > .market-muted {
+        margin-block: 14px 24px;
+    }
+
+    .purchase-panel h2 {
+        margin-block: 0 16px;
+        font-size: 1.15rem;
+    }
+
+.purchase-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    margin: 0;
+}
+
+    .purchase-summary dt {
+        margin-block-end: 8px;
+        color: var(--market-muted);
+        font-weight: 400;
+    }
+
+    .purchase-summary dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+        font-weight: 600;
+        line-height: 1.7;
+    }
+
+.purchase-notes {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.9;
+}
+
+@media (max-width: 1000px) {
+    .purchase-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .purchase-summary {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .purchase-table th,
+    .purchase-table td {
+        padding: 12px;
+    }
+}

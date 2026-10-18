@@ -1,3 +1,4 @@
+using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
 using MarketApp.Application.DTOs.Purchases;
 using MarketApp.Application.Interfaces.Services;
@@ -18,9 +19,15 @@ public class PurchaseInvoicesController : ControllerBase
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(MarketApp.Application.Common.PagedResult<MarketApp.Application.DTOs.Purchases.PurchaseInvoiceDto>), 200)]
-    public async Task<IActionResult> List([FromQuery] MarketApp.Application.DTOs.Sales.PageQuery page, CancellationToken ct)
-        => Ok(await _purchaseService.GetPageAsync(page, ct));
+    [ProducesResponseType(
+    typeof(PagedResult<PurchaseInvoiceDto>),
+    StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<PurchaseInvoiceDto>>> List(
+    [FromQuery] PurchaseInvoiceQueryDto query,
+    CancellationToken ct)
+    {
+        return Ok(await _purchaseService.GetPageAsync(query, ct));
+    }
 
     [HttpPost]
     public async Task<ActionResult<PurchaseInvoiceDto>> Create(

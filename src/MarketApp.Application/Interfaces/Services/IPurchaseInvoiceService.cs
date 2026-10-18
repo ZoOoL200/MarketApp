@@ -1,11 +1,14 @@
-﻿using MarketApp.Application.Common.Results;
+﻿using MarketApp.Application.Common;
+using MarketApp.Application.Common.Results;
 using MarketApp.Application.DTOs.Purchases;
 
 namespace MarketApp.Application.Interfaces.Services;
 
 public interface IPurchaseInvoiceService
 {
-    Task<MarketApp.Application.Common.PagedResult<PurchaseInvoiceDto>> GetPageAsync(MarketApp.Application.DTOs.Sales.PageQuery page, CancellationToken ct = default);
+    Task<PagedResult<PurchaseInvoiceDto>> GetPageAsync(
+        PurchaseInvoiceQueryDto query,
+        CancellationToken ct = default);
 
     Task<PurchaseInvoiceResult> CreateAsync(
         CreatePurchaseInvoiceDto request,

@@ -1,0 +1,360 @@
+﻿@page "/purchase-invoices"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+@implements IDisposable
+
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Models.Purchases
+@using MarketApp.Web.Services
+@using static MarketApp.Web.Models.Purchases.PurchaseInvoiceDisplay
+
+@inject PurchaseInvoicesApiClient PurchasesApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>فواتير الشراء | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المشتريات</p>
+            <h1>فواتير الشراء</h1>
+            <p class="market-muted">
+                مراجعة الفواتير وحالتها والمنتجات المسجلة فيها.
+            </p>
+        </div>
+
+        <button type="button"
+                class="market-button market-button-secondary"
+                disabled="@_loading"
+                @onclick="RefreshAsync">
+            تحديث
+        </button>
+    </header>
+
+    <form class="directory-search"
+          role="search"
+          aria-label="البحث في فواتير الشراء"
+          @onsubmit="SearchAsync"
+          @onsubmit:preventDefault="true">
+
+        <div class="directory-search-field">
+            <label for="purchase-search">
+                رقم الفاتورة أو رقم فاتورة المورد أو اسم المورد
+            </label>
+
+            <input id="purchase-search"
+                   type="search"
+                   class="market-input"
+                   maxlength="200"
+                   placeholder="اكتب كلمة البحث..."
+                   autocomplete="off"
+                   dir="auto"
+                   disabled="@_loading"
+                   @bind="_searchInput"
+                   @bind:event="oninput" />
+        </div>
+
+        <div class="suppliers-actions">
+            <button type="submit"
+                    class="market-button"
+                    disabled="@_loading">
+                بحث
+            </button>
+
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled="@(_loading || (string.IsNullOrEmpty(_searchInput) && string.IsNullOrEmpty(_appliedSearch)))"
+                    @onclick="ClearSearchAsync">
+                مسح البحث
+            </button>
+        </div>
+    </form>
+
+    @if (!string.IsNullOrWhiteSpace(_appliedSearch))
+    {
+        <p class="directory-search-summary">
+            نتائج البحث عن:
+            <strong><bdi>@_appliedSearch</bdi></strong>
+        </p>
+    }
+
+    <div class="suppliers-toolbar">
+        <div class="suppliers-filter">
+            <label for="purchase-status">حالة الفاتورة</label>
+
+            <select id="purchase-status"
+                    class="market-input"
+                    disabled="@_loading"
+                    @bind="_status"
+                    @bind:after="StatusChangedAsync">
+                <option value="">جميع الحالات</option>
+                <option value="Draft">مسودة</option>
+                <option value="Posted">مُرحّلة</option>
+            </select>
+        </div>
+
+        @if (_page is not null)
+        {
+            <p class="market-muted">
+                عدد النتائج: @_page.TotalCount
+            </p>
+        }
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error"
+             role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="products-message" role="status">
+            جارٍ تحميل الفواتير...
+        </div>
+    }
+    else if (_page is not null)
+    {
+        @if (_page.Items.Count == 0)
+        {
+            <div class="products-message">
+                <h2>لا توجد فواتير مطابقة</h2>
+                <p class="market-muted">
+                    قد تكون القائمة فارغة، أو لا توجد نتائج تطابق البحث والحالة.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="purchase-table-wrap"
+                 role="region"
+                 aria-label="قائمة فواتير الشراء"
+                 tabindex="0">
+
+                <table class="purchase-table">
+                    <caption>الفواتير مرتبة حسب الأحدث إنشاءً</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">رقم الفاتورة</th>
+                            <th scope="col">التاريخ</th>
+                            <th scope="col">المورد</th>
+                            <th scope="col">موقع الاستلام</th>
+                            <th scope="col">الحالة</th>
+                            <th scope="col">الإجمالي</th>
+                            <th scope="col">التفاصيل</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var invoice in _page.Items)
+                        {
+                            <tr @key="invoice.Id">
+                                <td class="purchase-number">
+                                    <bdi>@invoice.Number</bdi>
+                                </td>
+                                <td>
+                                    <bdi>@Date(invoice.InvoiceDate)</bdi>
+                                </td>
+                                <td>
+                                    <bdi>@Text(invoice.SupplierName)</bdi>
+                                </td>
+                                <td>
+                                    <bdi>@Text(invoice.InventoryLocationName)</bdi>
+                                </td>
+                                <td>
+                                    <span class="purchase-status @StatusClass(invoice.Status)">
+                                        @StatusText(invoice.Status)
+                                    </span>
+                                </td>
+                                <td class="purchase-numeric">
+                                    <bdi>@Amount(invoice.TotalAmount)</bdi>
+                                </td>
+                                <td>
+                                    <a class="market-button market-button-secondary"
+                                       href="@($"/purchase-invoices/{invoice.Id}")">
+                                        عرض
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (_page.TotalPages > 1)
+        {
+            <nav class="suppliers-pagination"
+                 aria-label="صفحات فواتير الشراء">
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@(_loading || _pageNumber <= 1)"
+                        @onclick="PreviousAsync">
+                    السابق
+                </button>
+
+                <span>
+                    الصفحة @_pageNumber من @_page.TotalPages
+                </span>
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@(_loading || _pageNumber >= _page.TotalPages)"
+                        @onclick="NextAsync">
+                    التالي
+                </button>
+            </nav>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 12;
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private PurchaseInvoicePage? _page;
+    private string? _sessionKey;
+    private string? _error;
+
+    private string _searchInput = string.Empty;
+    private string _appliedSearch = string.Empty;
+    private string _status = string.Empty;
+
+    private int _pageNumber = 1;
+    private bool _loading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadAsync(1);
+    }
+
+    private Task RefreshAsync() => LoadAsync(_pageNumber);
+
+    private Task PreviousAsync() =>
+        LoadAsync(Math.Max(1, _pageNumber - 1));
+
+    private Task NextAsync() =>
+        LoadAsync(_pageNumber + 1);
+
+    private Task StatusChangedAsync() => LoadAsync(1);
+
+    private async Task SearchAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        var search = _searchInput.Trim();
+
+        if (search.Length > 200)
+        {
+            _error = "الحد الأقصى للبحث 200 حرف.";
+            return;
+        }
+
+        _searchInput = search;
+        _appliedSearch = search;
+
+        await LoadAsync(1);
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _searchInput = string.Empty;
+        _appliedSearch = string.Empty;
+
+        await LoadAsync(1);
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _page = null;
+        _pageNumber = pageNumber;
+
+        try
+        {
+            var page = await PurchasesApi.GetPageAsync(
+                _sessionKey,
+                pageNumber,
+                PageSize,
+                _appliedSearch,
+                _status,
+                _lifetime.Token);
+
+            var lastPage = Math.Max(1, page.TotalPages);
+
+            if (pageNumber > lastPage)
+            {
+                page = await PurchasesApi.GetPageAsync(
+                    _sessionKey,
+                    lastPage,
+                    PageSize,
+                    _appliedSearch,
+                    _status,
+                    _lifetime.Token);
+            }
+
+            _page = page;
+            _pageNumber = page.PageNumber;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo(
+                "/account/login?returnUrl=%2Fpurchase-invoices",
+                forceLoad: true);
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = ex is HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Forbidden
+            }
+                ? "ليس لديك صلاحية لعرض فواتير الشراء."
+                : "تعذر تحميل الفواتير. تحقق من الاتصال ثم اضغط تحديث.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

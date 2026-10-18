@@ -1,0 +1,14 @@
+﻿@page "/purchase-invoices/{Id:guid}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Components.Purchases
+
+<PurchaseInvoiceDetails InvoiceId="@Id" @key="Id" />
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+}

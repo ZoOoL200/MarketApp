@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
 using MarketApp.Application.DTOs.Purchases;
 using MarketApp.Application.Interfaces.Services;
@@ -21,11 +22,50 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<MarketApp.Application.Common.PagedResult<PurchaseInvoiceDto>> GetPageAsync(MarketApp.Application.DTOs.Sales.PageQuery query, CancellationToken ct = default)
+    public async Task<PagedResult<PurchaseInvoiceDto>> GetPageAsync(
+    PurchaseInvoiceQueryDto query,
+    CancellationToken ct = default)
     {
-        var page = await _unitOfWork.PurchaseInvoices.GetPageAsync(query.PageNumber, query.PageSize,
-            q => q.OrderByDescending(i => i.CreatedAtUtc).ThenBy(i => i.Id), includes: [i => i.Lines], cancellationToken: ct);
-        return new(page.Items.Select(ToDto).ToList(), page.TotalCount, page.PageNumber, page.PageSize);
+        var search = query.Search?.Trim().ToLowerInvariant()
+            ?? string.Empty;
+
+        PurchaseInvoiceStatus? status = query.Status switch
+        {
+            "Draft" => PurchaseInvoiceStatus.Draft,
+            "Posted" => PurchaseInvoiceStatus.Posted,
+            _ => null
+        };
+
+        var page = await _unitOfWork.PurchaseInvoices.GetPageAsync(
+            pageNumber: query.PageNumber,
+            pageSize: query.PageSize,
+            orderBy: invoices => invoices
+                .OrderByDescending(i => i.CreatedAtUtc)
+                .ThenBy(i => i.Id),
+            predicate: i =>
+                (!status.HasValue || i.Status == status.Value)
+                &&
+                (search == string.Empty ||
+                    i.Number.ToLower().Contains(search) ||
+                    (i.SupplierInvoiceNumber != null &&
+                        i.SupplierInvoiceNumber.ToLower().Contains(search)) ||
+                    (i.Supplier != null &&
+                        i.Supplier.Name.ToLower().Contains(search))),
+            includes:
+            [
+                i => i.Lines,
+            i => i.Supplier,
+            i => i.InventoryLocation
+            ],
+            cancellationToken: ct);
+
+        var items = await AddDisplayNamesAsync(page.Items, ct);
+
+        return new PagedResult<PurchaseInvoiceDto>(
+            items,
+            page.TotalCount,
+            page.PageNumber,
+            page.PageSize);
     }
 
     public async Task<PurchaseInvoiceResult> CreateAsync(
@@ -94,15 +134,29 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
     }
 
     public async Task<PurchaseInvoiceDto?> GetByIdAsync(
-        Guid id,
-        CancellationToken cancellationToken = default)
+    Guid id,
+    CancellationToken cancellationToken = default)
     {
         var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(
             predicate: i => i.Id == id,
-            includes: [i => i.Lines],
+            includes:
+            [
+                i => i.Lines,
+            i => i.Supplier,
+            i => i.InventoryLocation
+            ],
             cancellationToken: cancellationToken);
 
-        return invoice is null ? null : ToDto(invoice);
+        if (invoice is null)
+        {
+            return null;
+        }
+
+        var items = await AddDisplayNamesAsync(
+            [invoice],
+            cancellationToken);
+
+        return items[0];
     }
 
     public async Task<PurchaseInvoiceResult> PostAsync(
@@ -374,4 +428,53 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             ? null
             : value.Trim();
     }
+
+    private async Task<IReadOnlyList<PurchaseInvoiceDto>>
+    AddDisplayNamesAsync(
+        IReadOnlyList<PurchaseInvoice> invoices,
+        CancellationToken cancellationToken)
+    {
+        if (invoices.Count == 0)
+        {
+            return [];
+        }
+
+        var productIds = invoices
+            .SelectMany(i => i.Lines)
+            .Select(l => l.ProductId)
+            .Distinct()
+            .ToArray();
+
+        var products = await _unitOfWork.Products.GetAllAsync(
+            predicate: p => productIds.Contains(p.Id),
+            cancellationToken: cancellationToken);
+
+        var productsById = products.ToDictionary(p => p.Id);
+
+        return invoices.Select(invoice =>
+        {
+            var dto = ToDto(invoice);
+
+            var lines = dto.Lines.Select(line =>
+            {
+                productsById.TryGetValue(
+                    line.ProductId,
+                    out var product);
+
+                return line with
+                {
+                    ProductName = product?.Name,
+                    ProductSku = product?.Sku
+                };
+            }).ToList();
+
+            return dto with
+            {
+                SupplierName = invoice.Supplier?.Name,
+                InventoryLocationName = invoice.InventoryLocation?.Name,
+                Lines = lines
+            };
+        }).ToList();
+    }
+
 }

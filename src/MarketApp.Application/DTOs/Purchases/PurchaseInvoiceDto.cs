@@ -6,7 +6,12 @@ public record PurchaseInvoiceLineDto(
     Guid ProductId,
     decimal Quantity,
     decimal UnitCost,
-    decimal LineAmount);
+    decimal LineAmount)
+{
+    public string? ProductName { get; init; }
+
+    public string? ProductSku { get; init; }
+}
 
 public record PurchaseInvoiceDto(
     Guid Id,
@@ -20,4 +25,9 @@ public record PurchaseInvoiceDto(
     DateTime CreatedAtUtc,
     DateTime? PostedAtUtc,
     decimal TotalAmount,
-    IReadOnlyList<PurchaseInvoiceLineDto> Lines);
+    IReadOnlyList<PurchaseInvoiceLineDto> Lines)
+{
+    public string? SupplierName { get; init; }
+
+    public string? InventoryLocationName { get; init; }
+}

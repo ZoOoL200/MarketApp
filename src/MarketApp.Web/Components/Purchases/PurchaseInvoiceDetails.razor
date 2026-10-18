@@ -1,0 +1,281 @@
+﻿@implements IDisposable
+
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using MarketApp.Web.Models.Purchases
+@using MarketApp.Web.Services
+@using static MarketApp.Web.Models.Purchases.PurchaseInvoiceDisplay
+
+@inject PurchaseInvoicesApiClient PurchasesApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>تفاصيل فاتورة الشراء | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المشتريات</p>
+            <h1>تفاصيل فاتورة الشراء</h1>
+
+            @if (_invoice is not null)
+            {
+                <p class="purchase-number">
+                    <bdi>@_invoice.Number</bdi>
+                </p>
+            }
+        </div>
+
+        <div class="suppliers-actions">
+            <a href="/purchase-invoices"
+               class="market-button market-button-secondary">
+                العودة للفواتير
+            </a>
+
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled="@_loading"
+                    @onclick="LoadAsync">
+                تحديث
+            </button>
+        </div>
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error"
+             role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="products-message" role="status">
+            جارٍ تحميل تفاصيل الفاتورة...
+        </div>
+    }
+    else if (_notFound)
+    {
+        <div class="products-message">
+            <h2>الفاتورة غير موجودة</h2>
+            <p class="market-muted">
+                تأكد من الرابط أو ارجع إلى قائمة الفواتير.
+            </p>
+        </div>
+    }
+    else if (_invoice is not null)
+    {
+        <div class="purchase-panel">
+            <span class="purchase-status @StatusClass(_invoice.Status)">
+                @StatusText(_invoice.Status)
+            </span>
+
+            @if (_invoice.Status == "Draft")
+            {
+                <p class="market-muted">
+                    هذه الفاتورة مسودة؛ لم تُضف كمياتها إلى المخزون بعد.
+                </p>
+            }
+            else if (_invoice.Status == "Posted")
+            {
+                <p class="market-muted">
+                    تم ترحيل الفاتورة واستلام كمياتها في موقع المخزون المحدد.
+                </p>
+            }
+
+            <dl class="purchase-summary">
+                <div>
+                    <dt>المورد</dt>
+                    <dd><bdi>@Text(_invoice.SupplierName)</bdi></dd>
+                </div>
+
+                <div>
+                    <dt>موقع الاستلام</dt>
+                    <dd>
+                        <bdi>@Text(_invoice.InventoryLocationName)</bdi>
+                    </dd>
+                </div>
+
+                <div>
+                    <dt>تاريخ الفاتورة</dt>
+                    <dd><bdi>@Date(_invoice.InvoiceDate)</bdi></dd>
+                </div>
+
+                <div>
+                    <dt>رقم فاتورة المورد</dt>
+                    <dd>
+                        <bdi>@Text(_invoice.SupplierInvoiceNumber)</bdi>
+                    </dd>
+                </div>
+
+                <div>
+                    <dt>تاريخ الإنشاء (UTC)</dt>
+                    <dd><bdi>@Utc(_invoice.CreatedAtUtc)</bdi></dd>
+                </div>
+
+                <div>
+                    <dt>تاريخ الترحيل (UTC)</dt>
+                    <dd><bdi>@Utc(_invoice.PostedAtUtc)</bdi></dd>
+                </div>
+            </dl>
+        </div>
+
+        <div class="purchase-table-wrap"
+             role="region"
+             aria-label="بنود فاتورة الشراء"
+             tabindex="0">
+
+            <table class="purchase-table purchase-lines">
+                <caption>
+                    بنود الفاتورة — @_invoice.Lines.Count بند
+                </caption>
+
+                <thead>
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">المنتج</th>
+                        <th scope="col">رمز المنتج</th>
+                        <th scope="col">الكمية</th>
+                        <th scope="col">تكلفة الوحدة</th>
+                        <th scope="col">إجمالي البند</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var line in _invoice.Lines.OrderBy(l => l.LineNumber))
+                    {
+                        <tr @key="line.Id">
+                            <td>@line.LineNumber</td>
+
+                            <td>
+                                <bdi>@Text(line.ProductName)</bdi>
+                            </td>
+
+                            <td>
+                                <bdi>@Text(line.ProductSku)</bdi>
+                            </td>
+
+                            <td class="purchase-numeric">
+                                <bdi>@Quantity(line.Quantity)</bdi>
+                            </td>
+
+                            <td class="purchase-numeric">
+                                <bdi>@UnitCost(line.UnitCost)</bdi>
+                            </td>
+
+                            <td class="purchase-numeric">
+                                <bdi>@Amount(line.LineAmount)</bdi>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+
+                <tfoot>
+                    <tr>
+                        <th scope="row" colspan="5">
+                            إجمالي الفاتورة
+                        </th>
+
+                        <td class="purchase-numeric">
+                            <strong>
+                                <bdi>@Amount(_invoice.TotalAmount)</bdi>
+                            </strong>
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_invoice.Notes))
+        {
+            <section class="purchase-panel">
+                <h2>ملاحظات</h2>
+                <p class="purchase-notes">@_invoice.Notes</p>
+            </section>
+        }
+    }
+</section>
+
+@code {
+    [Parameter]
+    public Guid InvoiceId { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private PurchaseInvoiceItem? _invoice;
+    private string? _sessionKey;
+    private string? _error;
+    private bool _loading;
+    private bool _notFound;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _notFound = false;
+        _invoice = null;
+
+        try
+        {
+            _invoice = await PurchasesApi.GetByIdAsync(
+                _sessionKey,
+                InvoiceId,
+                _lifetime.Token);
+
+            _notFound = _invoice is null;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            var returnUrl = Uri.EscapeDataString(
+                $"/purchase-invoices/{InvoiceId}");
+
+            Navigation.NavigateTo(
+                $"/account/login?returnUrl={returnUrl}",
+                forceLoad: true);
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = ex is HttpRequestException
+                {
+                    StatusCode: HttpStatusCode.Forbidden
+                }
+                ? "ليس لديك صلاحية لعرض هذه الفاتورة."
+                : "تعذر تحميل التفاصيل. تحقق من الاتصال ثم اضغط تحديث.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}
