@@ -3,6 +3,7 @@
 @using System.Net
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
 @using MarketApp.Web.Models.Purchases
 @using MarketApp.Web.Services
 @using static MarketApp.Web.Models.Purchases.PurchaseInvoiceDisplay
@@ -28,14 +29,25 @@
         </div>
 
         <div class="suppliers-actions">
-            <a href="/purchase-invoices"
-               class="market-button market-button-secondary">
-                العودة للفواتير
-            </a>
+            @if (_posting)
+            {
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled>
+                    جارٍ الترحيل...
+                </button>
+            }
+            else
+            {
+                <a href="/purchase-invoices"
+                   class="market-button market-button-secondary">
+                    العودة للفواتير
+                </a>
+            }
 
             <button type="button"
                     class="market-button market-button-secondary"
-                    disabled="@_loading"
+                    disabled="@Busy"
                     @onclick="LoadAsync">
                 تحديث
             </button>
@@ -47,6 +59,14 @@
         <div class="categories-alert categories-alert-error"
              role="alert">
             @_error
+        </div>
+    }
+
+    @if (_postMessage is not null)
+    {
+        <div class="categories-alert categories-alert-success"
+             role="status">
+            @_postMessage
         </div>
     }
 
@@ -88,7 +108,9 @@
             <dl class="purchase-summary">
                 <div>
                     <dt>المورد</dt>
-                    <dd><bdi>@Text(_invoice.SupplierName)</bdi></dd>
+                    <dd>
+                        <bdi>@Text(_invoice.SupplierName)</bdi>
+                    </dd>
                 </div>
 
                 <div>
@@ -100,7 +122,9 @@
 
                 <div>
                     <dt>تاريخ الفاتورة</dt>
-                    <dd><bdi>@Date(_invoice.InvoiceDate)</bdi></dd>
+                    <dd>
+                        <bdi>@Date(_invoice.InvoiceDate)</bdi>
+                    </dd>
                 </div>
 
                 <div>
@@ -112,12 +136,16 @@
 
                 <div>
                     <dt>تاريخ الإنشاء (UTC)</dt>
-                    <dd><bdi>@Utc(_invoice.CreatedAtUtc)</bdi></dd>
+                    <dd>
+                        <bdi>@Utc(_invoice.CreatedAtUtc)</bdi>
+                    </dd>
                 </div>
 
                 <div>
                     <dt>تاريخ الترحيل (UTC)</dt>
-                    <dd><bdi>@Utc(_invoice.PostedAtUtc)</bdi></dd>
+                    <dd>
+                        <bdi>@Utc(_invoice.PostedAtUtc)</bdi>
+                    </dd>
                 </div>
             </dl>
         </div>
@@ -188,6 +216,129 @@
             </table>
         </div>
 
+        @if (_invoice.Status == "Draft")
+        {
+            <section class="purchase-panel">
+                <h2>ترحيل واستلام المخزون</h2>
+
+                @if (_posting)
+                {
+                    <p role="status">
+                        جارٍ ترحيل الفاتورة واستلام المخزون...
+                    </p>
+                }
+                else if (_needsReload)
+                {
+                    <p role="alert">
+                        حدّث الفاتورة أولاً للتحقق من حالتها
+                        قبل إعادة المحاولة.
+                    </p>
+                }
+                else if (!_confirmPost)
+                {
+                    <p class="market-muted">
+                        رحّل الفاتورة بعد مراجعة البنود
+                        واستلام البضاعة فعلياً.
+                    </p>
+
+                    <button type="button"
+                            class="market-button"
+                            disabled="@Busy"
+                            @onclick="BeginPost">
+                        ترحيل واستلام المخزون
+                    </button>
+                }
+                else
+                {
+                    <p>
+                        هل تؤكد استلام جميع الكميات الواردة
+                        في هذه الفاتورة؟
+                        ستُضاف إلى:
+                        <strong>
+                            <bdi>@Text(_invoice.InventoryLocationName)</bdi>
+                        </strong>.
+                    </p>
+
+                    <div class="suppliers-actions">
+                        <button type="button"
+                                class="market-button"
+                                disabled="@Busy"
+                                @onclick="PostAsync">
+                            تأكيد الاستلام والترحيل
+                        </button>
+
+                        <button type="button"
+                                class="market-button market-button-secondary"
+                                disabled="@Busy"
+                                @onclick="CancelPost">
+                            إلغاء
+                        </button>
+                    </div>
+                }
+            </section>
+        }
+
+        <section class="purchase-panel">
+            <h2>التحقق من رصيد المخزون الحالي</h2>
+
+            <p class="market-muted">
+                اختر منتجاً من الفاتورة لعرض رصيده الحالي
+                في موقع استلامها.
+            </p>
+
+            <div class="supplier-form-grid">
+                <div class="market-field">
+                    <label for="purchase-stock-product">
+                        المنتج
+                    </label>
+
+                    <select id="purchase-stock-product"
+                            class="market-input"
+                            disabled="@Busy"
+                            @bind="_stockProductId"
+                            @bind:after="ClearStock">
+
+                        <option value="">اختر المنتج</option>
+
+                        @foreach (var line in _invoice.Lines.DistinctBy(l => l.ProductId))
+                        {
+                            <option value="@line.ProductId">
+                                @Text(line.ProductName) — @Text(line.ProductSku)
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="suppliers-actions">
+                    <button type="button"
+                            class="market-button market-button-secondary"
+                            disabled="@(Busy || !_stockProductId.HasValue)"
+                            @onclick="LoadStockAsync">
+                        @(_stockLoading
+                            ? "جارٍ التحميل..."
+                            : "عرض الرصيد الحالي")
+                    </button>
+                </div>
+            </div>
+
+            @if (_stockError is not null)
+            {
+                <p class="purchase-validation" role="alert">
+                    @_stockError
+                </p>
+            }
+
+            @if (_stockQuantity.HasValue)
+            {
+                <p role="status">
+                    الكمية الحالية:
+                    <strong>
+                        <bdi>@Quantity(_stockQuantity.Value)</bdi>
+                    </strong>
+                </p>
+            }
+        </section>
+
         @if (!string.IsNullOrWhiteSpace(_invoice.Notes))
         {
             <section class="purchase-panel">
@@ -207,12 +358,26 @@
     private PurchaseInvoiceItem? _invoice;
     private string? _sessionKey;
     private string? _error;
+
     private bool _loading;
     private bool _notFound;
 
+    private bool _posting;
+    private bool _confirmPost;
+    private bool _needsReload;
+    private string? _postMessage;
+
+    private bool _stockLoading;
+    private Guid? _stockProductId;
+    private decimal? _stockQuantity;
+    private string? _stockError;
+
+    private bool Busy => _loading || _posting || _stockLoading;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await AuthenticationState.GetAuthenticationStateAsync();
+        var state = await AuthenticationState
+            .GetAuthenticationStateAsync();
 
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;
@@ -222,15 +387,20 @@
 
     private async Task LoadAsync()
     {
-        if (_loading)
+        if (Busy)
         {
             return;
         }
 
         _loading = true;
         _error = null;
+        _postMessage = null;
+        _confirmPost = false;
         _notFound = false;
         _invoice = null;
+        _stockProductId = null;
+
+        ClearStock();
 
         try
         {
@@ -240,16 +410,17 @@
                 _lifetime.Token);
 
             _notFound = _invoice is null;
+            _needsReload = false;
+
+            _stockProductId = _invoice?
+                .Lines
+                .FirstOrDefault()?
+                .ProductId;
         }
         catch (HttpRequestException ex)
             when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
-            var returnUrl = Uri.EscapeDataString(
-                $"/purchase-invoices/{InvoiceId}");
-
-            Navigation.NavigateTo(
-                $"/account/login?returnUrl={returnUrl}",
-                forceLoad: true);
+            GoToLogin();
         }
         catch (OperationCanceledException)
             when (_lifetime.IsCancellationRequested)
@@ -271,6 +442,169 @@
         {
             _loading = false;
         }
+    }
+
+    private void BeginPost()
+    {
+        if (Busy
+            || _needsReload
+            || _invoice?.Status != "Draft")
+        {
+            return;
+        }
+
+        _error = null;
+        _postMessage = null;
+        _confirmPost = true;
+    }
+
+    private void CancelPost()
+    {
+        if (!Busy)
+        {
+            _confirmPost = false;
+        }
+    }
+
+    private async Task PostAsync()
+    {
+        if (Busy
+            || !_confirmPost
+            || _needsReload
+            || _invoice?.Status != "Draft")
+        {
+            return;
+        }
+
+        _posting = true;
+        _needsReload = true;
+        _error = null;
+        _postMessage = null;
+
+        var completed = false;
+
+        try
+        {
+            await PurchasesApi.PostAsync(
+                _sessionKey,
+                InvoiceId,
+                _lifetime.Token);
+
+            completed = true;
+        }
+        catch (PurchaseRequestException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = (ex as HttpRequestException)?.StatusCode switch
+            {
+                HttpStatusCode.Forbidden =>
+                    "ليس لديك صلاحية لترحيل الفاتورة.",
+
+                HttpStatusCode.NotFound =>
+                    "الفاتورة لم تعد موجودة. حدّث الصفحة.",
+
+                HttpStatusCode.TooManyRequests =>
+                    "طلبات كثيرة. انتظر قليلاً ثم حدّث الفاتورة.",
+
+                _ =>
+                    "تعذر تأكيد نتيجة الترحيل. قد تكون العملية قد تمت. "
+                    + "اضغط تحديث للتحقق من حالة الفاتورة."
+            };
+        }
+        finally
+        {
+            _posting = false;
+            _confirmPost = false;
+        }
+
+        if (completed && !_lifetime.IsCancellationRequested)
+        {
+            await LoadAsync();
+
+            if (!_lifetime.IsCancellationRequested)
+            {
+                _postMessage =
+                    "تم قبول ترحيل الفاتورة. "
+                    + "يمكنك التحقق من رصيد المخزون بعد تحميل التفاصيل.";
+            }
+        }
+    }
+
+    private void ClearStock()
+    {
+        _stockQuantity = null;
+        _stockError = null;
+    }
+
+    private async Task LoadStockAsync()
+    {
+        if (Busy
+            || _invoice is null
+            || !_stockProductId.HasValue)
+        {
+            return;
+        }
+
+        var productId = _stockProductId.Value;
+        var locationId = _invoice.InventoryLocationId;
+
+        _stockLoading = true;
+        ClearStock();
+
+        try
+        {
+            _stockQuantity = await PurchasesApi.GetStockQuantityAsync(
+                _sessionKey,
+                productId,
+                locationId,
+                _lifetime.Token);
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _stockError =
+                "تعذر تحميل الرصيد الحالي. حاول مرة أخرى.";
+        }
+        finally
+        {
+            _stockLoading = false;
+        }
+    }
+
+    private void GoToLogin()
+    {
+        var returnUrl = Uri.EscapeDataString(
+            $"/purchase-invoices/{InvoiceId}");
+
+        Navigation.NavigateTo(
+            $"/account/login?returnUrl={returnUrl}",
+            forceLoad: true);
     }
 
     public void Dispose()

@@ -28,12 +28,19 @@
             </p>
         </div>
 
-        <button type="button"
-                class="market-button market-button-secondary"
-                disabled="@_loading"
-                @onclick="RefreshAsync">
-            تحديث
-        </button>
+        <div class="suppliers-actions">
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled="@_loading"
+                    @onclick="RefreshAsync">
+                تحديث
+            </button>
+
+            <a href="/purchase-invoices/new"
+               class="market-button">
+                فاتورة جديدة
+            </a>
+        </div>
     </header>
 
     <form class="directory-search"

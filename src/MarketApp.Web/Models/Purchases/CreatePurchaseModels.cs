@@ -1,0 +1,139 @@
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace MarketApp.Web.Models.Purchases;
+
+public sealed record CreatePurchaseLineRequest(
+    Guid ProductId,
+    decimal Quantity,
+    decimal UnitCost);
+
+public sealed record CreatePurchaseRequest(
+    Guid SupplierId,
+    Guid InventoryLocationId,
+    DateOnly InvoiceDate,
+    string? SupplierInvoiceNumber,
+    string? Notes,
+    IReadOnlyList<CreatePurchaseLineRequest> Lines);
+
+public sealed class PurchaseDraftModel : IValidatableObject
+{
+    [Required(ErrorMessage = "اختر المورد.")]
+    public Guid? SupplierId { get; set; }
+
+    [Required(ErrorMessage = "اختر موقع الاستلام.")]
+    public Guid? InventoryLocationId { get; set; }
+
+    [Required(ErrorMessage = "اختر تاريخ الفاتورة.")]
+    public DateOnly? InvoiceDate { get; set; }
+
+    [StringLength(
+        100,
+        ErrorMessage = "الحد الأقصى لرقم فاتورة المورد 100 حرف.")]
+    public string? SupplierInvoiceNumber { get; set; }
+
+    [StringLength(
+        1000,
+        ErrorMessage = "الحد الأقصى للملاحظات 1000 حرف.")]
+    public string? Notes { get; set; }
+
+    [MinLength(1, ErrorMessage = "أضف منتجاً واحداً على الأقل.")]
+    [MaxLength(200, ErrorMessage = "الحد الأقصى 200 بند.")]
+    public List<PurchaseDraftLineModel> Lines { get; set; } = [];
+
+    public decimal? TotalAmount =>
+        Lines.Count > 0 && Lines.All(l => l.LineAmount.HasValue)
+            ? Lines.Sum(l => l.LineAmount!.Value)
+            : null;
+
+    public IEnumerable<ValidationResult> Validate(
+        ValidationContext validationContext)
+    {
+        if (SupplierId == Guid.Empty)
+        {
+            yield return new ValidationResult(
+                "اختر مورداً صحيحاً.",
+                [nameof(SupplierId)]);
+        }
+
+        if (InventoryLocationId == Guid.Empty)
+        {
+            yield return new ValidationResult(
+                "اختر موقع استلام صحيحاً.",
+                [nameof(InventoryLocationId)]);
+        }
+
+        if (InvoiceDate == DateOnly.MinValue
+            || InvoiceDate == DateOnly.MaxValue)
+        {
+            yield return new ValidationResult(
+                "اختر تاريخاً صحيحاً.",
+                [nameof(InvoiceDate)]);
+        }
+    }
+}
+
+public sealed class PurchaseDraftLineModel : IValidatableObject
+{
+    public Guid ProductId { get; set; }
+
+    public string ProductName { get; set; } = string.Empty;
+
+    public string ProductSku { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "أدخل الكمية.")]
+    [Range(
+        typeof(decimal),
+        "0.001",
+        "1000000000",
+        ErrorMessage = "الكمية يجب أن تكون بين 0.001 و1,000,000,000.")]
+    public decimal? Quantity { get; set; } = 1m;
+
+    [Required(ErrorMessage = "أدخل تكلفة الوحدة.")]
+    [Range(
+        typeof(decimal),
+        "0",
+        "1000000000",
+        ErrorMessage = "التكلفة يجب أن تكون بين صفر و1,000,000,000.")]
+    public decimal? UnitCost { get; set; }
+
+    public decimal? LineAmount =>
+        Quantity is >= 0.001m and <= 1_000_000_000m
+        && UnitCost is >= 0m and <= 1_000_000_000m
+            ? Quantity.Value * UnitCost.Value
+            : null;
+
+    public IEnumerable<ValidationResult> Validate(
+        ValidationContext validationContext)
+    {
+        if (ProductId == Guid.Empty)
+        {
+            yield return new ValidationResult(
+                "المنتج غير صحيح.",
+                [nameof(ProductId)]);
+        }
+
+        if (Quantity.HasValue
+            && decimal.Round(Quantity.Value, 3) != Quantity.Value)
+        {
+            yield return new ValidationResult(
+                "الكمية تدعم ثلاث خانات عشرية كحد أقصى.",
+                [nameof(Quantity)]);
+        }
+
+        if (UnitCost.HasValue
+            && decimal.Round(UnitCost.Value, 4) != UnitCost.Value)
+        {
+            yield return new ValidationResult(
+                "التكلفة تدعم أربع خانات عشرية كحد أقصى.",
+                [nameof(UnitCost)]);
+        }
+    }
+}
+
+public sealed record PurchaseStockItem(
+    Guid ProductId,
+    Guid InventoryLocationId,
+    decimal Quantity);
+
+public sealed record PurchaseStockPage(
+    IReadOnlyList<PurchaseStockItem> Items);

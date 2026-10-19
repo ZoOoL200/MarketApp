@@ -1400,3 +1400,75 @@ a {
         padding: 12px;
     }
 }
+
+/* Purchase invoice creation */
+
+.purchase-draft-fields {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+    .purchase-validation,
+    .purchase-draft-fields .validation-message {
+        color: var(--market-danger);
+        line-height: 1.8;
+    }
+
+    .purchase-draft-fields .invalid {
+        border-color: var(--market-danger);
+    }
+
+.purchase-input-cell {
+    min-width: 190px;
+}
+
+    .purchase-input-cell .market-input {
+        min-width: 150px;
+    }
+
+.purchase-product-results {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.purchase-product-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--market-border);
+    border-radius: 12px;
+}
+
+    .purchase-product-option > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .purchase-product-option small {
+        display: block;
+        margin-block-start: 5px;
+        color: var(--market-muted);
+    }
+
+    .purchase-product-option button {
+        flex-shrink: 0;
+    }
+
+@media (max-width: 800px) {
+    .purchase-product-results {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 480px) {
+    .purchase-product-option {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}

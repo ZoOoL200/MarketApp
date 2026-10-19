@@ -1,0 +1,783 @@
+﻿@page "/purchase-invoices/new"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+@implements IDisposable
+
+@using System.ComponentModel.DataAnnotations
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Models.Branches
+@using MarketApp.Web.Models.InventoryLocations
+@using MarketApp.Web.Models.Products
+@using MarketApp.Web.Models.Purchases
+@using MarketApp.Web.Models.Suppliers
+@using MarketApp.Web.Services
+@using static MarketApp.Web.Models.Purchases.PurchaseInvoiceDisplay
+
+@inject PurchaseInvoicesApiClient PurchasesApi
+@inject SuppliersApiClient SuppliersApi
+@inject InventoryLocationsApiClient LocationsApi
+@inject BranchesApiClient BranchesApi
+@inject ProductsApiClient ProductsApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>فاتورة شراء جديدة | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المشتريات</p>
+            <h1>فاتورة شراء جديدة</h1>
+            <p class="market-muted">
+                أضف المنتجات ثم أكمل بيانات الفاتورة واحفظها كمسودة.
+            </p>
+        </div>
+
+        @if (_saving)
+        {
+            <button class="market-button market-button-secondary" disabled>
+                جارٍ الحفظ...
+            </button>
+        }
+        else
+        {
+            <a href="/purchase-invoices"
+               class="market-button market-button-secondary">
+                العودة للفواتير
+            </a>
+        }
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error" role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_initializing)
+    {
+        <div class="products-message" role="status">
+            جارٍ تحميل الموردين ومواقع الاستلام...
+        </div>
+    }
+    else if (!_ready)
+    {
+        <button type="button"
+                class="market-button"
+                @onclick="LoadOptionsAsync">
+            إعادة المحاولة
+        </button>
+    }
+    else
+    {
+        @if (_suppliers.Count == 0 || _locations.Count == 0)
+        {
+            <div class="purchase-panel">
+                يلزم وجود مورد نشط وموقع استلام نشط.
+                إذا كان الموقع تابعاً لفرع، يجب أن يكون الفرع نشطاً أيضاً.
+            </div>
+        }
+
+        <section class="purchase-panel">
+            <h2>إضافة المنتجات</h2>
+
+            <form class="directory-search"
+                  role="search"
+                  aria-label="البحث عن منتج"
+                  @onsubmit="SearchProductsAsync"
+                  @onsubmit:preventDefault="true">
+
+                <div class="directory-search-field">
+                    <label for="purchase-product-search">
+                        اسم المنتج أو رمزه
+                    </label>
+
+                    <input id="purchase-product-search"
+                           type="search"
+                           class="market-input"
+                           maxlength="200"
+                           autocomplete="off"
+                           dir="auto"
+                           disabled="@(_saving || _uncertain || _productsLoading)"
+                           @bind="_productSearch"
+                           @bind:event="oninput" />
+                </div>
+
+                <button type="submit"
+                        class="market-button"
+                        disabled="@(_saving || _uncertain || _productsLoading)">
+                    بحث
+                </button>
+            </form>
+
+            @if (_productError is not null)
+            {
+                <p class="purchase-validation" role="alert">
+                    @_productError
+                </p>
+            }
+
+            @if (_productsLoading)
+            {
+                <p role="status">جارٍ تحميل المنتجات...</p>
+            }
+            else if (_products is not null)
+            {
+                @if (_products.Items.Count == 0)
+                {
+                    <p class="market-muted">
+                        لا توجد منتجات نشطة تطابق البحث.
+                    </p>
+                }
+
+                <div class="purchase-product-results">
+                    @foreach (var product in _products.Items)
+                    {
+                        <div class="purchase-product-option" @key="product.Id">
+                            <div>
+                                <strong><bdi>@product.Name</bdi></strong>
+                                <small><bdi>@product.Sku</bdi></small>
+                            </div>
+
+                            <button type="button"
+                                    class="market-button market-button-secondary"
+                                    disabled="@(_saving || _uncertain || _model.Lines.Count >= 200)"
+                                    @onclick="() => AddProduct(product)">
+                                إضافة بند
+                            </button>
+                        </div>
+                    }
+                </div>
+
+                @if (_products.TotalPages > 1)
+                {
+                    <nav class="suppliers-pagination"
+                         aria-label="صفحات اختيار المنتجات">
+
+                        <button type="button"
+                                class="market-button market-button-secondary"
+                                disabled="@(_saving || _uncertain || _productsLoading || _productsPage <= 1)"
+                                @onclick="PreviousProductsAsync">
+                            السابق
+                        </button>
+
+                        <span>
+                            @_productsPage / @_products.TotalPages
+                        </span>
+
+                        <button type="button"
+                                class="market-button market-button-secondary"
+                                disabled="@(_saving || _uncertain || _productsLoading || _productsPage >= _products.TotalPages)"
+                                @onclick="NextProductsAsync">
+                            التالي
+                        </button>
+                    </nav>
+                }
+            }
+        </section>
+
+        <EditForm EditContext="@_editContext" OnSubmit="SaveAsync">
+            <fieldset class="purchase-draft-fields"
+                      disabled="@(_saving || _uncertain)">
+
+                <div class="purchase-validation" role="alert">
+                    <ValidationSummary />
+                </div>
+
+                <section class="supplier-editor">
+                    <h2>بيانات الفاتورة</h2>
+
+                    <div class="supplier-form-grid">
+                        <div class="market-field">
+                            <label for="purchase-supplier">المورد *</label>
+
+                            <InputSelect id="purchase-supplier"
+                                         class="market-input"
+                                         TValue="Guid?"
+                                         @bind-Value="_model.SupplierId">
+                                <option value="">اختر المورد</option>
+
+                                @foreach (var supplier in _suppliers)
+                                {
+                                    <option value="@supplier.Id">
+                                        @supplier.Name (@supplier.Code)
+                                    </option>
+                                }
+                            </InputSelect>
+
+                            <ValidationMessage For="@(() => _model.SupplierId)" />
+                        </div>
+
+                        <div class="market-field">
+                            <label for="purchase-location">
+                                موقع الاستلام *
+                            </label>
+
+                            <InputSelect id="purchase-location"
+                                         class="market-input"
+                                         TValue="Guid?"
+                                         @bind-Value="_model.InventoryLocationId">
+                                <option value="">اختر الموقع</option>
+
+                                @foreach (var location in _locations)
+                                {
+                                    <option value="@location.Id">
+                                        @location.Name — @(location.BranchName ?? "مخزن مركزي")
+                                    </option>
+                                }
+                            </InputSelect>
+
+                            <ValidationMessage For="@(() => _model.InventoryLocationId)" />
+                        </div>
+
+                        <div class="market-field">
+                            <label for="purchase-date">تاريخ الفاتورة *</label>
+
+                            <InputDate id="purchase-date"
+                                       class="market-input"
+                                       TValue="DateOnly?"
+                                       @bind-Value="_model.InvoiceDate"
+                                       ParsingErrorMessage="أدخل تاريخاً صحيحاً." />
+
+                            <ValidationMessage For="@(() => _model.InvoiceDate)" />
+                        </div>
+
+                        <div class="market-field">
+                            <label for="supplier-invoice-number">
+                                رقم فاتورة المورد
+                            </label>
+
+                            <InputText id="supplier-invoice-number"
+                                       class="market-input"
+                                       maxlength="100"
+                                       dir="auto"
+                                       @bind-Value="_model.SupplierInvoiceNumber" />
+                        </div>
+
+                        <div class="market-field supplier-form-wide">
+                            <label for="purchase-notes">ملاحظات</label>
+
+                            <InputTextArea id="purchase-notes"
+                                           class="market-input"
+                                           maxlength="1000"
+                                           rows="3"
+                                           @bind-Value="_model.Notes" />
+                        </div>
+                    </div>
+                </section>
+
+                <div class="purchase-table-wrap"
+                     role="region"
+                     aria-label="بنود الفاتورة الجديدة"
+                     tabindex="0">
+
+                    <table class="purchase-table purchase-lines">
+                        <caption>
+                            بنود الفاتورة — @_model.Lines.Count / 200
+                        </caption>
+
+                        <thead>
+                            <tr>
+                                <th scope="col">المنتج</th>
+                                <th scope="col">الكمية</th>
+                                <th scope="col">تكلفة شراء الوحدة</th>
+                                <th scope="col">الإجمالي</th>
+                                <th scope="col">إزالة</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var line in _model.Lines)
+                            {
+                                <tr @key="line">
+                                    <td>
+                                        <strong><bdi>@line.ProductName</bdi></strong>
+                                        <div class="market-muted">
+                                            <bdi>@line.ProductSku</bdi>
+                                        </div>
+                                    </td>
+
+                                    <td class="purchase-input-cell">
+                                        <InputNumber class="market-input"
+                                                     TValue="decimal?"
+                                                     @bind-Value="line.Quantity"
+                                                     min="0.001"
+                                                     max="1000000000"
+                                                     step="0.001"
+                                                     aria-label="@($"كمية {line.ProductName}")"
+                                                     ParsingErrorMessage="أدخل كمية صحيحة." />
+
+                                        <ValidationMessage For="@(() => line.Quantity)" />
+                                    </td>
+
+                                    <td class="purchase-input-cell">
+                                        <InputNumber class="market-input"
+                                                     TValue="decimal?"
+                                                     @bind-Value="line.UnitCost"
+                                                     min="0"
+                                                     max="1000000000"
+                                                     step="0.0001"
+                                                     aria-label="@($"تكلفة {line.ProductName}")"
+                                                     ParsingErrorMessage="أدخل تكلفة صحيحة." />
+
+                                        <ValidationMessage For="@(() => line.UnitCost)" />
+                                    </td>
+
+                                    <td class="purchase-numeric">
+                                        <bdi>
+                                            @(line.LineAmount.HasValue
+                                                ? Amount(line.LineAmount.Value)
+                                                : "—")
+                                        </bdi>
+                                    </td>
+
+                                    <td>
+                                        <button type="button"
+                                                class="market-button category-delete-button"
+                                                @onclick="() => RemoveLine(line)">
+                                            إزالة
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+
+                        <tfoot>
+                            <tr>
+                                <th scope="row" colspan="3">
+                                    الإجمالي التقديري
+                                </th>
+                                <td colspan="2">
+                                    <strong>
+                                        <bdi>
+                                            @(_model.TotalAmount.HasValue
+                                                ? Amount(_model.TotalAmount.Value)
+                                                : "—")
+                                        </bdi>
+                                    </strong>
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div class="purchase-panel">
+                    <p>
+                        حفظ المسودة لا يزيد المخزون.
+                        الاستلام يتم لاحقاً من صفحة التفاصيل.
+                    </p>
+
+                    <p class="market-muted">
+                        راجع البيانات قبل الحفظ؛ تعديل المسودة بعد حفظها
+                        غير متاح حالياً.
+                    </p>
+
+                    <button type="submit"
+                            class="market-button"
+                            disabled="@(_saving || _uncertain || _productsLoading || _suppliers.Count == 0 || _locations.Count == 0)">
+                        @(_saving ? "جارٍ الحفظ..." : "حفظ كمسودة")
+                    </button>
+                </div>
+            </fieldset>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly PurchaseDraftModel _model = new();
+
+    private EditContext _editContext = default!;
+    private ValidationMessageStore _messages = default!;
+
+    private IReadOnlyList<SupplierItem> _suppliers = [];
+    private IReadOnlyList<InventoryLocationItem> _locations = [];
+    private ProductPage? _products;
+
+    private string? _sessionKey;
+    private string? _error;
+    private string? _productError;
+
+    private string _productSearch = string.Empty;
+    private string _appliedProductSearch = string.Empty;
+    private int _productsPage = 1;
+
+    private bool _initializing;
+    private bool _ready;
+    private bool _productsLoading;
+    private bool _saving;
+    private bool _uncertain;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(_model);
+        _messages = new ValidationMessageStore(_editContext);
+        _editContext.OnFieldChanged += FieldChanged;
+
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadOptionsAsync();
+    }
+
+    private void FieldChanged(object? sender, FieldChangedEventArgs args)
+    {
+        _messages.Clear(args.FieldIdentifier);
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    private async Task LoadOptionsAsync()
+    {
+        if (_initializing || _saving)
+        {
+            return;
+        }
+
+        _initializing = true;
+        _ready = false;
+        _error = null;
+
+        try
+        {
+            var suppliers = new List<SupplierItem>();
+
+            for (var number = 1; ; number++)
+            {
+                var page = await SuppliersApi.GetPageAsync(
+                    _sessionKey, number, 200, true, null, _lifetime.Token);
+
+                suppliers.AddRange(page.Items);
+
+                if (number >= page.TotalPages)
+                {
+                    break;
+                }
+            }
+
+            var activeBranches = new HashSet<Guid>();
+
+            for (var number = 1; ; number++)
+            {
+                var page = await BranchesApi.GetPageAsync(
+                    _sessionKey, number, 200, true, null, _lifetime.Token);
+
+                foreach (var branch in page.Items)
+                {
+                    activeBranches.Add(branch.Id);
+                }
+
+                if (number >= page.TotalPages)
+                {
+                    break;
+                }
+            }
+
+            var locations = new List<InventoryLocationItem>();
+
+            for (var number = 1; ; number++)
+            {
+                var page = await LocationsApi.GetPageAsync(
+                    _sessionKey,
+                    number,
+                    200,
+                    true,
+                    null,
+                    false,
+                    null,
+                    _lifetime.Token);
+
+                locations.AddRange(page.Items.Where(location =>
+                    !location.BranchId.HasValue
+                    || activeBranches.Contains(location.BranchId.Value)));
+
+                if (number >= page.TotalPages)
+                {
+                    break;
+                }
+            }
+
+            _suppliers = suppliers.DistinctBy(s => s.Id).ToList();
+            _locations = locations.DistinctBy(l => l.Id).ToList();
+            _ready = true;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = "تعذر تحميل الموردين والمواقع. تحقق من الاتصال.";
+        }
+        finally
+        {
+            _initializing = false;
+        }
+
+        if (_ready)
+        {
+            await LoadProductsAsync(1);
+        }
+    }
+
+    private async Task SearchProductsAsync()
+    {
+        if (_saving || _uncertain || _productsLoading)
+        {
+            return;
+        }
+
+        var search = _productSearch.Trim();
+
+        if (search.Length > 200)
+        {
+            _productError = "الحد الأقصى للبحث 200 حرف.";
+            return;
+        }
+
+        _appliedProductSearch = search;
+        await LoadProductsAsync(1);
+    }
+
+    private Task PreviousProductsAsync() =>
+        LoadProductsAsync(Math.Max(1, _productsPage - 1));
+
+    private Task NextProductsAsync() =>
+        LoadProductsAsync(_productsPage + 1);
+
+    private async Task LoadProductsAsync(int pageNumber)
+    {
+        if (_productsLoading || _saving || _uncertain)
+        {
+            return;
+        }
+
+        _productsLoading = true;
+        _productError = null;
+        _products = null;
+
+        try
+        {
+            var page = await ProductsApi.GetPageAsync(
+                _sessionKey,
+                pageNumber,
+                6,
+                true,
+                _appliedProductSearch,
+                _lifetime.Token);
+
+            var lastPage = Math.Max(1, page.TotalPages);
+
+            if (pageNumber > lastPage)
+            {
+                page = await ProductsApi.GetPageAsync(
+                    _sessionKey,
+                    lastPage,
+                    6,
+                    true,
+                    _appliedProductSearch,
+                    _lifetime.Token);
+            }
+
+            _products = page;
+            _productsPage = page.PageNumber;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _productError =
+                "تعذر تحميل المنتجات. اضغط بحث لإعادة المحاولة.";
+        }
+        finally
+        {
+            _productsLoading = false;
+        }
+    }
+
+    private void AddProduct(ProductItem product)
+    {
+        if (_saving || _uncertain || _model.Lines.Count >= 200)
+        {
+            return;
+        }
+
+        _model.Lines.Add(new PurchaseDraftLineModel
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            ProductSku = product.Sku
+        });
+
+        _messages.Clear();
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    private void RemoveLine(PurchaseDraftLineModel line)
+    {
+        if (_saving || _uncertain)
+        {
+            return;
+        }
+
+        _model.Lines.Remove(line);
+        _messages.Clear();
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    private void ValidateObject(object model)
+    {
+        var results = new List<ValidationResult>();
+
+        Validator.TryValidateObject(
+            model,
+            new ValidationContext(model),
+            results,
+            validateAllProperties: true);
+
+        foreach (var result in results)
+        {
+            foreach (var member in result.MemberNames.DefaultIfEmpty(""))
+            {
+                _messages.Add(
+                    new FieldIdentifier(model, member),
+                    result.ErrorMessage ?? "راجع البيانات.");
+            }
+        }
+    }
+
+    private static string? Optional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private async Task SaveAsync(EditContext context)
+    {
+        if (_saving || _uncertain || !_ready || _productsLoading)
+        {
+            return;
+        }
+
+        _error = null;
+        _messages.Clear();
+
+        ValidateObject(_model);
+
+        foreach (var line in _model.Lines)
+        {
+            ValidateObject(line);
+        }
+
+        context.NotifyValidationStateChanged();
+
+        // Includes numeric/date parsing errors from the input components.
+        if (context.GetValidationMessages().Any())
+        {
+            return;
+        }
+
+        var request = new CreatePurchaseRequest(
+            _model.SupplierId!.Value,
+            _model.InventoryLocationId!.Value,
+            _model.InvoiceDate!.Value,
+            Optional(_model.SupplierInvoiceNumber),
+            Optional(_model.Notes),
+            _model.Lines.Select(line => new CreatePurchaseLineRequest(
+                line.ProductId,
+                line.Quantity!.Value,
+                line.UnitCost!.Value)).ToList());
+
+        _saving = true;
+
+        try
+        {
+            var invoice = await PurchasesApi.CreateAsync(
+                _sessionKey,
+                request,
+                _lifetime.Token);
+
+            Navigation.NavigateTo(
+                $"/purchase-invoices/{invoice.Id}",
+                forceLoad: true);
+        }
+        catch (PurchaseRequestException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            var status = (ex as HttpRequestException)?.StatusCode;
+
+            if (status == HttpStatusCode.Forbidden)
+            {
+                _error = "ليس لديك صلاحية لإنشاء فواتير الشراء.";
+            }
+            else if (status == HttpStatusCode.TooManyRequests)
+            {
+                _error = "طلبات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.";
+            }
+            else
+            {
+                _uncertain = true;
+
+                _error =
+                    "تعذر تأكيد نتيجة الحفظ. قد تكون الفاتورة قد أُنشئت. "
+                    + "ارجع إلى قائمة الفواتير وحدّثها وراجعها "
+                    + "قبل إنشاء فاتورة أخرى.";
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void GoToLogin()
+    {
+        Navigation.NavigateTo(
+            "/account/login?returnUrl=%2Fpurchase-invoices%2Fnew",
+            forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        _editContext.OnFieldChanged -= FieldChanged;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

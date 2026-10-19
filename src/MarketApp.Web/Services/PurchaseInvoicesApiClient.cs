@@ -33,9 +33,11 @@ public sealed class PurchaseInvoicesApiClient(
             path += $"&Status={Uri.EscapeDataString(status)}";
         }
 
-        using var response = await GetAsync(
+        using var response = await SendAsync(
+            HttpMethod.Get,
             path,
             sessionKey,
+            null,
             cancellationToken);
 
         response.EnsureSuccessStatusCode();
@@ -51,9 +53,11 @@ public sealed class PurchaseInvoicesApiClient(
         Guid invoiceId,
         CancellationToken cancellationToken = default)
     {
-        using var response = await GetAsync(
+        using var response = await SendAsync(
+            HttpMethod.Get,
             $"api/purchase-invoices/{invoiceId}",
             sessionKey,
+            null,
             cancellationToken);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -69,9 +73,74 @@ public sealed class PurchaseInvoicesApiClient(
             ?? throw new JsonException("Empty purchase invoice response.");
     }
 
-    private async Task<HttpResponseMessage> GetAsync(
+    public async Task<PurchaseInvoiceItem> CreateAsync(
+        string? sessionKey,
+        CreatePurchaseRequest body,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "api/purchase-invoices",
+            sessionKey,
+            body,
+            cancellationToken);
+
+        await EnsureWriteSuccessAsync(response, cancellationToken);
+
+        return await response.Content
+            .ReadFromJsonAsync<PurchaseInvoiceItem>(
+                cancellationToken: cancellationToken)
+            ?? throw new JsonException("Empty create response.");
+    }
+
+    public async Task PostAsync(
+        string? sessionKey,
+        Guid invoiceId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            $"api/purchase-invoices/{invoiceId}/post",
+            sessionKey,
+            null,
+            cancellationToken);
+
+        await EnsureWriteSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task<decimal> GetStockQuantityAsync(
+        string? sessionKey,
+        Guid productId,
+        Guid locationId,
+        CancellationToken cancellationToken = default)
+    {
+        var path =
+            $"api/stock/balances?ProductId={productId}"
+            + $"&InventoryLocationId={locationId}"
+            + "&PageNumber=1&PageSize=1";
+
+        using var response = await SendAsync(
+            HttpMethod.Get,
+            path,
+            sessionKey,
+            null,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
+
+        var page = await response.Content
+            .ReadFromJsonAsync<PurchaseStockPage>(
+                cancellationToken: cancellationToken)
+            ?? throw new JsonException("Empty stock response.");
+
+        return page.Items.FirstOrDefault()?.Quantity ?? 0m;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
         string path,
         string? sessionKey,
+        CreatePurchaseRequest? body,
         CancellationToken cancellationToken)
     {
         var token = await sessions.GetAccessTokenAsync(
@@ -87,10 +156,15 @@ public sealed class PurchaseInvoicesApiClient(
                 HttpStatusCode.Unauthorized);
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        using var request = new HttpRequestMessage(method, path);
 
         request.Headers.Authorization =
             new AuthenticationHeaderValue("Bearer", token);
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
 
         var response = await httpClient.SendAsync(
             request,
@@ -110,4 +184,82 @@ public sealed class PurchaseInvoicesApiClient(
 
         return response;
     }
+
+    private static async Task EnsureWriteSuccessAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        if (response.StatusCode is HttpStatusCode.BadRequest
+            or HttpStatusCode.Conflict)
+        {
+            string? detail = null;
+
+            var json = await response.Content.ReadAsStringAsync(
+                cancellationToken);
+
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+
+                if (document.RootElement.ValueKind == JsonValueKind.Object
+                    && document.RootElement.TryGetProperty(
+                        "detail",
+                        out var value)
+                    && value.ValueKind == JsonValueKind.String)
+                {
+                    detail = value.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+            }
+
+            var message = detail switch
+            {
+                "Supplier does not exist." =>
+                    "المورد غير موجود.",
+
+                "Supplier is inactive." =>
+                    "المورد غير نشط.",
+
+                "Inventory location does not exist." =>
+                    "موقع الاستلام غير موجود.",
+
+                "Inventory location is inactive." =>
+                    "موقع الاستلام غير نشط.",
+
+                "The location's branch is inactive." =>
+                    "الفرع المرتبط بموقع الاستلام غير نشط.",
+
+                "Only draft purchase invoices can be posted." =>
+                    "يمكن ترحيل الفواتير التي بحالة مسودة فقط.",
+
+                _ when detail?.StartsWith("Product '") == true
+                    && detail.EndsWith(" is inactive.") =>
+                    "أحد المنتجات غير نشط.",
+
+                _ when detail?.StartsWith("Product '") == true
+                    && detail.EndsWith(" does not exist.") =>
+                    "أحد المنتجات لم يعد موجوداً.",
+
+                _ when detail?.Contains(
+                    "supported stock quantity",
+                    StringComparison.Ordinal) == true =>
+                    "الاستلام سيتجاوز الحد المسموح لكمية المخزون.",
+
+                _ => response.StatusCode == HttpStatusCode.BadRequest
+                    ? "راجع بيانات الفاتورة والكميات والتكاليف."
+                    : "حدث تعارض في البيانات. حدّث الفاتورة قبل المحاولة."
+            };
+
+            throw new PurchaseRequestException(message);
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+}
+
+public sealed class PurchaseRequestException(string message)
+    : Exception(message)
+{
 }
