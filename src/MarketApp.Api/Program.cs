@@ -16,7 +16,10 @@ builder.Services.ApplicationServices();
 builder.Services.AddMarketInfrastructure(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddMarketOpenApi();
-builder.Services.AddMarketOperations(builder.Configuration, builder.Environment);
+builder.Services.AddMarketOperations(
+    builder.Configuration,
+    builder.Environment);
+
 builder.Services.AddProblemDetails();
 
 builder.Services.AddExceptionHandler<DatabaseConflictHandler>();
@@ -40,16 +43,75 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+// Run one explicitly requested initialization operation, then exit.
+var initializeRoles =
+    app.Configuration.GetValue<bool>("InitializeRoles");
 
+var initializeSystemAdmin =
+    app.Configuration.GetValue<bool>("InitializeSystemAdmin");
+
+var initializeIdentity =
+    app.Configuration.GetValue<bool>("InitializeIdentity");
+
+var initializationCount =
+    (initializeRoles ? 1 : 0)
+    + (initializeSystemAdmin ? 1 : 0)
+    + (initializeIdentity ? 1 : 0);
+
+if (initializationCount > 1)
+{
+    throw new InvalidOperationException(
+        "Choose only one initialization option: InitializeRoles, "
+        + "InitializeSystemAdmin, or InitializeIdentity.");
+}
+
+if (initializationCount == 1)
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException(
+            "Initialization commands are restricted to Development.");
+    }
+
+    await using var scope = app.Services.CreateAsyncScope();
+
+    var initializer =
+        scope.ServiceProvider.GetRequiredService<IdentityInitializer>();
+
+    string message;
+
+    if (initializeRoles)
+    {
+        message = await initializer.InitializeRolesAsync();
+    }
+    else if (initializeSystemAdmin)
+    {
+        message = await initializer.InitializeSystemAdminAsync();
+    }
+    else
+    {
+        message = await initializer.InitializeAsync();
+    }
+
+    Console.WriteLine(message);
+
+    return;
+}
 
 // Configure the HTTP request pipeline.
 app.UseForwardedHeaders();
+
 app.UseExceptionHandler();
-if (!app.Environment.IsDevelopment()) app.UseHsts();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
 
 app.UseHttpsRedirection();
 
 app.UseRouting();
+
 app.UseCors("ManagerWeb");
 
 app.UseRateLimiter();
@@ -61,9 +123,10 @@ app.UseMiddleware<IdentitySessionMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapOpenApi().RequireAuthorization();
-app.MapMarketHealth();
 
+app.MapOpenApi().RequireAuthorization();
+
+app.MapMarketHealth();
 
 if (app.Environment.IsDevelopment())
 {
@@ -77,52 +140,14 @@ if (app.Environment.IsDevelopment())
                 detail: "Could not connect to PostgreSQL.",
                 statusCode: 503);
     });
+
     app.MapGet("/debug/errors/conflict", ThrowTestConflict);
+
     app.MapGet("/debug/errors/unexpected", ThrowTestUnexpected);
 }
 
-if (app.Configuration.GetValue<bool>("InitializeSystemAdmin"))
-{
-    if (!app.Environment.IsDevelopment())
-    {
-        throw new InvalidOperationException(
-            "Administrator initialization is restricted to Development.");
-    }
-
-    await using var scope = app.Services.CreateAsyncScope();
-
-    var initializer =
-        scope.ServiceProvider.GetRequiredService<IdentityInitializer>();
-
-    var message = await initializer.InitializeSystemAdminAsync();
-
-    Console.WriteLine(message);
-
-    return;
-}
-
-if (app.Configuration.GetValue<bool>("InitializeIdentity"))
-{
-    if (!app.Environment.IsDevelopment())
-    {
-        throw new InvalidOperationException(
-            "This setup command is currently restricted to Development.");
-    }
-
-    await using var scope = app.Services.CreateAsyncScope();
-
-    var initializer =
-        scope.ServiceProvider.GetRequiredService<IdentityInitializer>();
-
-    var message = await initializer.InitializeAsync();
-
-    Console.WriteLine(message);
-
-    return;
-}
-
-
 app.Run();
+
 static IResult ThrowTestConflict()
 {
     throw new MarketApp.Application.Common.Exceptions

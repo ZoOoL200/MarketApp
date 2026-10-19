@@ -1,0 +1,1327 @@
+﻿@page "/stock-transfers/new"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+@implements IDisposable
+
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Models.InventoryLocations
+@using MarketApp.Web.Models.Products
+@using MarketApp.Web.Models.StockTransfers
+@using MarketApp.Web.Services
+@using static MarketApp.Web.Models.StockTransfers.StockTransferDisplay
+
+@inject StockTransfersApiClient TransfersApi
+@inject InventoryLocationsApiClient LocationsApi
+@inject BranchesApiClient BranchesApi
+@inject ProductsApiClient ProductsApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>تحويل مخزون جديد | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المخزون</p>
+            <h1>تحويل مخزون جديد</h1>
+
+            <p class="market-muted">
+                تحويل من موقع مركزي إلى موقع تابع لفرع.
+            </p>
+        </div>
+
+        @if (_saving)
+        {
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled>
+                جارٍ الحفظ...
+            </button>
+        }
+        else
+        {
+            <a href="/stock-transfers"
+               class="market-button market-button-secondary">
+                العودة للتحويلات
+            </a>
+        }
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error"
+             role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_saved is not null)
+    {
+        <div class="categories-alert categories-alert-success"
+             role="status">
+            تم إنشاء التحويل بنجاح.
+        </div>
+
+        <section class="purchase-panel">
+            <h2>تم حفظ المسودة</h2>
+
+            <p>
+                رقم التحويل:
+                <strong><bdi>@_saved.Number</bdi></strong>
+            </p>
+
+            <p>
+                الحالة:
+                <strong>@StatusText(_saved.Status)</strong>
+            </p>
+
+            <p>
+                إجمالي السعر الأساسي:
+                <strong>
+                    <bdi>@Amount(_saved.TotalBaselineAmount)</bdi>
+                </strong>
+            </p>
+
+            <p class="market-muted">
+                لم تتغير أرصدة المخزون أو أسعار الفرع الحالية.
+            </p>
+
+            <a href="/stock-transfers" class="market-button">
+                عرض قائمة التحويلات
+            </a>
+        </section>
+    }
+    else if (_initializing)
+    {
+        <div class="products-message" role="status">
+            جارٍ تحميل مواقع المخزون والفروع...
+        </div>
+    }
+    else if (!_ready)
+    {
+        <button type="button"
+                class="market-button"
+                @onclick="LoadOptionsAsync">
+            إعادة المحاولة
+        </button>
+    }
+    else
+    {
+        @if (_sources.Count == 0 || _destinations.Count == 0)
+        {
+            <div class="purchase-panel">
+                يلزم وجود موقع مركزي نشط، وموقع وجهة نشط تابع لفرع نشط.
+                يمكنك إضافتها من صفحات الفروع ومواقع المخزون.
+            </div>
+        }
+
+        <section class="purchase-panel">
+            <h2>إضافة المنتجات</h2>
+
+            <form class="directory-search"
+                  role="search"
+                  aria-label="البحث عن منتجات التحويل"
+                  @onsubmit="SearchProductsAsync"
+                  @onsubmit:preventDefault="true">
+
+                <div class="directory-search-field">
+                    <label for="transfer-product-search">
+                        اسم المنتج أو رمزه
+                    </label>
+
+                    <input id="transfer-product-search"
+                           type="search"
+                           class="market-input"
+                           maxlength="200"
+                           autocomplete="off"
+                           dir="auto"
+                           disabled="@Busy"
+                           @bind="_productSearch"
+                           @bind:event="oninput" />
+                </div>
+
+                <button type="submit"
+                        class="market-button"
+                        disabled="@Busy">
+                    بحث
+                </button>
+            </form>
+
+            @if (_productError is not null)
+            {
+                <p class="purchase-validation" role="alert">
+                    @_productError
+                </p>
+            }
+
+            @if (_productsLoading)
+            {
+                <p role="status">جارٍ تحميل المنتجات...</p>
+            }
+            else if (_products is not null)
+            {
+                @if (_products.Items.Count == 0)
+                {
+                    <p class="market-muted">
+                        لا توجد منتجات نشطة تطابق البحث.
+                    </p>
+                }
+
+                <div class="purchase-product-results">
+                    @foreach (var product in _products.Items)
+                    {
+                        <div class="purchase-product-option"
+                             @key="product.Id">
+                            <div>
+                                <strong><bdi>@product.Name</bdi></strong>
+                                <small><bdi>@product.Sku</bdi></small>
+                            </div>
+
+                            <button type="button"
+                                    class="market-button market-button-secondary"
+                                    disabled="@(Busy || _model.Lines.Count >= 200 || ContainsProduct(product.Id))"
+                                    @onclick="() => AddProductAsync(product)">
+                                @(ContainsProduct(product.Id) ? "تمت الإضافة" : "إضافة")
+                            </button>
+                        </div>
+                    }
+                </div>
+
+                @if (_products.TotalPages > 1)
+                {
+                    <nav class="suppliers-pagination"
+                         aria-label="صفحات اختيار المنتجات">
+                        <button type="button"
+                                class="market-button market-button-secondary"
+                                disabled="@(Busy || _productsPage <= 1)"
+                                @onclick="PreviousProductsAsync">
+                            السابق
+                        </button>
+
+                        <span>
+                            @_productsPage / @_products.TotalPages
+                        </span>
+
+                        <button type="button"
+                                class="market-button market-button-secondary"
+                                disabled="@(Busy || _productsPage >= _products.TotalPages)"
+                                @onclick="NextProductsAsync">
+                            التالي
+                        </button>
+                    </nav>
+                }
+            }
+        </section>
+
+        @if (_pricesLoading)
+        {
+            <p role="status">
+                جارٍ تحميل الأسعار المقترحة...
+            </p>
+        }
+
+        @if (_priceNotice is not null)
+        {
+            <div class="purchase-panel" role="status">
+                @_priceNotice
+            </div>
+        }
+
+        <EditForm EditContext="@_editContext" OnSubmit="SaveAsync">
+            <fieldset class="purchase-draft-fields"
+                      disabled="@Busy">
+
+                <div class="purchase-validation" role="alert">
+                    <ValidationSummary />
+                </div>
+
+                <section class="supplier-editor">
+                    <h2>بيانات التحويل</h2>
+
+                    <div class="supplier-form-grid">
+                        <div class="market-field">
+                            <label for="transfer-source">
+                                المصدر المركزي *
+                            </label>
+
+                            <InputSelect id="transfer-source"
+                                         class="market-input"
+                                         TValue="Guid?"
+                                         @bind-Value="_model.SourceLocationId"
+                                         @bind-Value:after="SourceChangedAsync">
+                                <option value="">اختر موقع المصدر</option>
+
+                                @foreach (var location in _sources)
+                                {
+                                    <option value="@location.Id">
+                                        @location.Name (@location.Code)
+                                    </option>
+                                }
+                            </InputSelect>
+
+                            <ValidationMessage For="@(() => _model.SourceLocationId)" />
+                        </div>
+
+                        <div class="market-field">
+                            <label for="transfer-destination">
+                                موقع الفرع المستلم *
+                            </label>
+
+                            <InputSelect id="transfer-destination"
+                                         class="market-input"
+                                         TValue="Guid?"
+                                         @bind-Value="_model.DestinationLocationId"
+                                         @bind-Value:after="DestinationChangedAsync">
+                                <option value="">اختر موقع الوجهة</option>
+
+                                @foreach (var location in _destinations)
+                                {
+                                    <option value="@location.Id">
+                                        @location.Name (@location.Code) — @location.BranchName
+                                    </option>
+                                }
+                            </InputSelect>
+
+                            <ValidationMessage For="@(() => _model.DestinationLocationId)" />
+                        </div>
+
+                        <div class="supplier-form-wide">
+                            <p class="market-field-hint">
+                                تغيير موقع المصدر أو الفرع المستلم يمسح
+                                الأسعار الأساسية المدخلة ويعيد تحميل الاقتراحات.
+                                تبقى المنتجات والكميات كما هي.
+                            </p>
+                        </div>
+
+                        <div class="market-field supplier-form-wide">
+                            <label for="transfer-notes">ملاحظات</label>
+
+                            <InputTextArea id="transfer-notes"
+                                           class="market-input"
+                                           maxlength="1000"
+                                           rows="3"
+                                           @bind-Value="_model.Notes" />
+
+                            <ValidationMessage For="@(() => _model.Notes)" />
+                        </div>
+                    </div>
+                </section>
+
+                <div class="purchase-table-wrap"
+                     role="region"
+                     aria-label="بنود التحويل"
+                     tabindex="0">
+                    <table class="purchase-table purchase-lines">
+                        <caption>
+                            بنود التحويل — @_model.Lines.Count / 200
+                        </caption>
+
+                        <thead>
+                            <tr>
+                                <th scope="col">المنتج</th>
+                                <th scope="col">الكمية</th>
+                                <th scope="col">السعر الأساسي للوحدة</th>
+                                <th scope="col">الإجمالي</th>
+                                <th scope="col">إزالة</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @if (_model.Lines.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="5">
+                                        أضف منتجاً من نتائج البحث أعلاه.
+                                    </td>
+                                </tr>
+                            }
+
+                            @foreach (var line in _model.Lines)
+                            {
+                                var suggestion = _suggestions[line.ProductId];
+
+                                <tr @key="line">
+                                    <td>
+                                        <strong><bdi>@line.ProductName</bdi></strong>
+
+                                        <div class="market-muted">
+                                            <bdi>@line.ProductSku</bdi>
+                                        </div>
+                                    </td>
+
+                                    <td class="purchase-input-cell">
+                                        <InputNumber class="market-input"
+                                                     TValue="decimal?"
+                                                     @bind-Value="line.Quantity"
+                                                     min="0.001"
+                                                     max="1000000000"
+                                                     step="0.001"
+                                                     aria-label="@($"كمية {line.ProductName}")"
+                                                     ParsingErrorMessage="أدخل كمية صحيحة." />
+
+                                        <ValidationMessage For="@(() => line.Quantity)" />
+                                    </td>
+
+                                    <td class="purchase-input-cell">
+                                        <div @key="(line.ProductId, suggestion.InputVersion)">
+                                            <InputNumber class="market-input"
+                                                         TValue="decimal?"
+                                                         @bind-Value="line.BaselineUnitPrice"
+                                                         disabled="@(!CanSuggest)"
+                                                         min="0"
+                                                         max="1000000000"
+                                                         step="0.0001"
+                                                         aria-label="@($"السعر الأساسي للمنتج {line.ProductName}")"
+                                                         ParsingErrorMessage="أدخل سعراً صحيحاً." />
+
+                                            <ValidationMessage For="@(() => line.BaselineUnitPrice)" />
+                                        </div>
+
+                                        @if (!CanSuggest)
+                                        {
+                                            <p class="market-field-hint">
+                                                اختر المصدر والوجهة أولاً.
+                                            </p>
+                                        }
+                                        else
+                                        {
+                                            @if (suggestion.Error is not null)
+                                            {
+                                                <p class="purchase-validation"
+                                                   role="alert">
+                                                    @suggestion.Error
+                                                </p>
+                                            }
+                                            else if (suggestion.Loaded)
+                                            {
+                                                @if (suggestion.Value.HasValue)
+                                                {
+                                                    @if (suggestion.Origin == SuggestionOrigin.SourcePurchaseCost)
+                                                    {
+                                                        <p class="market-field-hint">
+                                                            <strong>
+                                                                اقتراح من تكلفة الشراء —
+                                                                راجع السعر الأساسي
+                                                            </strong>
+                                                        </p>
+
+                                                        <p class="market-field-hint">
+                                                            من متوسط تكلفة المنتج المسجل
+                                                            في موقع المصدر.
+                                                        </p>
+
+                                                        @if (suggestion.PurchaseCost.HasValue
+                                                            && suggestion.PurchaseCost.Value != suggestion.Value.Value)
+                                                        {
+                                                            <p class="market-field-hint">
+                                                                التكلفة الأصلية:
+                                                                <bdi>@FormatCost(suggestion.PurchaseCost.Value)</bdi>
+                                                                — تم تقريب الاقتراح
+                                                                إلى أربع خانات عشرية.
+                                                            </p>
+                                                        }
+                                                    }
+                                                    else
+                                                    {
+                                                        <p class="market-field-hint">
+                                                            اقتراح من السعر الأساسي
+                                                            الحالي للفرع.
+                                                        </p>
+                                                    }
+
+                                                    <p>
+                                                        السعر المقترح:
+                                                        <strong>
+                                                            <bdi>@Amount(suggestion.Value.Value)</bdi>
+                                                        </strong>
+                                                    </p>
+
+                                                    <button type="button"
+                                                            class="market-button market-button-secondary"
+                                                            disabled="@Busy"
+                                                            @onclick="() => UseSuggestion(line)">
+                                                        استخدام المقترح
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <p class="market-field-hint">
+                                                        لا يوجد سعر أساسي للفرع أو
+                                                        تكلفة شراء معروفة في المصدر.
+                                                        أدخل السعر الأساسي يدوياً.
+                                                    </p>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <p class="market-field-hint">
+                                                    لم يُحمّل السعر المقترح بعد.
+                                                </p>
+                                            }
+
+                                            <button type="button"
+                                                    class="market-button market-button-secondary"
+                                                    disabled="@Busy"
+                                                    @onclick="() => RefreshSuggestionAsync(line)">
+                                                تحديث الاقتراح
+                                            </button>
+                                        }
+                                    </td>
+
+                                    <td class="purchase-numeric">
+                                        <bdi>
+                                            @(line.LineAmount.HasValue
+                                                ? Amount(line.LineAmount.Value)
+                                                : "—")
+                                        </bdi>
+                                    </td>
+
+                                    <td>
+                                        <button type="button"
+                                                class="market-button category-delete-button"
+                                                @onclick="() => RemoveLine(line)">
+                                            إزالة
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+
+                        <tfoot>
+                            <tr>
+                                <th scope="row" colspan="3">
+                                    إجمالي السعر الأساسي
+                                </th>
+
+                                <td colspan="2">
+                                    <strong>
+                                        <bdi>
+                                            @(_model.TotalAmount.HasValue
+                                                ? Amount(_model.TotalAmount.Value)
+                                                : "—")
+                                        </bdi>
+                                    </strong>
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <section class="purchase-panel">
+                    <p>
+                        السعر الأساسي هو سعر التوريد للفرع.
+                        راجع الاقتراح وعدّله عند الحاجة قبل حفظ التحويل.
+                    </p>
+
+                    <p class="market-muted">
+                        تحديث الاقتراح يجلب آخر البيانات دون استبدال
+                        السعر المدخل. اضغط استخدام المقترح لاعتماده.
+                    </p>
+
+                    <p class="market-muted">
+                        حفظ المسودة لا يحجز المخزون ولا يخصمه،
+                        ولا يغيّر أسعار الفرع الحالية.
+                        يتم التحقق من الكمية المتاحة عند الشحن.
+                        تعديل المسودة بعد حفظها غير متاح حالياً.
+                    </p>
+
+                    <button type="submit"
+                            class="market-button"
+                            disabled="@(Busy || _sources.Count == 0 || _destinations.Count == 0)">
+                        @(_saving ? "جارٍ الحفظ..." : "حفظ كمسودة")
+                    </button>
+                </section>
+            </fieldset>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly StockTransferDraftModel _model = new();
+
+    private readonly Dictionary<Guid, BaselineSuggestion> _suggestions = [];
+
+    private EditContext _editContext = default!;
+    private ValidationMessageStore _messages = default!;
+
+    private IReadOnlyList<InventoryLocationItem> _sources = [];
+    private IReadOnlyList<InventoryLocationItem> _destinations = [];
+
+    private IReadOnlyDictionary<Guid, decimal?>? _batchPurchaseCosts;
+
+    private ProductPage? _products;
+    private StockTransferItem? _saved;
+
+    private string? _sessionKey;
+    private string? _error;
+    private string? _productError;
+    private string? _priceNotice;
+
+    private string _productSearch = string.Empty;
+    private string _appliedProductSearch = string.Empty;
+
+    private Guid? _acceptedSourceId;
+    private Guid? _acceptedDestinationId;
+    private Guid? _priceSourceId;
+    private Guid? _priceBranchId;
+
+    private int _productsPage = 1;
+
+    private bool _initializing;
+    private bool _ready;
+    private bool _productsLoading;
+    private bool _pricesLoading;
+    private bool _saving;
+    private bool _uncertain;
+
+    private bool Busy =>
+        _initializing
+        || _productsLoading
+        || _pricesLoading
+        || _saving
+        || _uncertain
+        || _saved is not null;
+
+    private Guid? SelectedBranchId =>
+        _destinations
+            .FirstOrDefault(location =>
+                location.Id == _model.DestinationLocationId)
+            ?.BranchId;
+
+    private Guid? SelectedSourceId =>
+        _sources
+            .FirstOrDefault(location =>
+                location.Id == _model.SourceLocationId)
+            ?.Id;
+
+    private bool CanSuggest =>
+        SelectedSourceId.HasValue && SelectedBranchId.HasValue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(_model);
+        _messages = new ValidationMessageStore(_editContext);
+        _editContext.OnFieldChanged += FieldChanged;
+
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadOptionsAsync();
+    }
+
+    private void FieldChanged(object? sender, FieldChangedEventArgs args)
+    {
+        _messages.Clear(args.FieldIdentifier);
+
+        if (args.FieldIdentifier.Model is StockTransferDraftLineModel line
+            && args.FieldIdentifier.FieldName
+                == nameof(StockTransferDraftLineModel.BaselineUnitPrice)
+            && _suggestions.TryGetValue(line.ProductId, out var suggestion))
+        {
+            suggestion.ManuallyEdited = true;
+        }
+
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    private async Task LoadOptionsAsync()
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        _initializing = true;
+        _ready = false;
+        _error = null;
+
+        try
+        {
+            var activeBranches = new HashSet<Guid>();
+
+            for (var number = 1; ; number++)
+            {
+                var page = await BranchesApi.GetPageAsync(
+                    _sessionKey,
+                    number,
+                    200,
+                    true,
+                    null,
+                    _lifetime.Token);
+
+                foreach (var branch in page.Items)
+                {
+                    activeBranches.Add(branch.Id);
+                }
+
+                if (number >= page.TotalPages)
+                {
+                    break;
+                }
+            }
+
+            var locations = new List<InventoryLocationItem>();
+
+            for (var number = 1; ; number++)
+            {
+                var page = await LocationsApi.GetPageAsync(
+                    _sessionKey,
+                    number,
+                    200,
+                    true,
+                    null,
+                    false,
+                    null,
+                    _lifetime.Token);
+
+                locations.AddRange(page.Items);
+
+                if (number >= page.TotalPages)
+                {
+                    break;
+                }
+            }
+
+            var distinctLocations = locations
+                .DistinctBy(location => location.Id)
+                .OrderBy(location => location.Name)
+                .ThenBy(location => location.Code)
+                .ToList();
+
+            _sources = distinctLocations
+                .Where(location => !location.BranchId.HasValue)
+                .ToList();
+
+            _destinations = distinctLocations
+                .Where(location =>
+                    location.BranchId.HasValue
+                    && activeBranches.Contains(location.BranchId.Value))
+                .ToList();
+
+            _ready = true;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = ex is HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Forbidden
+            }
+                ? "ليس لديك صلاحية لتحميل بيانات التحويل."
+                : "تعذر تحميل المواقع والفروع. تحقق من الاتصال وأعد المحاولة.";
+        }
+        finally
+        {
+            _initializing = false;
+        }
+
+        if (_ready && !_lifetime.IsCancellationRequested)
+        {
+            await LoadProductsAsync(1);
+        }
+    }
+
+    private Task SourceChangedAsync() =>
+        LocationsChangedAsync(sourceChanged: true);
+
+    private Task DestinationChangedAsync() =>
+        LocationsChangedAsync(sourceChanged: false);
+
+    private async Task LocationsChangedAsync(bool sourceChanged)
+    {
+        if (Busy)
+        {
+            if (sourceChanged)
+            {
+                _model.SourceLocationId = _acceptedSourceId;
+            }
+            else
+            {
+                _model.DestinationLocationId = _acceptedDestinationId;
+            }
+
+            return;
+        }
+
+        _acceptedSourceId = _model.SourceLocationId;
+        _acceptedDestinationId = _model.DestinationLocationId;
+
+        var sourceId = SelectedSourceId;
+        var branchId = SelectedBranchId;
+
+        // Changing locations within the same destination branch
+        // does not change the branch's pricing context.
+        if (sourceId == _priceSourceId && branchId == _priceBranchId)
+        {
+            return;
+        }
+
+        var hadEnteredPrices = _model.Lines.Any(
+            line => line.BaselineUnitPrice.HasValue);
+
+        _priceSourceId = sourceId;
+        _priceBranchId = branchId;
+        _batchPurchaseCosts = null;
+
+        foreach (var line in _model.Lines)
+        {
+            var previousVersion = _suggestions[line.ProductId].InputVersion;
+
+            _suggestions[line.ProductId] = new BaselineSuggestion
+            {
+                InputVersion = previousVersion + 1
+            };
+
+            line.BaselineUnitPrice = null;
+
+            _messages.Clear(new FieldIdentifier(
+                line,
+                nameof(StockTransferDraftLineModel.BaselineUnitPrice)));
+        }
+
+        _editContext.NotifyValidationStateChanged();
+
+        _priceNotice = hadEnteredPrices
+            ? "تغيّر المصدر أو الفرع المستلم، لذلك أُعيد تعيين الأسعار. "
+                + "راجع أسعار البنود قبل الحفظ."
+            : null;
+
+        if (CanSuggest)
+        {
+            await LoadSuggestionsAsync(
+                _model.Lines.ToArray(),
+                prefill: true);
+        }
+    }
+
+    private async Task SearchProductsAsync()
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        var search = _productSearch.Trim();
+
+        if (search.Length > 200)
+        {
+            _productError = "الحد الأقصى للبحث 200 حرف.";
+            return;
+        }
+
+        _productSearch = search;
+        _appliedProductSearch = search;
+
+        await LoadProductsAsync(1);
+    }
+
+    private Task PreviousProductsAsync() =>
+        LoadProductsAsync(Math.Max(1, _productsPage - 1));
+
+    private Task NextProductsAsync() =>
+        LoadProductsAsync(_productsPage + 1);
+
+    private async Task LoadProductsAsync(int pageNumber)
+    {
+        if (Busy || !_ready)
+        {
+            return;
+        }
+
+        _productsLoading = true;
+        _products = null;
+        _productError = null;
+
+        try
+        {
+            var page = await ProductsApi.GetPageAsync(
+                _sessionKey,
+                pageNumber,
+                6,
+                true,
+                _appliedProductSearch,
+                _lifetime.Token);
+
+            var lastPage = Math.Max(1, page.TotalPages);
+
+            if (pageNumber > lastPage)
+            {
+                page = await ProductsApi.GetPageAsync(
+                    _sessionKey,
+                    lastPage,
+                    6,
+                    true,
+                    _appliedProductSearch,
+                    _lifetime.Token);
+            }
+
+            _products = page;
+            _productsPage = page.PageNumber;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _productError =
+                "تعذر تحميل المنتجات. تحقق من الاتصال ثم أعد البحث.";
+        }
+        finally
+        {
+            _productsLoading = false;
+        }
+    }
+
+    private bool ContainsProduct(Guid productId) =>
+        _model.Lines.Any(line => line.ProductId == productId);
+
+    private async Task AddProductAsync(ProductItem product)
+    {
+        if (Busy
+            || _model.Lines.Count >= 200
+            || ContainsProduct(product.Id))
+        {
+            return;
+        }
+
+        var line = new StockTransferDraftLineModel
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            ProductSku = product.Sku
+        };
+
+        _model.Lines.Add(line);
+        _suggestions[line.ProductId] = new BaselineSuggestion();
+
+        _messages.Clear();
+        _editContext.NotifyValidationStateChanged();
+
+        if (CanSuggest)
+        {
+            await LoadSuggestionsAsync([line], prefill: true);
+        }
+    }
+
+    private void RemoveLine(StockTransferDraftLineModel line)
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        _model.Lines.Remove(line);
+        _suggestions.Remove(line.ProductId);
+
+        _messages.Clear();
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    private Task RefreshSuggestionAsync(StockTransferDraftLineModel line) =>
+        LoadSuggestionsAsync([line], prefill: false);
+
+    private async Task LoadSuggestionsAsync(
+        IReadOnlyList<StockTransferDraftLineModel> lines,
+        bool prefill)
+    {
+        if (Busy
+            || SelectedBranchId is not Guid branchId
+            || SelectedSourceId is not Guid sourceId
+            || lines.Count == 0)
+        {
+            return;
+        }
+
+        _pricesLoading = true;
+
+        // Refresh source costs for this lookup batch.
+        // If several products need the fallback, fetch the source list once.
+        _batchPurchaseCosts = null;
+
+        try
+        {
+            foreach (var line in lines)
+            {
+                if (_lifetime.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                var success = await ReadSuggestionAsync(
+                    line,
+                    branchId,
+                    sourceId,
+                    prefill);
+
+                if (!success)
+                {
+                    // Avoid repeating a failing network request
+                    // for every remaining product.
+                    break;
+                }
+
+                if (!_lifetime.IsCancellationRequested)
+                {
+                    StateHasChanged();
+                }
+            }
+        }
+        finally
+        {
+            _pricesLoading = false;
+            _batchPurchaseCosts = null;
+        }
+    }
+
+    private async Task<bool> ReadSuggestionAsync(
+        StockTransferDraftLineModel line,
+        Guid branchId,
+        Guid sourceId,
+        bool prefill)
+    {
+        var suggestion = _suggestions[line.ProductId];
+
+        suggestion.Loaded = false;
+        suggestion.Error = null;
+        suggestion.Value = null;
+        suggestion.PurchaseCost = null;
+        suggestion.Origin = SuggestionOrigin.None;
+
+        try
+        {
+            var baseline = await TransfersApi.GetSuggestedBaselineAsync(
+                _sessionKey,
+                branchId,
+                line.ProductId,
+                _lifetime.Token);
+
+            decimal? proposedPrice = baseline;
+            decimal? purchaseCost = null;
+
+            var origin = baseline.HasValue
+                ? SuggestionOrigin.BranchBaseline
+                : SuggestionOrigin.None;
+
+            // Zero is a valid known baseline. Only null triggers fallback.
+            if (!baseline.HasValue)
+            {
+                if (_batchPurchaseCosts is null)
+                {
+                    _batchPurchaseCosts =
+                        await TransfersApi.GetSourcePurchaseCostsAsync(
+                            _sessionKey,
+                            sourceId,
+                            _lifetime.Token);
+                }
+
+                if (_batchPurchaseCosts.TryGetValue(
+                        line.ProductId,
+                        out var recordedCost)
+                    && recordedCost.HasValue)
+                {
+                    purchaseCost = recordedCost.Value;
+
+                    proposedPrice = decimal.Round(
+                        recordedCost.Value,
+                        4,
+                        MidpointRounding.AwayFromZero);
+
+                    origin = SuggestionOrigin.SourcePurchaseCost;
+                }
+            }
+
+            if (SelectedBranchId != branchId
+                || SelectedSourceId != sourceId
+                || !_model.Lines.Contains(line))
+            {
+                return false;
+            }
+
+            if (proposedPrice.HasValue
+                && (proposedPrice.Value < 0m
+                    || proposedPrice.Value > 1_000_000_000m))
+            {
+                suggestion.Error =
+                    "السعر المسجل خارج النطاق المسموح للتحويل. "
+                    + "راجع التكلفة وأدخل السعر الأساسي يدوياً.";
+
+                return true;
+            }
+
+            suggestion.Value = proposedPrice;
+            suggestion.PurchaseCost = purchaseCost;
+            suggestion.Origin = origin;
+            suggestion.Loaded = true;
+
+            if (prefill
+                && !suggestion.ManuallyEdited
+                && !line.BaselineUnitPrice.HasValue
+                && proposedPrice.HasValue)
+            {
+                SetLinePrice(
+                    line,
+                    proposedPrice.Value,
+                    manuallySelected: false);
+            }
+
+            return true;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            suggestion.Error = "انتهت الجلسة. سجّل الدخول مجدداً.";
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            suggestion.Error = ex is HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Forbidden
+            }
+                ? "ليس لديك صلاحية لقراءة السعر أو تكلفة المصدر."
+                : "تعذر تحميل الاقتراح. أعد المحاولة أو أدخل السعر يدوياً.";
+
+            _priceNotice =
+                "تعذر جلب بعض الأسعار المقترحة. "
+                + "يمكنك تحديث الاقتراح لكل منتج أو إدخال السعر الأساسي يدوياً.";
+        }
+
+        return false;
+    }
+
+    private void UseSuggestion(StockTransferDraftLineModel line)
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        var suggestion = _suggestions[line.ProductId];
+
+        if (suggestion.Loaded && suggestion.Value.HasValue)
+        {
+            SetLinePrice(
+                line,
+                suggestion.Value.Value,
+                manuallySelected: true);
+        }
+    }
+
+    private void SetLinePrice(
+        StockTransferDraftLineModel line,
+        decimal price,
+        bool manuallySelected)
+    {
+        var suggestion = _suggestions[line.ProductId];
+
+        line.BaselineUnitPrice = price;
+        suggestion.ManuallyEdited = manuallySelected;
+
+        // Recreate this price input to clear old number-parsing errors.
+        suggestion.InputVersion++;
+
+        _messages.Clear(new FieldIdentifier(
+            line,
+            nameof(StockTransferDraftLineModel.BaselineUnitPrice)));
+
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    private static string FormatCost(decimal value) =>
+        value.ToString(
+            "0.######",
+            CultureInfo.InvariantCulture);
+
+    private void ValidateObject(object model)
+    {
+        var results = new List<ValidationResult>();
+
+        Validator.TryValidateObject(
+            model,
+            new ValidationContext(model),
+            results,
+            validateAllProperties: true);
+
+        foreach (var result in results)
+        {
+            foreach (var member in result.MemberNames.DefaultIfEmpty(""))
+            {
+                _messages.Add(
+                    new FieldIdentifier(model, member),
+                    result.ErrorMessage ?? "راجع البيانات المدخلة.");
+            }
+        }
+    }
+
+    private async Task SaveAsync(EditContext context)
+    {
+        if (Busy || !_ready)
+        {
+            return;
+        }
+
+        _error = null;
+        _messages.Clear();
+
+        ValidateObject(_model);
+
+        foreach (var line in _model.Lines)
+        {
+            ValidateObject(line);
+        }
+
+        _editContext.NotifyValidationStateChanged();
+
+        if (context.GetValidationMessages().Any())
+        {
+            return;
+        }
+
+        if (!CanSuggest)
+        {
+            _error = "اختر مصدر تحويل ووجهة من المواقع المتاحة.";
+            return;
+        }
+
+        if (SelectedBranchId != _priceBranchId
+            || SelectedSourceId != _priceSourceId)
+        {
+            _error = "أعد اختيار المواقع وراجع أسعار البنود قبل الحفظ.";
+            return;
+        }
+
+        var request = new CreateStockTransferRequest(
+            _model.SourceLocationId!.Value,
+            _model.DestinationLocationId!.Value,
+            string.IsNullOrWhiteSpace(_model.Notes)
+                ? null
+                : _model.Notes.Trim(),
+            _model.Lines.Select(line =>
+                new CreateStockTransferLineRequest(
+                    line.ProductId,
+                    line.Quantity!.Value,
+                    line.BaselineUnitPrice!.Value)).ToList());
+
+        _saving = true;
+
+        try
+        {
+            _saved = await TransfersApi.CreateAsync(
+                _sessionKey,
+                request,
+                _lifetime.Token);
+        }
+        catch (StockTransferRequestException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            var status = (ex as HttpRequestException)?.StatusCode;
+
+            if (status == HttpStatusCode.Forbidden)
+            {
+                _error = "ليس لديك صلاحية لإنشاء تحويل مخزون.";
+            }
+            else if (status == HttpStatusCode.TooManyRequests)
+            {
+                _error = "طلبات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.";
+            }
+            else
+            {
+                _uncertain = true;
+
+                _error =
+                    "تعذر تأكيد نتيجة الحفظ. قد يكون التحويل قد أُنشئ. "
+                    + "ارجع إلى قائمة التحويلات وحدّثها وراجعها "
+                    + "قبل إنشاء تحويل آخر.";
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void GoToLogin()
+    {
+        Navigation.NavigateTo(
+            "/account/login?returnUrl=%2Fstock-transfers%2Fnew",
+            forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        _editContext.OnFieldChanged -= FieldChanged;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private enum SuggestionOrigin
+    {
+        None,
+        BranchBaseline,
+        SourcePurchaseCost
+    }
+
+    private sealed class BaselineSuggestion
+    {
+        public decimal? Value { get; set; }
+        public decimal? PurchaseCost { get; set; }
+        public SuggestionOrigin Origin { get; set; }
+
+        public bool Loaded { get; set; }
+        public string? Error { get; set; }
+        public bool ManuallyEdited { get; set; }
+        public int InputVersion { get; set; }
+    }
+}

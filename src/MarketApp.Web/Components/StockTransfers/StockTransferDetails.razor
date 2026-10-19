@@ -1,0 +1,1047 @@
+﻿@implements IDisposable
+
+@using System.Globalization
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using MarketApp.Web.Models.InventoryLocations
+@using MarketApp.Web.Models.Products
+@using MarketApp.Web.Models.StockTransfers
+@using MarketApp.Web.Services
+@using static MarketApp.Web.Models.StockTransfers.StockTransferDisplay
+
+@inject StockTransfersApiClient TransfersApi
+@inject InventoryLocationsApiClient LocationsApi
+@inject ProductsApiClient ProductsApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>تفاصيل تحويل المخزون | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المخزون</p>
+            <h1>تفاصيل التحويل</h1>
+
+            @if (_transfer is not null)
+            {
+                <p class="purchase-number">
+                    <bdi>@_transfer.Number</bdi>
+                </p>
+            }
+        </div>
+
+        <div class="suppliers-actions">
+            @if (_processing)
+            {
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled>
+                    جارٍ تنفيذ العملية...
+                </button>
+            }
+            else
+            {
+                <a href="/stock-transfers"
+                   class="market-button market-button-secondary">
+                    العودة للتحويلات
+                </a>
+            }
+
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled="@Busy"
+                    @onclick="RefreshAsync">
+                تحديث
+            </button>
+        </div>
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error"
+             role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_success is not null)
+    {
+        <div class="categories-alert categories-alert-success"
+             role="status">
+            @_success
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="products-message" role="status">
+            جارٍ تحميل تفاصيل التحويل...
+        </div>
+    }
+    else if (_notFound)
+    {
+        <div class="products-message">
+            <h2>التحويل غير موجود</h2>
+            <p class="market-muted">
+                ارجع إلى القائمة وحدّث التحويلات.
+            </p>
+        </div>
+    }
+    else if (_transfer is not null)
+    {
+        <section class="purchase-panel">
+            <span class="purchase-status @StatusClass(_transfer.Status)">
+                @StatusText(_transfer.Status)
+            </span>
+
+            <p>@StatusDescription(_transfer.Status)</p>
+
+            <dl class="purchase-summary">
+                <div>
+                    <dt>المصدر</dt>
+                    <dd>
+                        <bdi>@LocationText(_transfer.SourceLocationId)</bdi>
+                    </dd>
+                </div>
+
+                <div>
+                    <dt>الوجهة</dt>
+                    <dd>
+                        <bdi>@LocationText(_transfer.DestinationLocationId)</bdi>
+                    </dd>
+                </div>
+
+                <div>
+                    <dt>تاريخ الإنشاء — UTC</dt>
+                    <dd><bdi>@CreatedAt(_transfer.CreatedAtUtc)</bdi></dd>
+                </div>
+
+                <div>
+                    <dt>تاريخ الشحن — UTC</dt>
+                    <dd><bdi>@UtcTime(_transfer.ShippedAtUtc)</bdi></dd>
+                </div>
+
+                <div>
+                    <dt>تاريخ الاستلام — UTC</dt>
+                    <dd><bdi>@UtcTime(_transfer.ReceivedAtUtc)</bdi></dd>
+                </div>
+
+                <div>
+                    <dt>إجمالي السعر الأساسي</dt>
+                    <dd>
+                        <strong>
+                            <bdi>@Amount(_transfer.TotalBaselineAmount)</bdi>
+                        </strong>
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        @if (_referenceWarning is not null)
+        {
+            <div class="purchase-panel" role="status">
+                @_referenceWarning
+            </div>
+        }
+
+        <section class="purchase-panel">
+            <h2>بنود التحويل</h2>
+
+            <p class="market-muted">
+                الكميات والأسعار أدناه هي القيم المسجلة في التحويل.
+            </p>
+
+            @if (_loadingLines)
+            {
+                <p role="status">جارٍ تحميل أسماء المنتجات...</p>
+            }
+
+            <div class="purchase-table-wrap"
+                 role="region"
+                 aria-label="بنود تحويل المخزون"
+                 tabindex="0">
+                <table class="purchase-table purchase-lines">
+                    <caption>
+                        عدد البنود: @_transfer.Lines.Count
+                    </caption>
+
+                    <thead>
+                        <tr>
+                            <th scope="col">البند</th>
+                            <th scope="col">المنتج</th>
+                            <th scope="col">الكمية</th>
+                            <th scope="col">السعر الأساسي</th>
+                            <th scope="col">الإجمالي</th>
+                            <th scope="col">الأرصدة</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var line in VisibleLines)
+                        {
+                            <tr @key="line.Id">
+                                <td>@line.LineNumber</td>
+
+                                <td>
+                                    <strong>
+                                        <bdi>@ProductName(line.ProductId)</bdi>
+                                    </strong>
+
+                                    <div class="market-muted">
+                                        <bdi>@ProductSku(line.ProductId)</bdi>
+                                    </div>
+                                </td>
+
+                                <td class="purchase-numeric">
+                                    <bdi>@Quantity(line.Quantity)</bdi>
+                                </td>
+
+                                <td class="purchase-numeric">
+                                    <bdi>@UnitPrice(line.BaselineUnitPrice)</bdi>
+                                </td>
+
+                                <td class="purchase-numeric">
+                                    <bdi>@Amount(line.BaselineAmount)</bdi>
+                                </td>
+
+                                <td>
+                                    <button type="button"
+                                            class="market-button market-button-secondary"
+                                            disabled="@Busy"
+                                            @onclick="() => CheckBalancesAsync(line.ProductId)">
+                                        فحص الرصيد
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (TotalLinePages > 1)
+            {
+                <nav class="suppliers-pagination"
+                     aria-label="صفحات بنود التحويل">
+                    <button type="button"
+                            class="market-button market-button-secondary"
+                            disabled="@(Busy || _linePage <= 1)"
+                            @onclick="PreviousLinesAsync">
+                        السابق
+                    </button>
+
+                    <span>
+                        الصفحة @_linePage من @TotalLinePages
+                    </span>
+
+                    <button type="button"
+                            class="market-button market-button-secondary"
+                            disabled="@(Busy || _linePage >= TotalLinePages)"
+                            @onclick="NextLinesAsync">
+                        التالي
+                    </button>
+                </nav>
+            }
+        </section>
+
+        @if (_stockLoading)
+        {
+            <p role="status">جارٍ فحص الرصيد في المصدر والوجهة...</p>
+        }
+
+        @if (_stockError is not null)
+        {
+            <div class="categories-alert categories-alert-error"
+                 role="alert">
+                @_stockError
+            </div>
+        }
+
+        @if (_balances is not null)
+        {
+            <section class="purchase-panel">
+                <h2>الأرصدة الحالية</h2>
+
+                <p>
+                    المنتج:
+                    <strong>
+                        <bdi>@ProductName(_balances.ProductId)</bdi>
+                    </strong>
+                </p>
+
+                <dl class="purchase-summary">
+                    <div>
+                        <dt>رصيد المصدر</dt>
+                        <dd>
+                            <strong>
+                                <bdi>@Quantity(_balances.SourceQuantity)</bdi>
+                            </strong>
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt>رصيد الوجهة</dt>
+                        <dd>
+                            <strong>
+                                <bdi>@Quantity(_balances.DestinationQuantity)</bdi>
+                            </strong>
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt>وقت الفحص — UTC</dt>
+                        <dd>
+                            <bdi>@CreatedAt(_balances.CheckedAtUtc)</bdi>
+                        </dd>
+                    </div>
+                </dl>
+
+                <p class="market-muted">
+                    الأرصدة تعكس جميع عمليات المخزون، وليست هذا التحويل فقط.
+                    أعد الفحص بعد تنفيذ العملية.
+                </p>
+            </section>
+        }
+
+        <section class="purchase-panel">
+            <h2>إجراءات التحويل</h2>
+
+            @if (_processing)
+            {
+                <p role="status">جارٍ تنفيذ العملية...</p>
+            }
+            else if (_needsReload)
+            {
+                <p>
+                    حدّث التحويل للتحقق من حالته قبل تنفيذ عملية أخرى.
+                </p>
+            }
+            else if (_pendingAction is StockTransferAction pending)
+            {
+                <h3>@ActionTitle(pending)</h3>
+
+                <p>@ActionDescription(pending)</p>
+
+                @if (pending == StockTransferAction.Receive)
+                {
+                    <p class="market-muted">
+                        قد يحدّث الاستلام السعر الأساسي للفرع.
+                        إذا عُدّل السعر الأساسي بعد إنشاء المسودة،
+                        يحتفظ النظام بذلك التحديث الأحدث.
+                    </p>
+                }
+
+                @if (pending == StockTransferAction.RequestReturn)
+                {
+                    <div class="market-field">
+                        <label for="transfer-return-reason">
+                            سبب الإرجاع *
+                        </label>
+
+                        <textarea id="transfer-return-reason"
+                                  class="market-input"
+                                  rows="3"
+                                  maxlength="500"
+                                  disabled="@Busy"
+                                  aria-describedby="transfer-return-reason-help"
+                                  @bind="_returnReason"
+                                  @bind:event="oninput"
+                                  @bind:after="ClearReturnReasonError"></textarea>
+
+                        <p id="transfer-return-reason-help"
+                           class="market-field-hint">
+                            اكتب سبب إعادة التحويل كاملاً إلى المصدر.
+                            @_returnReason.Length / 500
+                        </p>
+
+                        @if (_returnReasonError is not null)
+                        {
+                            <p class="purchase-validation" role="alert">
+                                @_returnReasonError
+                            </p>
+                        }
+                    </div>
+                }
+
+                <div class="suppliers-actions">
+                    <button type="button"
+                            class="market-button"
+                            disabled="@Busy"
+                            @onclick="ExecutePendingAsync">
+                        تأكيد العملية
+                    </button>
+
+                    <button type="button"
+                            class="market-button market-button-secondary"
+                            disabled="@Busy"
+                            @onclick="CancelConfirmation">
+                        تراجع
+                    </button>
+                </div>
+            }
+            else if (_transfer.Status == "Draft")
+            {
+                <div class="suppliers-actions">
+                    <button type="button"
+                            class="market-button"
+                            disabled="@Busy"
+                            @onclick="() => BeginAction(StockTransferAction.Ship)">
+                        شحن التحويل
+                    </button>
+
+                    <button type="button"
+                            class="market-button market-button-secondary"
+                            disabled="@Busy"
+                            @onclick="() => BeginAction(StockTransferAction.Cancel)">
+                        إلغاء المسودة
+                    </button>
+                </div>
+            }
+            else if (_transfer.Status == "InTransit")
+            {
+                <div class="suppliers-actions">
+                    <button type="button"
+                            class="market-button"
+                            disabled="@Busy"
+                            @onclick="() => BeginAction(StockTransferAction.Receive)">
+                        تأكيد الاستلام في الوجهة
+                    </button>
+
+                    <button type="button"
+                            class="market-button market-button-secondary"
+                            disabled="@Busy"
+                            @onclick="() => BeginAction(StockTransferAction.RequestReturn)">
+                        طلب إرجاع إلى المصدر
+                    </button>
+                </div>
+            }
+            else if (_transfer.Status == "ReturnRequested")
+            {
+                <p class="market-muted">
+                    لا تؤكد العودة إلا بعد وصول جميع البضائع إلى المصدر.
+                </p>
+
+                <button type="button"
+                        class="market-button"
+                        disabled="@Busy"
+                        @onclick="() => BeginAction(StockTransferAction.ConfirmReturn)">
+                    تأكيد العودة للمصدر
+                </button>
+            }
+            else
+            {
+                <p class="market-muted">
+                    @StatusDescription(_transfer.Status)
+                </p>
+            }
+        </section>
+
+        @if (!string.IsNullOrWhiteSpace(_transfer.Notes))
+        {
+            <section class="purchase-panel">
+                <h2>ملاحظات</h2>
+                <p class="purchase-notes">@_transfer.Notes</p>
+            </section>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_transfer.ReturnReason))
+        {
+            <section class="purchase-panel">
+                <h2>بيانات الإرجاع</h2>
+                <p class="purchase-notes">@_transfer.ReturnReason</p>
+
+                <p>
+                    طلب الإرجاع — UTC:
+                    <bdi>@UtcTime(_transfer.ReturnRequestedAtUtc)</bdi>
+                </p>
+
+                <p>
+                    تأكيد العودة — UTC:
+                    <bdi>@UtcTime(_transfer.ReturnedAtUtc)</bdi>
+                </p>
+            </section>
+        }
+    }
+</section>
+
+@code {
+    [Parameter]
+    public Guid TransferId { get; set; }
+
+    private const int LinePageSize = 10;
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private readonly Dictionary<Guid, ProductItem?> _products = [];
+    private Dictionary<Guid, InventoryLocationItem> _locations = [];
+
+    private StockTransferItem? _transfer;
+    private StockTransferAction? _pendingAction;
+    private BalanceSnapshot? _balances;
+
+    private string? _sessionKey;
+    private string? _error;
+    private string? _success;
+    private string? _referenceWarning;
+    private string? _stockError;
+    private string? _returnReasonError;
+
+    private string _returnReason = string.Empty;
+
+    private int _linePage = 1;
+
+    private bool _loading;
+    private bool _loadingLines;
+    private bool _stockLoading;
+    private bool _processing;
+    private bool _notFound;
+    private bool _needsReload = true;
+    private bool _locationsLoaded;
+
+    private bool Busy =>
+        _loading || _loadingLines || _stockLoading || _processing;
+
+    private int TotalLinePages =>
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                (_transfer?.Lines.Count ?? 0) / (double)LinePageSize));
+
+    private IEnumerable<StockTransferLineItem> VisibleLines =>
+        _transfer is null
+            ? Enumerable.Empty<StockTransferLineItem>()
+            : _transfer.Lines
+                .OrderBy(line => line.LineNumber)
+                .Skip((_linePage - 1) * LinePageSize)
+                .Take(LinePageSize);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadAsync();
+    }
+
+    private Task RefreshAsync() =>
+        LoadAsync(refreshReferences: true);
+
+    private async Task LoadAsync(bool refreshReferences = false)
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        _loading = true;
+        _needsReload = true;
+        _notFound = false;
+        _error = null;
+        _success = null;
+        _referenceWarning = null;
+        _pendingAction = null;
+        _transfer = null;
+        _balances = null;
+        _stockError = null;
+        _returnReason = string.Empty;
+        _returnReasonError = null;
+
+        if (refreshReferences)
+        {
+            _products.Clear();
+            _locationsLoaded = false;
+        }
+
+        try
+        {
+            _transfer = await TransfersApi.GetByIdAsync(
+                _sessionKey,
+                TransferId,
+                _lifetime.Token);
+
+            if (_transfer is null)
+            {
+                _notFound = true;
+                return;
+            }
+
+            _linePage = Math.Clamp(_linePage, 1, TotalLinePages);
+
+            await LoadReferenceNamesAsync();
+
+            _needsReload = false;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _transfer = null;
+
+            _error = ex is HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Forbidden
+            }
+                ? "ليس لديك صلاحية لعرض التحويل."
+                : "تعذر تحميل التحويل. تحقق من الاتصال ثم اضغط تحديث.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadReferenceNamesAsync()
+    {
+        try
+        {
+            if (!_locationsLoaded)
+            {
+                var locations =
+                    new Dictionary<Guid, InventoryLocationItem>();
+
+                for (var number = 1; ; number++)
+                {
+                    var page = await LocationsApi.GetPageAsync(
+                        _sessionKey,
+                        number,
+                        200,
+                        null,
+                        null,
+                        false,
+                        null,
+                        _lifetime.Token);
+
+                    foreach (var location in page.Items)
+                    {
+                        locations[location.Id] = location;
+                    }
+
+                    if (number >= page.TotalPages)
+                    {
+                        break;
+                    }
+                }
+
+                _locations = locations;
+                _locationsLoaded = true;
+            }
+
+            foreach (var productId in VisibleLines
+                .Select(line => line.ProductId)
+                .Distinct())
+            {
+                if (_products.ContainsKey(productId))
+                {
+                    continue;
+                }
+
+                _products[productId] = await ProductsApi.GetByIdAsync(
+                    _sessionKey,
+                    productId,
+                    _lifetime.Token);
+            }
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _referenceWarning =
+                "تعذر تحميل بعض أسماء المواقع أو المنتجات. "
+                + "تُعرض المعرّفات بدلاً منها. اضغط تحديث لإعادة المحاولة.";
+        }
+    }
+
+    private Task PreviousLinesAsync() =>
+        ChangeLinePageAsync(_linePage - 1);
+
+    private Task NextLinesAsync() =>
+        ChangeLinePageAsync(_linePage + 1);
+
+    private async Task ChangeLinePageAsync(int pageNumber)
+    {
+        if (Busy || _transfer is null)
+        {
+            return;
+        }
+
+        _loadingLines = true;
+        _referenceWarning = null;
+        _linePage = Math.Clamp(pageNumber, 1, TotalLinePages);
+
+        try
+        {
+            await LoadReferenceNamesAsync();
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            _loadingLines = false;
+        }
+    }
+
+    private bool IsAllowed(StockTransferAction action) =>
+        _transfer is not null
+        && !_needsReload
+        && (action switch
+        {
+            StockTransferAction.Ship =>
+                _transfer.Status == "Draft",
+
+            StockTransferAction.Receive =>
+                _transfer.Status == "InTransit",
+
+            StockTransferAction.Cancel =>
+                _transfer.Status == "Draft",
+
+            StockTransferAction.RequestReturn =>
+                _transfer.Status == "InTransit",
+
+            StockTransferAction.ConfirmReturn =>
+                _transfer.Status == "ReturnRequested",
+
+            _ => false
+        });
+
+    private void BeginAction(StockTransferAction action)
+    {
+        if (Busy || !IsAllowed(action))
+        {
+            return;
+        }
+
+        _error = null;
+        _success = null;
+        _returnReason = string.Empty;
+        _returnReasonError = null;
+        _pendingAction = action;
+    }
+
+    private void CancelConfirmation()
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        _pendingAction = null;
+        _returnReason = string.Empty;
+        _returnReasonError = null;
+    }
+
+    private void ClearReturnReasonError()
+    {
+        _returnReasonError = null;
+    }
+
+    private async Task ExecutePendingAsync()
+    {
+        if (Busy
+            || _pendingAction is not StockTransferAction action
+            || !IsAllowed(action)
+            || _transfer is null)
+        {
+            return;
+        }
+
+        string? reason = null;
+
+        if (action == StockTransferAction.RequestReturn)
+        {
+            reason = _returnReason.Trim();
+
+            if (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
+            {
+                _returnReasonError =
+                    "أدخل سبب الإرجاع من 1 إلى 500 حرف.";
+
+                return;
+            }
+        }
+
+        var transferId = _transfer.Id;
+
+        _processing = true;
+        _needsReload = true;
+        _pendingAction = null;
+        _error = null;
+        _success = null;
+        _balances = null;
+        _stockError = null;
+        _returnReasonError = null;
+
+        var accepted = false;
+
+        try
+        {
+            await TransfersApi.ExecuteAsync(
+                _sessionKey,
+                transferId,
+                action,
+                _lifetime.Token,
+                returnReason: reason);
+
+            accepted = true;
+        }
+        catch (StockTransferRequestException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = (ex as HttpRequestException)?.StatusCode switch
+            {
+                HttpStatusCode.Forbidden =>
+                    "ليس لديك صلاحية لتنفيذ هذه العملية.",
+
+                HttpStatusCode.NotFound =>
+                    "التحويل غير موجود. ارجع إلى القائمة وحدّثها.",
+
+                HttpStatusCode.TooManyRequests =>
+                    "طلبات كثيرة. انتظر قليلاً ثم حدّث التحويل.",
+
+                _ =>
+                    "تعذر تأكيد نتيجة العملية. قد تكون نُفذت بالفعل. "
+                    + "اضغط تحديث للتحقق من الحالة قبل المحاولة مرة أخرى."
+            };
+        }
+        finally
+        {
+            _processing = false;
+        }
+
+        if (accepted && !_lifetime.IsCancellationRequested)
+        {
+            await LoadAsync();
+
+            if (!_lifetime.IsCancellationRequested)
+            {
+                _success = _transfer is not null && !_needsReload
+                    ? "تمت معالجة العملية. الحالة الحالية موضحة أدناه."
+                    : "قبل الخادم العملية، لكن تعذر تحميل الحالة الحالية. اضغط تحديث.";
+            }
+        }
+    }
+
+    private async Task CheckBalancesAsync(Guid productId)
+    {
+        if (Busy || _transfer is null)
+        {
+            return;
+        }
+
+        _stockLoading = true;
+        _stockError = null;
+        _balances = null;
+
+        var sourceId = _transfer.SourceLocationId;
+        var destinationId = _transfer.DestinationLocationId;
+
+        try
+        {
+            var sourceTask = TransfersApi.GetStockQuantityAsync(
+                _sessionKey,
+                productId,
+                sourceId,
+                _lifetime.Token);
+
+            var destinationTask = TransfersApi.GetStockQuantityAsync(
+                _sessionKey,
+                productId,
+                destinationId,
+                _lifetime.Token);
+
+            await Task.WhenAll(sourceTask, destinationTask);
+
+            _balances = new BalanceSnapshot(
+                productId,
+                await sourceTask,
+                await destinationTask,
+                DateTime.UtcNow);
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            GoToLogin();
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _stockError =
+                "تعذر فحص الأرصدة. تحقق من الاتصال وأعد المحاولة.";
+        }
+        finally
+        {
+            _stockLoading = false;
+        }
+    }
+
+    private string LocationText(Guid id) =>
+        _locations.TryGetValue(id, out var location)
+            ? $"{location.Name} ({location.Code})"
+            : $"موقع ({id})";
+
+    private string ProductName(Guid id) =>
+        _products.TryGetValue(id, out var product) && product is not null
+            ? product.Name
+            : $"منتج ({id})";
+
+    private string ProductSku(Guid id) =>
+        _products.TryGetValue(id, out var product) && product is not null
+            ? product.Sku
+            : "—";
+
+    private static string Quantity(decimal value) =>
+        value.ToString("#,0.###", CultureInfo.InvariantCulture);
+
+    private static string UnitPrice(decimal value) =>
+        value.ToString("N4", CultureInfo.InvariantCulture);
+
+    private static string UtcTime(DateTime? value) =>
+        value.HasValue ? CreatedAt(value.Value) : "—";
+
+    private static string ActionTitle(StockTransferAction action) =>
+        action switch
+        {
+            StockTransferAction.Ship =>
+                "تأكيد شحن التحويل",
+
+            StockTransferAction.Receive =>
+                "تأكيد استلام التحويل",
+
+            StockTransferAction.Cancel =>
+                "تأكيد إلغاء المسودة",
+
+            StockTransferAction.RequestReturn =>
+                "طلب إعادة التحويل إلى المصدر",
+
+            StockTransferAction.ConfirmReturn =>
+                "تأكيد عودة البضائع إلى المصدر",
+
+            _ => "تأكيد العملية"
+        };
+
+    private static string ActionDescription(StockTransferAction action) =>
+        action switch
+        {
+            StockTransferAction.Ship =>
+                "هل غادرت جميع البضائع المسجلة موقع المصدر؟ "
+                + "سيتم خصم كميات جميع البنود من المصدر "
+                + "وتصبح حالة التحويل قيد النقل.",
+
+            StockTransferAction.Receive =>
+                "هل وصلت جميع البضائع المسجلة إلى الوجهة؟ "
+                + "سيتم إضافة كميات جميع البنود إلى مخزون الوجهة.",
+
+            StockTransferAction.Cancel =>
+                "هل تريد إلغاء هذه المسودة؟ لن تتغير أرصدة المخزون "
+                + "ولن يكون بالإمكان شحن هذه المسودة بعد إلغائها.",
+
+            StockTransferAction.RequestReturn =>
+                "سيُسجل طلب إرجاع جميع بنود التحويل إلى المصدر. "
+                + "لن تتغير الأرصدة الآن؛ تبقى الكميات خارج مخزون "
+                + "المصدر والوجهة إلى أن تُؤكد عودتها.",
+
+            StockTransferAction.ConfirmReturn =>
+                "هل عادت جميع البضائع المسجلة فعلياً إلى موقع المصدر؟ "
+                + "سيتم إضافة كميات جميع البنود إلى رصيد المصدر "
+                + "وإغلاق التحويل بحالة أُعيد إلى المصدر.",
+
+            _ => string.Empty
+        };
+
+    private static string StatusDescription(string status) =>
+        status switch
+        {
+            "Draft" =>
+                "مسودة محفوظة. لم تُخصم الكميات من المصدر ولم تُحجز.",
+
+            "InTransit" =>
+                "غادرت الكميات المصدر، ولم تُضف إلى الوجهة بعد.",
+
+            "Received" =>
+                "تم تأكيد الاستلام وإضافة الكميات إلى الوجهة.",
+
+            "Cancelled" =>
+                "أُلغيت المسودة دون تغيير أرصدة المخزون.",
+
+            "ReturnRequested" =>
+                "طُلب إرجاع التحويل. الكميات لم تعد إلى رصيد المصدر بعد.",
+
+            "Returned" =>
+                "تم تأكيد عودة البضائع وإضافة الكميات إلى المصدر.",
+
+            _ => "حالة التحويل غير معروفة."
+        };
+
+    private void GoToLogin()
+    {
+        var returnUrl = Uri.EscapeDataString(
+            $"/stock-transfers/{TransferId}");
+
+        Navigation.NavigateTo(
+            $"/account/login?returnUrl={returnUrl}",
+            forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed record BalanceSnapshot(
+        Guid ProductId,
+        decimal SourceQuantity,
+        decimal DestinationQuantity,
+        DateTime CheckedAtUtc);
+}

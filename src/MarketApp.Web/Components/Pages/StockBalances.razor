@@ -1,0 +1,379 @@
+﻿@page "/stock-balances"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+@implements IDisposable
+
+@using System.Globalization
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Models.InventoryLocations
+@using MarketApp.Web.Models.Stock
+@using MarketApp.Web.Services
+
+@inject StockApiClient StockApi
+@inject InventoryLocationsApiClient LocationsApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>أرصدة المخزون | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المخزون</p>
+
+            <h1>أرصدة المخزون</h1>
+
+            <p class="market-muted">
+                عرض الكميات الحالية للمنتجات في مواقع المخزون.
+            </p>
+        </div>
+
+        <button type="button"
+                class="market-button market-button-secondary"
+                disabled="@_loading"
+                @onclick="RefreshAsync">
+            تحديث
+        </button>
+    </header>
+
+    <div class="suppliers-toolbar">
+        <div class="suppliers-filter">
+            <label for="stock-location">موقع المخزون</label>
+
+            <select id="stock-location"
+                    class="market-input"
+                    disabled="@(_loading || !_locationsReady)"
+                    @bind="_locationId"
+                    @bind:after="LocationChangedAsync">
+
+                <option value="">جميع المواقع</option>
+
+                @foreach (var location in _locations)
+                {
+                    <option value="@location.Id">
+                        @LocationLabel(location)
+                    </option>
+                }
+            </select>
+        </div>
+
+        @if (_page is not null)
+        {
+            <p class="market-muted">
+                عدد سجلات الأرصدة: @_page.TotalCount
+            </p>
+        }
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error"
+             role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="products-message" role="status">
+            جارٍ تحميل أرصدة المخزون...
+        </div>
+    }
+    else if (_page is not null)
+    {
+        @if (_page.Items.Count == 0)
+        {
+            <div class="products-message">
+                <h2>لا توجد أرصدة مسجلة</h2>
+
+                <p class="market-muted">
+                    لا توجد سجلات مخزون للمواقع المحددة.
+                    تظهر أرصدة الشراء بعد ترحيل الفاتورة.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="purchase-table-wrap"
+                 role="region"
+                 aria-label="جدول أرصدة المخزون"
+                 tabindex="0">
+
+                <table class="purchase-table">
+                    <caption>
+                        سجل مستقل لكل منتج في كل موقع مخزون
+                    </caption>
+
+                    <thead>
+                        <tr>
+                            <th scope="col">المنتج</th>
+                            <th scope="col">رمز المنتج</th>
+                            <th scope="col">موقع المخزون</th>
+                            <th scope="col">رمز الموقع</th>
+                            <th scope="col">الكمية</th>
+                            <th scope="col">حالة الرصيد</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var item in _page.Items)
+                        {
+                            <tr @key="item.Id">
+                                <td>
+                                    <bdi>@item.ProductName</bdi>
+                                </td>
+
+                                <td>
+                                    <bdi>@item.Sku</bdi>
+                                </td>
+
+                                <td>
+                                    <bdi>@item.InventoryLocationName</bdi>
+                                </td>
+
+                                <td>
+                                    <bdi>@item.InventoryLocationCode</bdi>
+                                </td>
+
+                                <td class="purchase-numeric">
+                                    <strong>
+                                        <bdi>@FormatQuantity(item.Quantity)</bdi>
+                                    </strong>
+                                </td>
+
+                                <td>
+                                    @if (item.Quantity > 0m)
+                                    {
+                                        <span class="purchase-status purchase-status-posted">
+                                            متوفر
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="purchase-status purchase-status-unknown">
+                                            الرصيد صفر
+                                        </span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="market-muted">
+                الرصيد الصفري مسموح به، وقد يبقى السجل ظاهراً
+                بعد نفاد كمية المنتج.
+            </p>
+        }
+
+        @if (_page.TotalPages > 1)
+        {
+            <nav class="suppliers-pagination"
+                 aria-label="صفحات أرصدة المخزون">
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@(_loading || _pageNumber <= 1)"
+                        @onclick="PreviousAsync">
+                    السابق
+                </button>
+
+                <span>
+                    الصفحة @_pageNumber من @_page.TotalPages
+                </span>
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@(_loading || _pageNumber >= _page.TotalPages)"
+                        @onclick="NextAsync">
+                    التالي
+                </button>
+            </nav>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 20;
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private IReadOnlyList<InventoryLocationItem> _locations = [];
+    private StockBalancePage? _page;
+
+    private string? _sessionKey;
+    private string? _error;
+
+    private Guid? _locationId;
+
+    private int _pageNumber = 1;
+    private bool _loading;
+    private bool _locationsReady;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadAsync(1, reloadLocations: true);
+    }
+
+    private Task RefreshAsync() =>
+        LoadAsync(_pageNumber, reloadLocations: true);
+
+    private Task LocationChangedAsync() =>
+        LoadAsync(1);
+
+    private Task PreviousAsync() =>
+        LoadAsync(Math.Max(1, _pageNumber - 1));
+
+    private Task NextAsync() =>
+        LoadAsync(_pageNumber + 1);
+
+    private async Task LoadAsync(
+        int pageNumber,
+        bool reloadLocations = false)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _page = null;
+
+        try
+        {
+            if (reloadLocations || !_locationsReady)
+            {
+                await LoadLocationsAsync();
+            }
+
+            var page = await StockApi.GetBalancesAsync(
+                _sessionKey,
+                pageNumber,
+                PageSize,
+                _locationId,
+                _lifetime.Token);
+
+            var lastPage = Math.Max(1, page.TotalPages);
+
+            if (pageNumber > lastPage)
+            {
+                page = await StockApi.GetBalancesAsync(
+                    _sessionKey,
+                    lastPage,
+                    PageSize,
+                    _locationId,
+                    _lifetime.Token);
+            }
+
+            _page = page;
+            _pageNumber = page.PageNumber;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo(
+                "/account/login?returnUrl=%2Fstock-balances",
+                forceLoad: true);
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = ex is HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Forbidden
+            }
+                ? "ليس لديك صلاحية لعرض أرصدة المخزون."
+                : "تعذر تحميل الأرصدة. تحقق من الاتصال ثم اضغط تحديث.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadLocationsAsync()
+    {
+        _locationsReady = false;
+
+        var locations = new List<InventoryLocationItem>();
+        var pageNumber = 1;
+
+        while (true)
+        {
+            var page = await LocationsApi.GetPageAsync(
+                sessionKey: _sessionKey,
+                pageNumber: pageNumber,
+                pageSize: 200,
+                isActive: null,
+                branchId: null,
+                centralOnly: false,
+                search: null,
+                cancellationToken: _lifetime.Token);
+
+            locations.AddRange(page.Items);
+
+            if (pageNumber >= page.TotalPages)
+            {
+                break;
+            }
+
+            pageNumber++;
+        }
+
+        _locations = locations
+            .DistinctBy(location => location.Id)
+            .OrderBy(location => location.Name)
+            .ThenBy(location => location.Code)
+            .ToList();
+
+        if (_locationId.HasValue
+            && !_locations.Any(location =>
+                location.Id == _locationId.Value))
+        {
+            _locationId = null;
+        }
+
+        _locationsReady = true;
+    }
+
+    private static string LocationLabel(InventoryLocationItem location)
+    {
+        var branch = location.BranchId.HasValue
+            ? location.BranchName ?? "فرع"
+            : "موقع مركزي";
+
+        var inactive = location.IsActive
+            ? string.Empty
+            : " — غير نشط";
+
+        return $"{location.Name} ({location.Code}) — {branch}{inactive}";
+    }
+
+    private static string FormatQuantity(decimal quantity) =>
+        quantity.ToString(
+            "#,0.###",
+            CultureInfo.InvariantCulture);
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

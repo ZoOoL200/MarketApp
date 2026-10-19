@@ -1,0 +1,345 @@
+﻿@page "/stock-transfers"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+@implements IDisposable
+
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Models.InventoryLocations
+@using MarketApp.Web.Models.StockTransfers
+@using MarketApp.Web.Services
+@using static MarketApp.Web.Models.StockTransfers.StockTransferDisplay
+
+@inject StockTransfersApiClient TransfersApi
+@inject InventoryLocationsApiClient LocationsApi
+@inject AuthenticationStateProvider AuthenticationState
+@inject NavigationManager Navigation
+
+<PageTitle>تحويلات المخزون | ماركت</PageTitle>
+
+<section dir="rtl">
+    <header class="products-heading">
+        <div>
+            <p class="market-eyebrow">إدارة المخزون</p>
+            <h1>تحويلات المخزون</h1>
+
+            <p class="market-muted">
+                متابعة التحويلات من المخزون المركزي إلى الفروع.
+            </p>
+        </div>
+
+        <div class="suppliers-actions">
+            <button type="button"
+                    class="market-button market-button-secondary"
+                    disabled="@_loading"
+                    @onclick="RefreshAsync">
+                تحديث
+            </button>
+
+            <a href="/stock-transfers/new"
+               class="market-button">
+                تحويل جديد
+            </a>
+        </div>
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="categories-alert categories-alert-error"
+             role="alert">
+            @_error
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="products-message" role="status">
+            جارٍ تحميل تحويلات المخزون...
+        </div>
+    }
+    else if (_page is not null)
+    {
+        <div class="suppliers-toolbar">
+            <p class="market-muted">
+                عدد التحويلات: @_page.TotalCount
+            </p>
+
+            <a href="/stock-balances"
+               class="market-button market-button-secondary">
+                عرض أرصدة المخزون
+            </a>
+        </div>
+
+        @if (_page.Items.Count == 0)
+        {
+            <div class="products-message">
+                <h2>لا توجد تحويلات مسجلة</h2>
+
+                <p class="market-muted">
+                    اضغط تحويل جديد لإنشاء أول تحويل.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="purchase-table-wrap"
+                 role="region"
+                 aria-label="قائمة تحويلات المخزون"
+                 tabindex="0">
+
+                <table class="purchase-table">
+                    <caption>
+                        التحويلات مرتبة حسب الأحدث إنشاءً.
+                        جميع الأوقات بالتوقيت العالمي UTC.
+                    </caption>
+
+                    <thead>
+                        <tr>
+                            <th scope="col">رقم التحويل</th>
+                            <th scope="col">تاريخ الإنشاء</th>
+                            <th scope="col">المصدر</th>
+                            <th scope="col">الوجهة</th>
+                            <th scope="col">الحالة</th>
+                            <th scope="col">عدد البنود</th>
+                            <th scope="col">إجمالي السعر الأساسي</th>
+                            <th scope="col">التفاصيل</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var transfer in _page.Items)
+                        {
+                            <tr @key="transfer.Id">
+                                <td class="purchase-number">
+                                    <bdi>@transfer.Number</bdi>
+                                </td>
+
+                                <td>
+                                    <bdi>@CreatedAt(transfer.CreatedAtUtc)</bdi>
+                                </td>
+
+                                <td>
+                                    <bdi>
+                                        @LocationText(transfer.SourceLocationId)
+                                    </bdi>
+                                </td>
+
+                                <td>
+                                    <bdi>
+                                        @LocationText(transfer.DestinationLocationId)
+                                    </bdi>
+                                </td>
+
+                                <td>
+                                    <span class="purchase-status @StatusClass(transfer.Status)">
+                                        @StatusText(transfer.Status)
+                                    </span>
+                                </td>
+
+                                <td class="purchase-numeric">
+                                    @transfer.Lines.Count
+                                </td>
+
+                                <td class="purchase-numeric">
+                                    <bdi>@Amount(transfer.TotalBaselineAmount)</bdi>
+                                </td>
+
+                                <td>
+                                    <a href="@($"/stock-transfers/{transfer.Id}")"
+                                       class="market-button market-button-secondary">
+                                        عرض
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="market-muted">
+                إجمالي السعر الأساسي هو مجموع:
+                كمية كل بند × سعره الأساسي المسجل في التحويل.
+                وهو ليس قيمة الربح.
+            </p>
+        }
+
+        @if (_page.TotalPages > 1)
+        {
+            <nav class="suppliers-pagination"
+                 aria-label="صفحات تحويلات المخزون">
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@(_loading || _pageNumber <= 1)"
+                        @onclick="PreviousAsync">
+                    السابق
+                </button>
+
+                <span>
+                    الصفحة @_pageNumber من @_page.TotalPages
+                </span>
+
+                <button type="button"
+                        class="market-button market-button-secondary"
+                        disabled="@(_loading || _pageNumber >= _page.TotalPages)"
+                        @onclick="NextAsync">
+                    التالي
+                </button>
+            </nav>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 12;
+
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private Dictionary<Guid, InventoryLocationItem> _locations = [];
+
+    private StockTransferPage? _page;
+    private string? _sessionKey;
+    private string? _error;
+
+    private int _pageNumber = 1;
+    private bool _loading;
+    private bool _locationsLoaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+
+        _sessionKey = state.User
+            .FindFirst(WebSessionStore.ClaimType)?.Value;
+
+        await LoadAsync(1, reloadLocations: true);
+    }
+
+    private Task RefreshAsync() =>
+        LoadAsync(_pageNumber, reloadLocations: true);
+
+    private Task PreviousAsync() =>
+        LoadAsync(Math.Max(1, _pageNumber - 1));
+
+    private Task NextAsync() =>
+        LoadAsync(_pageNumber + 1);
+
+    private async Task LoadAsync(
+        int pageNumber,
+        bool reloadLocations = false)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _page = null;
+
+        try
+        {
+            if (reloadLocations || !_locationsLoaded)
+            {
+                await LoadLocationsAsync();
+            }
+
+            var page = await TransfersApi.GetPageAsync(
+                _sessionKey,
+                pageNumber,
+                PageSize,
+                _lifetime.Token);
+
+            var lastPage = Math.Max(1, page.TotalPages);
+
+            if (pageNumber > lastPage)
+            {
+                page = await TransfersApi.GetPageAsync(
+                    _sessionKey,
+                    lastPage,
+                    PageSize,
+                    _lifetime.Token);
+            }
+
+            _page = page;
+            _pageNumber = page.PageNumber;
+        }
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo(
+                "/account/login?returnUrl=%2Fstock-transfers",
+                forceLoad: true);
+        }
+        catch (OperationCanceledException)
+            when (_lifetime.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or JsonException
+            or OperationCanceledException)
+        {
+            _error = ex is HttpRequestException
+            {
+                StatusCode: HttpStatusCode.Forbidden
+            }
+                ? "ليس لديك صلاحية لعرض تحويلات المخزون."
+                : "تعذر تحميل التحويلات. تحقق من الاتصال ثم اضغط تحديث.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadLocationsAsync()
+    {
+        _locationsLoaded = false;
+
+        var locations = new Dictionary<Guid, InventoryLocationItem>();
+        var pageNumber = 1;
+
+        while (true)
+        {
+            var page = await LocationsApi.GetPageAsync(
+                sessionKey: _sessionKey,
+                pageNumber: pageNumber,
+                pageSize: 200,
+                isActive: null,
+                branchId: null,
+                centralOnly: false,
+                search: null,
+                cancellationToken: _lifetime.Token);
+
+            foreach (var location in page.Items)
+            {
+                locations[location.Id] = location;
+            }
+
+            if (pageNumber >= page.TotalPages)
+            {
+                break;
+            }
+
+            pageNumber++;
+        }
+
+        _locations = locations;
+        _locationsLoaded = true;
+    }
+
+    private string LocationText(Guid locationId) =>
+        _locations.TryGetValue(locationId, out var location)
+            ? $"{location.Name} ({location.Code})"
+            : $"موقع غير معروف ({locationId})";
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

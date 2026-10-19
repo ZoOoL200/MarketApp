@@ -1,0 +1,15 @@
+﻿@page "/stock-transfers/{Id:guid}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder")]
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using MarketApp.Web.Components.StockTransfers
+
+<StockTransferDetails TransferId="@Id" @key="Id" />
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+}

@@ -25,36 +25,27 @@ public class IdentityInitializer
         _configuration = configuration;
     }
 
+    public async Task<string> InitializeRolesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        await EnsureRolesAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return "All six application roles are ready. "
+            + "No user accounts, passwords, or role assignments were changed.";
+    }
+
     public async Task<string> InitializeAsync(
         CancellationToken cancellationToken = default)
     {
         await using var transaction =
             await _context.Database.BeginTransactionAsync(cancellationToken);
 
-        string[] roleNames =
-        [
-            AppRoles.Stakeholder,
-            AppRoles.BranchManager,
-            AppRoles.Seller
-        ];
-
-        foreach (var roleName in roleNames)
-        {
-            if (await _roleManager.RoleExistsAsync(roleName))
-            {
-                continue;
-            }
-
-            var role = new IdentityRole<Guid>
-            {
-                Id = Guid.NewGuid(),
-                Name = roleName
-            };
-
-            EnsureSuccess(
-                await _roleManager.CreateAsync(role),
-                $"Creating role '{roleName}'");
-        }
+        await EnsureRolesAsync(cancellationToken);
 
         var stakeholders =
             await _userManager.GetUsersInRoleAsync(AppRoles.Stakeholder);
@@ -64,33 +55,23 @@ public class IdentityInitializer
             await transaction.CommitAsync(cancellationToken);
 
             return "Roles are ready. A stakeholder account already exists; "
-                + "no account or password was changed.";
+                + "no account, password, or role assignment was changed.";
         }
 
-        var userName = GetRequiredSetting("UserName").Trim();
-        var email = GetRequiredSetting("Email").Trim();
-        var fullName = GetRequiredSetting("FullName").Trim();
+        var userName =
+            GetRequiredSetting("BootstrapStakeholder", "UserName").Trim();
 
-        // Preserve the password exactly as entered.
-        var password = GetRequiredSetting("Password");
+        var email =
+            GetRequiredSetting("BootstrapStakeholder", "Email").Trim();
 
-        if (userName.Length > 256)
-        {
-            throw new InvalidOperationException(
-                "The stakeholder username cannot exceed 256 characters.");
-        }
+        var fullName =
+            GetRequiredSetting("BootstrapStakeholder", "FullName").Trim();
 
-        if (email.Length > 256)
-        {
-            throw new InvalidOperationException(
-                "The stakeholder email cannot exceed 256 characters.");
-        }
+        // Preserve the password exactly as configured.
+        var password =
+            GetRequiredSetting("BootstrapStakeholder", "Password");
 
-        if (fullName.Length > 150)
-        {
-            throw new InvalidOperationException(
-                "The stakeholder full name cannot exceed 150 characters.");
-        }
+        ValidateAccountLengths(userName, email, fullName);
 
         var existingUser = await _userManager.FindByNameAsync(userName);
         var existingEmail = await _userManager.FindByEmailAsync(email);
@@ -117,50 +98,25 @@ public class IdentityInitializer
             "Creating the stakeholder account");
 
         EnsureSuccess(
-            await _userManager.AddToRoleAsync(user, AppRoles.Stakeholder),
+            await _userManager.AddToRoleAsync(
+                user,
+                AppRoles.Stakeholder),
             "Assigning the stakeholder role");
 
         await transaction.CommitAsync(cancellationToken);
 
-        return "Identity setup completed. Roles and the first "
-            + "stakeholder account were created.";
+        return "Identity setup completed. All application roles and "
+            + "the first stakeholder account are ready.";
     }
 
     public async Task<string> InitializeSystemAdminAsync(
-    CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default)
     {
         await using var transaction =
             await _context.Database.BeginTransactionAsync(cancellationToken);
 
-        // Create the role if it does not exist.
-        // Ensure both roles exist, including on a new database.
-        string[] requiredRoles =
-        [
-            AppRoles.SystemAdmin,
-            AppRoles.Stakeholder,
-            AppRoles.BranchManager,
-            AppRoles.Seller
-        ];
+        await EnsureRolesAsync(cancellationToken);
 
-        foreach (var roleName in requiredRoles)
-        {
-            if (await _roleManager.RoleExistsAsync(roleName))
-            {
-                continue;
-            }
-
-            var role = new IdentityRole<Guid>
-            {
-                Id = Guid.NewGuid(),
-                Name = roleName
-            };
-
-            EnsureSuccess(
-                await _roleManager.CreateAsync(role),
-                $"Creating role '{roleName}'");
-        }
-
-        // Initialization creates only the first administrator.
         var administrators =
             await _userManager.GetUsersInRoleAsync(AppRoles.SystemAdmin);
 
@@ -168,38 +124,24 @@ public class IdentityInitializer
         {
             await transaction.CommitAsync(cancellationToken);
 
-            return "A SystemAdmin account already exists. "
-                + "No account or password was changed.";
+            return "Roles are ready. A SystemAdmin account already exists; "
+                + "no account, password, or role assignment was changed.";
         }
 
-        string ReadSetting(string name)
-        {
-            var value = _configuration[$"BootstrapSystemAdmin:{name}"];
+        var userName =
+            GetRequiredSetting("BootstrapSystemAdmin", "UserName").Trim();
 
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                throw new InvalidOperationException(
-                    $"Missing configuration: BootstrapSystemAdmin:{name}.");
-            }
+        var email =
+            GetRequiredSetting("BootstrapSystemAdmin", "Email").Trim();
 
-            return value;
-        }
-
-        var userName = ReadSetting("UserName").Trim();
-        var fullName = ReadSetting("FullName").Trim();
-        var email = ReadSetting("Email").Trim();
+        var fullName =
+            GetRequiredSetting("BootstrapSystemAdmin", "FullName").Trim();
 
         // Preserve the password exactly as configured.
-        var password = ReadSetting("Password");
+        var password =
+            GetRequiredSetting("BootstrapSystemAdmin", "Password");
 
-        if (userName.Length > 256 ||
-            email.Length > 256 ||
-            fullName.Length > 150)
-        {
-            throw new InvalidOperationException(
-                "Username and email must not exceed 256 characters. "
-                + "Full name must not exceed 150 characters.");
-        }
+        ValidateAccountLengths(userName, email, fullName);
 
         var existingUser = await _userManager.FindByNameAsync(userName);
         var existingEmail = await _userManager.FindByEmailAsync(email);
@@ -233,19 +175,71 @@ public class IdentityInitializer
 
         await transaction.CommitAsync(cancellationToken);
 
-        return "The first SystemAdmin account was created successfully.";
+        return "All application roles are ready. "
+            + "The first SystemAdmin account was created successfully.";
     }
-    private string GetRequiredSetting(string name)
+
+    private async Task EnsureRolesAsync(
+        CancellationToken cancellationToken)
     {
-        var value = _configuration[$"BootstrapStakeholder:{name}"];
+        string[] requiredRoles =
+        [
+            AppRoles.SystemAdmin,
+            AppRoles.Stakeholder,
+            AppRoles.PurchasingManager,
+            AppRoles.WarehouseOperator,
+            AppRoles.BranchManager,
+            AppRoles.Seller
+        ];
+
+        foreach (var roleName in requiredRoles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (await _roleManager.RoleExistsAsync(roleName))
+            {
+                continue;
+            }
+
+            var role = new IdentityRole<Guid>
+            {
+                Id = Guid.NewGuid(),
+                Name = roleName
+            };
+
+            EnsureSuccess(
+                await _roleManager.CreateAsync(role),
+                $"Creating role '{roleName}'");
+        }
+    }
+
+    private string GetRequiredSetting(string section, string name)
+    {
+        var key = $"{section}:{name}";
+        var value = _configuration[key];
 
         if (string.IsNullOrWhiteSpace(value))
         {
             throw new InvalidOperationException(
-                $"Missing configuration: BootstrapStakeholder:{name}.");
+                $"Missing configuration: {key}.");
         }
 
         return value;
+    }
+
+    private static void ValidateAccountLengths(
+        string userName,
+        string email,
+        string fullName)
+    {
+        if (userName.Length > 256 ||
+            email.Length > 256 ||
+            fullName.Length > 150)
+        {
+            throw new InvalidOperationException(
+                "Username and email must not exceed 256 characters. "
+                + "Full name must not exceed 150 characters.");
+        }
     }
 
     private static void EnsureSuccess(
@@ -261,6 +255,7 @@ public class IdentityInitializer
             "; ",
             result.Errors.Select(error => error.Description));
 
-        throw new InvalidOperationException($"{operation} failed: {errors}");
+        throw new InvalidOperationException(
+            $"{operation} failed: {errors}");
     }
 }
