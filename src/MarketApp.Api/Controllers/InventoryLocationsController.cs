@@ -1,13 +1,19 @@
 ﻿using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
+using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.InventoryLocations;
 using MarketApp.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MarketApp.Api.Controllers;
 
 [ApiController]
 [Route("api/inventory-locations")]
+[Authorize(
+    Policy = "AuthenticatedUser",
+    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class InventoryLocationsController : ControllerBase
 {
     private readonly IInventoryLocationService _locationService;
@@ -19,10 +25,9 @@ public class InventoryLocationsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<PagedResult<InventoryLocationDto>>>
-        GetPage(
-            [FromQuery] InventoryLocationQueryDto query,
-            CancellationToken cancellationToken)
+    public async Task<ActionResult<PagedResult<InventoryLocationDto>>> GetPage(
+        [FromQuery] InventoryLocationQueryDto query,
+        CancellationToken cancellationToken)
     {
         var page = await _locationService.GetPageAsync(
             query,
@@ -49,6 +54,9 @@ public class InventoryLocationsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.Stakeholder)]
     public async Task<ActionResult<InventoryLocationDto>> Create(
         [FromBody] CreateInventoryLocationDto request,
         CancellationToken cancellationToken)
@@ -71,6 +79,9 @@ public class InventoryLocationsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.Stakeholder)]
     public async Task<ActionResult<InventoryLocationDto>> Update(
         Guid id,
         [FromBody] SaveInventoryLocationDto request,
@@ -106,14 +117,14 @@ public class InventoryLocationsController : ControllerBase
             InventoryLocationSaveStatus.BranchNotFound => Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Invalid branch.",
-                detail: "Choose an existing branch, or use null " +
-                        "for a central location."),
+                detail: "Choose an existing branch, or use null "
+                    + "for a central location."),
 
             InventoryLocationSaveStatus.BranchInactive => Problem(
                 statusCode: StatusCodes.Status409Conflict,
                 title: "Branch is inactive.",
-                detail: "Activate the branch before creating a " +
-                        "location or saving an active location."),
+                detail: "Activate the branch before creating a "
+                    + "location or saving an active location."),
 
             _ => throw new InvalidOperationException(
                 "Unexpected inventory location save result.")

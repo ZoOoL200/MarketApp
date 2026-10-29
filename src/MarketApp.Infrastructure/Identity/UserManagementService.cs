@@ -1,6 +1,8 @@
-using MarketApp.Application.Common.Security;
 using System.ComponentModel.DataAnnotations;
+using MarketApp.Application.Common;
+using MarketApp.Application.Common.Exceptions;
 using MarketApp.Application.Common.Results;
+using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Users;
 using MarketApp.Application.Interfaces.Services;
 using MarketApp.Infrastructure.Persistence;
@@ -30,147 +32,63 @@ public class UserManagementService : IUserManagementService
         CreateUserRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        var validationResults = new List<ValidationResult>();
+        var validationError = ValidateRequest(request);
 
-        if (!Validator.TryValidateObject(
-                request,
-                new ValidationContext(request),
-                validationResults,
-                validateAllProperties: true))
+        if (validationError is not null)
         {
             return new UserManagementResult(
                 UserManagementResultStatus.InvalidRequest,
-                Error: string.Join(
-                    " ",
-                    validationResults.Select(
-                        x => x.ErrorMessage ?? "Invalid request.")));
+                Error: validationError);
         }
 
-        var userName = request.UserName.Trim();
-        var email = request.Email.Trim();
-        var fullName = request.FullName.Trim();
-        var branchIds = request.BranchIds.ToArray();
+        return await CreateAccountAsync(
+            request.UserName.Trim(),
+            request.FullName.Trim(),
+            request.Email.Trim(),
+            request.Password,
+            request.GetRequestedRoles(),
+            request.BranchIds.ToArray(),
+            null,
+            cancellationToken);
+    }
 
-        if (!await _roleManager.RoleExistsAsync(request.Role))
+    public async Task<UserManagementResult> CreateStakeholderAsync(
+        CreateStakeholderRequestDto request,
+        Guid actorId,
+        CancellationToken cancellationToken = default)
+    {
+        // Stakeholder accounts can only be created by an active SystemAdmin.
+        var actor = await _userManager.FindByIdAsync(actorId.ToString());
+
+        if (actor is null ||
+            !actor.IsActive ||
+            !await _userManager.IsInRoleAsync(
+                actor,
+                AppRoles.SystemAdmin))
         {
-            return new UserManagementResult(
-                UserManagementResultStatus.Conflict,
-                Error: "The requested role has not been initialized.");
+            throw new RequestException(
+                403,
+                "Only an active SystemAdmin can create stakeholder accounts.");
         }
 
-        if (await _userManager.FindByNameAsync(userName) is not null)
-        {
-            return new UserManagementResult(
-                UserManagementResultStatus.Conflict,
-                Error: "This username is already in use.");
-        }
+        var validationError = ValidateRequest(request);
 
-        if (await _userManager.FindByEmailAsync(email) is not null)
-        {
-            return new UserManagementResult(
-                UserManagementResultStatus.Conflict,
-                Error: "This email address is already in use.");
-        }
-
-        var activeBranchCount = await _context.Branches
-            .AsNoTracking()
-            .CountAsync(
-                branch => branchIds.Contains(branch.Id)
-                    && branch.IsActive,
-                cancellationToken);
-
-        if (activeBranchCount != branchIds.Length)
+        if (validationError is not null)
         {
             return new UserManagementResult(
                 UserManagementResultStatus.InvalidRequest,
-                Error: "Every assigned branch must exist and be active.");
+                Error: validationError);
         }
 
-        await using var transaction =
-            await _context.Database.BeginTransactionAsync(
-                cancellationToken);
-
-        try
-        {
-            var user = new ApplicationUser
-            {
-                UserName = userName,
-                FullName = fullName,
-                Email = email,
-                IsActive = true,
-                EmailConfirmed = false,
-                LockoutEnabled = true,
-                CreatedAtUtc = DateTime.UtcNow
-            };
-
-            // Do not trim or otherwise modify the password.
-            var createResult = await _userManager.CreateAsync(
-                user,
-                request.Password);
-
-            if (!createResult.Succeeded)
-            {
-                return FromIdentityFailure(createResult);
-            }
-
-            var roleResult = await _userManager.AddToRoleAsync(
-                user,
-                request.Role);
-
-            if (!roleResult.Succeeded)
-            {
-                return FromIdentityFailure(roleResult);
-            }
-
-            var assignments = branchIds.Select(branchId =>
-                new ApplicationUserBranch
-                {
-                    UserId = user.Id,
-                    BranchId = branchId
-                });
-
-            _context.UserBranchAssignments.AddRange(assignments);
-
-            await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-
-            var dto = new UserDetailsDto(
-                user.Id,
-                user.UserName!,
-                user.FullName,
-                user.Email!,
-                user.IsActive,
-                user.EmailConfirmed,
-                user.CreatedAtUtc,
-                new[] { request.Role },
-                branchIds);
-
-            return new UserManagementResult(
-                UserManagementResultStatus.Success,
-                User: dto);
-        }
-        catch (DbUpdateException exception)
-            when (exception.InnerException is PostgresException
-            {
-                SqlState: PostgresErrorCodes.UniqueViolation,
-                ConstraintName: "UserNameIndex" or "EmailIndex"
-            })
-        {
-            return new UserManagementResult(
-                UserManagementResultStatus.Conflict,
-                Error: "The username or email address is already in use.");
-        }
-        catch (DbUpdateException exception)
-            when (exception.InnerException is PostgresException
-            {
-                SqlState: PostgresErrorCodes.ForeignKeyViolation
-            })
-        {
-            return new UserManagementResult(
-                UserManagementResultStatus.Conflict,
-                Error: "A related branch or role changed. "
-                    + "Refresh the data and try again.");
-        }
+        return await CreateAccountAsync(
+            request.UserName.Trim(),
+            request.FullName.Trim(),
+            request.Email.Trim(),
+            request.Password,
+            new[] { AppRoles.Stakeholder },
+            Array.Empty<Guid>(),
+            actorId,
+            cancellationToken);
     }
 
     public async Task<UserDetailsDto?> GetByIdAsync(
@@ -205,124 +123,198 @@ public class UserManagementService : IUserManagementService
             user.IsActive,
             user.EmailConfirmed,
             user.CreatedAtUtc,
-            roles.ToArray(),
+            roles.OrderBy(role => role, StringComparer.Ordinal).ToArray(),
             branchIds);
     }
 
-    public async Task<MarketApp.Application.Common.PagedResult<UserDetailsDto>> GetPageAsync(int pageNumber, int pageSize, CancellationToken ct = default)
+    public async Task<PagedResult<UserDetailsDto>> GetPageAsync(
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default)
     {
-        if (pageNumber < 1 || pageNumber > 1000000 || pageSize < 1 || pageSize > 100)
-            throw new MarketApp.Application.Common.Exceptions.RequestException(400, "Invalid page parameters.");
+        if (pageNumber < 1 ||
+            pageNumber > 1_000_000 ||
+            pageSize < 1 ||
+            pageSize > 100)
+        {
+            throw new RequestException(
+                400,
+                "Invalid page parameters.");
+        }
+
         var count = await _context.Users.CountAsync(ct);
-        var ids = await _context.Users.AsNoTracking().OrderBy(u => u.UserName).ThenBy(u => u.Id)
-            .Skip((pageNumber - 1) * pageSize).Take(pageSize).Select(u => u.Id).ToListAsync(ct);
+
+        var ids = await _context.Users
+            .AsNoTracking()
+            .OrderBy(user => user.UserName)
+            .ThenBy(user => user.Id)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(user => user.Id)
+            .ToListAsync(ct);
+
         var items = new List<UserDetailsDto>();
-        foreach (var id in ids) if (await GetByIdAsync(id, ct) is { } dto) items.Add(dto);
-        return new(items, count, pageNumber, pageSize);
+
+        foreach (var id in ids)
+        {
+            var user = await GetByIdAsync(id, ct);
+
+            if (user is not null)
+            {
+                items.Add(user);
+            }
+        }
+
+        return new PagedResult<UserDetailsDto>(
+            items,
+            count,
+            pageNumber,
+            pageSize);
     }
 
-    public async Task<UserDetailsDto> UpdateAccessAsync(Guid userId, Guid actorId, UpdateUserAccessDto request, CancellationToken ct = default)
+    public async Task<UserDetailsDto> UpdateAccessAsync(
+        Guid userId,
+        Guid actorId,
+        UpdateUserAccessDto request,
+        CancellationToken ct = default)
     {
-        if (request.BranchIds is null || request.BranchIds.Count > 100 || request.BranchIds.Contains(Guid.Empty))
-            throw new MarketApp.Application.Common.Exceptions.RequestException(400, "Invalid branch assignments.");
-        await using var tx = await _context.Database.BeginTransactionAsync(ct);
-        var user = await _context.Users.SingleOrDefaultAsync(u => u.Id == userId, ct)
-            ?? throw new MarketApp.Application.Common.Exceptions.RequestException(404, "User not found.");
+        if (request.BranchIds is null ||
+            request.BranchIds.Count > 100 ||
+            request.BranchIds.Contains(Guid.Empty))
+        {
+            throw new RequestException(
+                400,
+                "Invalid branch assignments.");
+        }
+
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync(ct);
+
+        var user = await _context.Users
+            .SingleOrDefaultAsync(
+                item => item.Id == userId,
+                ct)
+            ?? throw new RequestException(
+                404,
+                "User not found.");
+
         var roles = await _userManager.GetRolesAsync(user);
 
+        // Only ordinary staff can be managed through this endpoint.
+        // This also rejects accounts with any unknown or privileged role.
         var isStaff =
+            roles.Count > 0 &&
+            roles.All(IsStaffRole);
+
+        if (user.Id == actorId || !isStaff)
+        {
+            throw new RequestException(
+                400,
+                "This endpoint manages other staff accounts only. "
+                + "It cannot alter Stakeholder or SystemAdmin access.");
+        }
+
+        var branchIds = request.BranchIds
+            .Distinct()
+            .ToArray();
+
+        var needsBranches =
             roles.Contains(AppRoles.BranchManager) ||
             roles.Contains(AppRoles.Seller);
 
-        var isPrivileged =
-            roles.Contains(AppRoles.Stakeholder) ||
-            roles.Contains(AppRoles.SystemAdmin);
-
-        if (user.Id == actorId || isPrivileged || !isStaff)
+        if (request.IsActive &&
+            needsBranches &&
+            branchIds.Length == 0)
         {
-            throw new MarketApp.Application.Common.Exceptions.RequestException(
+            throw new RequestException(
                 400,
-                "This endpoint manages other branch staff accounts only. "
-                + "It cannot alter Stakeholder or SystemAdmin access.");
+                "Active branch staff need at least one assigned branch.");
         }
-        var ids = request.BranchIds.Distinct().ToArray();
-        if (request.IsActive && ids.Length == 0)
-            throw new MarketApp.Application.Common.Exceptions.RequestException(400, "Active staff need at least one branch.");
-        if (await _context.Branches.CountAsync(b => ids.Contains(b.Id) && b.IsActive, ct) != ids.Length)
-            throw new MarketApp.Application.Common.Exceptions.RequestException(400, "Every assigned branch must exist and be active.");
+
+        if (!needsBranches && branchIds.Length > 0)
+        {
+            throw new RequestException(
+                400,
+                "Branch assignments require the BranchManager "
+                + "or Seller role.");
+        }
+
+        var activeBranchCount = await _context.Branches
+            .CountAsync(
+                branch =>
+                    branchIds.Contains(branch.Id) &&
+                    branch.IsActive,
+                ct);
+
+        if (activeBranchCount != branchIds.Length)
+        {
+            throw new RequestException(
+                400,
+                "Every assigned branch must exist and be active.");
+        }
+
         user.IsActive = request.IsActive;
-        var old = await _context.UserBranchAssignments.Where(a => a.UserId == userId).ToListAsync(ct);
-        _context.UserBranchAssignments.RemoveRange(old.Where(a => !ids.Contains(a.BranchId)));
-        _context.UserBranchAssignments.AddRange(ids.Except(old.Select(a => a.BranchId))
-            .Select(id => new ApplicationUserBranch { UserId = userId, BranchId = id }));
-        // Invalidate access and refresh sessions together with the access change.
+
+        var previousAssignments = await _context.UserBranchAssignments
+            .Where(assignment => assignment.UserId == userId)
+            .ToListAsync(ct);
+
+        _context.UserBranchAssignments.RemoveRange(
+            previousAssignments.Where(
+                assignment => !branchIds.Contains(assignment.BranchId)));
+
+        var previousBranchIds = previousAssignments
+            .Select(assignment => assignment.BranchId);
+
+        var newAssignments = branchIds
+            .Except(previousBranchIds)
+            .Select(branchId => new ApplicationUserBranch
+            {
+                UserId = userId,
+                BranchId = branchId
+            });
+
+        _context.UserBranchAssignments.AddRange(newAssignments);
+
+        // Invalidate access and refresh sessions in the same transaction.
         user.SecurityStamp = Guid.NewGuid().ToString();
+
         var now = DateTime.UtcNow;
-        await _context.AuthSessions.Where(a => a.UserId == userId && a.RevokedAtUtc == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.RevokedAtUtc, now), ct);
-        await _context.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+
+        await _context.AuthSessions
+            .Where(session =>
+                session.UserId == userId &&
+                session.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(
+                updates => updates.SetProperty(
+                    session => session.RevokedAtUtc,
+                    now),
+                ct);
+
+        await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
         return (await GetByIdAsync(userId, ct))!;
     }
 
-    private static UserManagementResult FromIdentityFailure(
-        IdentityResult result)
+    private async Task<UserManagementResult> CreateAccountAsync(
+        string userName,
+        string fullName,
+        string email,
+        string password,
+        string[] roles,
+        Guid[] branchIds,
+        Guid? createdByUserId,
+        CancellationToken cancellationToken)
     {
-        var isConflict = result.Errors.Any(error =>
-            error.Code is "DuplicateUserName"
-                or "DuplicateEmail"
-                or "ConcurrencyFailure");
-
-        return new UserManagementResult(
-            isConflict
-                ? UserManagementResultStatus.Conflict
-                : UserManagementResultStatus.InvalidRequest,
-            Error: string.Join(
-                " ",
-                result.Errors.Select(error => error.Description)));
-    }
-
-    public async Task<UserManagementResult> CreateStakeholderAsync(
-    CreateStakeholderRequestDto request,
-    Guid actorId,
-    CancellationToken cancellationToken = default)
-    {
-        // Defense in depth: verify the actor in the service as well.
-        var actor = await _userManager.FindByIdAsync(actorId.ToString());
-
-        if (actor is null ||
-            !actor.IsActive ||
-            !await _userManager.IsInRoleAsync(actor, AppRoles.SystemAdmin))
+        foreach (var role in roles)
         {
-            throw new MarketApp.Application.Common.Exceptions.RequestException(
-                403,
-                "Only an active SystemAdmin can create stakeholder accounts.");
-        }
-
-        var validationResults = new List<ValidationResult>();
-
-        if (!Validator.TryValidateObject(
-                request,
-                new ValidationContext(request),
-                validationResults,
-                validateAllProperties: true))
-        {
-            return new UserManagementResult(
-                UserManagementResultStatus.InvalidRequest,
-                Error: string.Join(
-                    " ",
-                    validationResults.Select(
-                        x => x.ErrorMessage ?? "Invalid request.")));
-        }
-
-        var userName = request.UserName.Trim();
-        var fullName = request.FullName.Trim();
-        var email = request.Email.Trim();
-
-        if (!await _roleManager.RoleExistsAsync(AppRoles.Stakeholder))
-        {
-            return new UserManagementResult(
-                UserManagementResultStatus.Conflict,
-                Error: "The Stakeholder role has not been initialized.");
+            if (!await _roleManager.RoleExistsAsync(role))
+            {
+                return new UserManagementResult(
+                    UserManagementResultStatus.Conflict,
+                    Error: $"The role '{role}' has not been initialized.");
+            }
         }
 
         if (await _userManager.FindByNameAsync(userName) is not null)
@@ -340,10 +332,26 @@ public class UserManagementService : IUserManagementService
         }
 
         await using var transaction =
-            await _context.Database.BeginTransactionAsync(cancellationToken);
+            await _context.Database.BeginTransactionAsync(
+                cancellationToken);
 
         try
         {
+            var activeBranchCount = await _context.Branches
+                .AsNoTracking()
+                .CountAsync(
+                    branch =>
+                        branchIds.Contains(branch.Id) &&
+                        branch.IsActive,
+                    cancellationToken);
+
+            if (activeBranchCount != branchIds.Length)
+            {
+                return new UserManagementResult(
+                    UserManagementResultStatus.InvalidRequest,
+                    Error: "Every assigned branch must exist and be active.");
+            }
+
             var user = new ApplicationUser
             {
                 UserName = userName,
@@ -353,27 +361,38 @@ public class UserManagementService : IUserManagementService
                 EmailConfirmed = false,
                 LockoutEnabled = true,
                 CreatedAtUtc = DateTime.UtcNow,
-                CreatedByUserId = actorId
+                CreatedByUserId = createdByUserId
             };
 
+            // Preserve the password exactly as supplied.
             var createResult = await _userManager.CreateAsync(
                 user,
-                request.Password);
+                password);
 
             if (!createResult.Succeeded)
             {
                 return FromIdentityFailure(createResult);
             }
 
-            var roleResult = await _userManager.AddToRoleAsync(
+            var roleResult = await _userManager.AddToRolesAsync(
                 user,
-                AppRoles.Stakeholder);
+                roles);
 
             if (!roleResult.Succeeded)
             {
                 return FromIdentityFailure(roleResult);
             }
 
+            var assignments = branchIds.Select(branchId =>
+                new ApplicationUserBranch
+                {
+                    UserId = user.Id,
+                    BranchId = branchId
+                });
+
+            _context.UserBranchAssignments.AddRange(assignments);
+
+            await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
             var dto = new UserDetailsDto(
@@ -384,8 +403,8 @@ public class UserManagementService : IUserManagementService
                 user.IsActive,
                 user.EmailConfirmed,
                 user.CreatedAtUtc,
-                new[] { AppRoles.Stakeholder },
-                Array.Empty<Guid>());
+                roles.OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+                branchIds);
 
             return new UserManagementResult(
                 UserManagementResultStatus.Success,
@@ -410,7 +429,54 @@ public class UserManagementService : IUserManagementService
         {
             return new UserManagementResult(
                 UserManagementResultStatus.Conflict,
-                Error: "A related account or role changed. Try again.");
+                Error: "A related account, branch, or role changed. "
+                    + "Refresh the data and try again.");
         }
+    }
+
+    private static bool IsStaffRole(string role)
+    {
+        return role is
+            AppRoles.PurchasingManager or
+            AppRoles.WarehouseOperator or
+            AppRoles.BranchManager or
+            AppRoles.Seller;
+    }
+
+    private static string? ValidateRequest(object request)
+    {
+        var validationResults = new List<ValidationResult>();
+
+        if (Validator.TryValidateObject(
+                request,
+                new ValidationContext(request),
+                validationResults,
+                validateAllProperties: true))
+        {
+            return null;
+        }
+
+        return string.Join(
+            " ",
+            validationResults.Select(
+                result => result.ErrorMessage ?? "Invalid request."));
+    }
+
+    private static UserManagementResult FromIdentityFailure(
+        IdentityResult result)
+    {
+        var isConflict = result.Errors.Any(error =>
+            error.Code is
+                "DuplicateUserName" or
+                "DuplicateEmail" or
+                "ConcurrencyFailure");
+
+        return new UserManagementResult(
+            isConflict
+                ? UserManagementResultStatus.Conflict
+                : UserManagementResultStatus.InvalidRequest,
+            Error: string.Join(
+                " ",
+                result.Errors.Select(error => error.Description)));
     }
 }

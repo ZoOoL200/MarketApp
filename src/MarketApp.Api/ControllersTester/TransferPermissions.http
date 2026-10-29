@@ -1,0 +1,70 @@
+@baseUrl = https://localhost:7126
+
+@warehouseToken = REPLACE_WITH_WAREHOUSE_TOKEN
+@managerAToken = REPLACE_WITH_DESTINATION_MANAGER_TOKEN
+@managerBToken = REPLACE_WITH_OTHER_BRANCH_MANAGER_TOKEN
+@stakeholderToken = REPLACE_WITH_STAKEHOLDER_ONLY_TOKEN
+
+@sourceLocationId = REPLACE_WITH_CENTRAL_LOCATION_ID
+@destinationLocationId = REPLACE_WITH_BRANCH_A_LOCATION_ID
+@productId = REPLACE_WITH_PRODUCT_ID
+
+@transferId = REPLACE_AFTER_CREATING_THE_TRANSFER
+
+### 1. Warehouse creates a draft — expected 201
+POST {{baseUrl}}/api/stock-transfers
+Authorization: Bearer {{warehouseToken}}
+Content-Type: application/json
+
+{
+  "sourceLocationId": "{{sourceLocationId}}",
+  "destinationLocationId": "{{destinationLocationId}}",
+  "notes": "Transfer permission test",
+  "lines": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 1,
+      "baselineUnitPrice": 10
+    }
+  ]
+}
+
+### 2. Stakeholder can view the transfer — expected 200
+GET {{baseUrl}}/api/stock-transfers/{{transferId}}
+Authorization: Bearer {{stakeholderToken}}
+
+### 3. Assigned manager can view the transfer — expected 200
+GET {{baseUrl}}/api/stock-transfers/{{transferId}}
+Authorization: Bearer {{managerAToken}}
+
+### 4. Another branch manager cannot view it — expected 404
+GET {{baseUrl}}/api/stock-transfers/{{transferId}}
+Authorization: Bearer {{managerBToken}}
+
+### 5. Other manager's list must not contain this transfer — expected 200
+GET {{baseUrl}}/api/stock-transfers?PageNumber=1&PageSize=100
+Authorization: Bearer {{managerBToken}}
+
+### 6. Stakeholder alone cannot ship — expected 403
+POST {{baseUrl}}/api/stock-transfers/{{transferId}}/ship
+Authorization: Bearer {{stakeholderToken}}
+
+### 7. Warehouse ships — expected 200, status InTransit
+POST {{baseUrl}}/api/stock-transfers/{{transferId}}/ship
+Authorization: Bearer {{warehouseToken}}
+
+### 8. Warehouse alone cannot receive — expected 403
+POST {{baseUrl}}/api/stock-transfers/{{transferId}}/receive
+Authorization: Bearer {{warehouseToken}}
+
+### 9. Another branch manager cannot receive — expected 404
+POST {{baseUrl}}/api/stock-transfers/{{transferId}}/receive
+Authorization: Bearer {{managerBToken}}
+
+### 10. Assigned manager receives — expected 200, status Received
+POST {{baseUrl}}/api/stock-transfers/{{transferId}}/receive
+Authorization: Bearer {{managerAToken}}
+
+### 11. Repeat receipt — expected 200, no additional stock
+POST {{baseUrl}}/api/stock-transfers/{{transferId}}/receive
+Authorization: Bearer {{managerAToken}}

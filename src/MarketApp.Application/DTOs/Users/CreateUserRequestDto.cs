@@ -22,23 +22,70 @@ public class CreateUserRequestDto : IValidatableObject
     [StringLength(1024, MinimumLength = 4)]
     public string Password { get; set; } = string.Empty;
 
-    [Required]
-    public string Role { get; set; } = string.Empty;
+    // Preferred format for new clients.
+    [MaxLength(4)]
+    public List<string>? Roles { get; set; }
+
+    // Compatibility with existing clients and HTTP tests.
+    // Supply either Role or Roles, never both.
+    [StringLength(64)]
+    public string? Role { get; set; }
 
     [Required]
-    [MinLength(1)]
     [MaxLength(50)]
     public List<Guid> BranchIds { get; set; } = [];
+
+    public string[] GetRequestedRoles()
+    {
+        if (Roles is not null)
+        {
+            return Roles.ToArray();
+        }
+
+        return Role is null
+            ? Array.Empty<string>()
+            : new[] { Role };
+    }
 
     public IEnumerable<ValidationResult> Validate(
         ValidationContext validationContext)
     {
-        if (Role != AppRoles.BranchManager
-            && Role != AppRoles.Seller)
+        if (Roles is not null && Role is not null)
         {
             yield return new ValidationResult(
-                "Role must be BranchManager or Seller.",
-                [nameof(Role)]);
+                "Supply either Roles or Role, not both.",
+                [nameof(Roles), nameof(Role)]);
+
+            yield break;
+        }
+
+        var requestedRoles = GetRequestedRoles();
+
+        if (requestedRoles.Length is < 1 or > 4)
+        {
+            yield return new ValidationResult(
+                "Choose between one and four staff roles.",
+                [nameof(Roles), nameof(Role)]);
+        }
+
+        if (requestedRoles.Any(role =>
+                role != AppRoles.PurchasingManager &&
+                role != AppRoles.WarehouseOperator &&
+                role != AppRoles.BranchManager &&
+                role != AppRoles.Seller))
+        {
+            yield return new ValidationResult(
+                "Allowed staff roles are PurchasingManager, "
+                + "WarehouseOperator, BranchManager, and Seller.",
+                [nameof(Roles), nameof(Role)]);
+        }
+
+        if (requestedRoles.Distinct(StringComparer.Ordinal).Count()
+            != requestedRoles.Length)
+        {
+            yield return new ValidationResult(
+                "Roles cannot contain duplicates.",
+                [nameof(Roles)]);
         }
 
         if (BranchIds is null)
@@ -57,6 +104,26 @@ public class CreateUserRequestDto : IValidatableObject
         {
             yield return new ValidationResult(
                 "Branch IDs cannot contain duplicates.",
+                [nameof(BranchIds)]);
+        }
+
+        var needsBranches =
+            requestedRoles.Contains(AppRoles.BranchManager) ||
+            requestedRoles.Contains(AppRoles.Seller);
+
+        if (needsBranches && BranchIds.Count == 0)
+        {
+            yield return new ValidationResult(
+                "BranchManager and Seller accounts need "
+                + "at least one assigned branch.",
+                [nameof(BranchIds)]);
+        }
+
+        if (!needsBranches && BranchIds.Count > 0)
+        {
+            yield return new ValidationResult(
+                "Branch assignments require the BranchManager "
+                + "or Seller role.",
                 [nameof(BranchIds)]);
         }
     }

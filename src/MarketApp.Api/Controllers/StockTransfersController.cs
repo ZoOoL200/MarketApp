@@ -1,29 +1,77 @@
+using System.Security.Claims;
+using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
+using MarketApp.Application.Common.Security;
+using MarketApp.Application.DTOs.Sales;
 using MarketApp.Application.DTOs.StockTransfers;
 using MarketApp.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
 
 namespace MarketApp.Api.Controllers;
 
 [ApiController]
 [Route("api/stock-transfers")]
+[Authorize(
+    Policy = "AuthenticatedUser",
+    Roles = AppRoles.Stakeholder + ","
+        + AppRoles.WarehouseOperator + ","
+        + AppRoles.BranchManager)]
+[ResponseCache(
+    NoStore = true,
+    Location = ResponseCacheLocation.None)]
 public class StockTransfersController : ControllerBase
 {
     private readonly IStockTransferService _transferService;
+    private readonly IStockTransferAccessService _accessService;
 
     public StockTransfersController(
-        IStockTransferService transferService)
+        IStockTransferService transferService,
+        IStockTransferAccessService accessService)
     {
         _transferService = transferService;
+        _accessService = accessService;
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(MarketApp.Application.Common.PagedResult<MarketApp.Application.DTOs.StockTransfers.StockTransferDto>), 200)]
-    public async Task<IActionResult> List([FromQuery] MarketApp.Application.DTOs.Sales.PageQuery page, CancellationToken ct)
-        => Ok(await _transferService.GetPageAsync(page, ct));
+    [ProducesResponseType(
+        typeof(PagedResult<StockTransferDto>),
+        StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<StockTransferDto>>> List(
+        [FromQuery] PageQuery page,
+        CancellationToken cancellationToken)
+    {
+        var result = await _accessService.GetPageAsync(
+            User,
+            page,
+            cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<StockTransferDto>> GetById(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var transfer = await _accessService.GetByIdAsync(
+            User,
+            id,
+            cancellationToken);
+
+        // The same response is used for missing and inaccessible records.
+        if (transfer is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(transfer);
+    }
 
     [HttpPost]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.WarehouseOperator)]
     public async Task<ActionResult<StockTransferDto>> Create(
         [FromBody] CreateStockTransferDto request,
         CancellationToken cancellationToken)
@@ -45,58 +93,105 @@ public class StockTransfersController : ControllerBase
             transfer);
     }
 
-    [HttpGet("{id:guid}")]
-    public async Task<ActionResult<StockTransferDto>> GetById(
-        Guid id,
-        CancellationToken cancellationToken)
-    {
-        var transfer = await _transferService.GetByIdAsync(
-            id,
-            cancellationToken);
-
-        if (transfer is null)
-        {
-            return NotFound();
-        }
-
-        return Ok(transfer);
-    }
-
     [HttpPost("{id:guid}/ship")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.WarehouseOperator)]
     public async Task<ActionResult<StockTransferDto>> Ship(
         Guid id,
         CancellationToken cancellationToken)
     {
-        return ToActionResult(await _transferService.ShipAsync(
-            id,
-            cancellationToken));
+        return ToActionResult(
+            await _transferService.ShipAsync(
+                id,
+                cancellationToken));
     }
 
     [HttpPost("{id:guid}/receive")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.BranchManager)]
     public async Task<ActionResult<StockTransferDto>> Receive(
         Guid id,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),
-                out var actorUserId) || actorUserId == Guid.Empty)
+        if (!Guid.TryParse(
+                User.FindFirstValue(ClaimTypes.NameIdentifier),
+                out var actorUserId)
+            || actorUserId == Guid.Empty)
         {
             return Unauthorized();
         }
 
-        return ToActionResult(await _transferService.ReceiveAsync(
-            id,
-            actorUserId,
-            cancellationToken));
+        if (!await _accessService.CanManageDestinationAsync(
+                User,
+                id,
+                cancellationToken))
+        {
+            return NotFound();
+        }
+
+        return ToActionResult(
+            await _transferService.ReceiveAsync(
+                id,
+                actorUserId,
+                cancellationToken));
     }
 
     [HttpPost("{id:guid}/cancel")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.WarehouseOperator)]
     public async Task<ActionResult<StockTransferDto>> Cancel(
         Guid id,
         CancellationToken cancellationToken)
     {
-        return ToActionResult(await _transferService.CancelAsync(
-            id,
-            cancellationToken));
+        return ToActionResult(
+            await _transferService.CancelAsync(
+                id,
+                cancellationToken));
+    }
+
+    [HttpPost("{id:guid}/request-return")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.WarehouseOperator + ","
+            + AppRoles.BranchManager)]
+    public async Task<ActionResult<StockTransferDto>> RequestReturn(
+        Guid id,
+        [FromBody] RequestStockTransferReturnDto request,
+        CancellationToken cancellationToken)
+    {
+        // Warehouse operators can arrange returns for all transfers.
+        // Branch managers must be assigned to the destination branch.
+        if (!User.IsInRole(AppRoles.WarehouseOperator)
+            && !await _accessService.CanManageDestinationAsync(
+                User,
+                id,
+                cancellationToken))
+        {
+            return NotFound();
+        }
+
+        return ToActionResult(
+            await _transferService.RequestReturnAsync(
+                id,
+                request,
+                cancellationToken));
+    }
+
+    [HttpPost("{id:guid}/confirm-return")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.WarehouseOperator)]
+    public async Task<ActionResult<StockTransferDto>> ConfirmReturn(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        return ToActionResult(
+            await _transferService.ConfirmReturnAsync(
+                id,
+                cancellationToken));
     }
 
     private ActionResult<StockTransferDto> ToActionResult(
@@ -131,29 +226,5 @@ public class StockTransfersController : ControllerBase
             statusCode: statusCode,
             title: "Transfer operation could not be completed.",
             detail: result.Error);
-    }
-
-    [HttpPost("{id:guid}/request-return")]
-    public async Task<ActionResult<StockTransferDto>> RequestReturn(
-    Guid id,
-    [FromBody] RequestStockTransferReturnDto request,
-    CancellationToken cancellationToken)
-    {
-        return ToActionResult(
-            await _transferService.RequestReturnAsync(
-                id,
-                request,
-                cancellationToken));
-    }
-
-    [HttpPost("{id:guid}/confirm-return")]
-    public async Task<ActionResult<StockTransferDto>> ConfirmReturn(
-        Guid id,
-        CancellationToken cancellationToken)
-    {
-        return ToActionResult(
-            await _transferService.ConfirmReturnAsync(
-                id,
-                cancellationToken));
     }
 }

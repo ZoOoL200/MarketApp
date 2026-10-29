@@ -1,13 +1,19 @@
 ﻿using MarketApp.Application.Common;
 using MarketApp.Application.Common.Result;
+using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Products;
 using MarketApp.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MarketApp.Api.Controllers;
 
 [ApiController]
 [Route("api/products")]
+[Authorize(
+    Policy = "AuthenticatedUser",
+    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class ProductsController : ControllerBase
 {
     private readonly IProductService _productService;
@@ -47,6 +53,9 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.Stakeholder)]
     public async Task<ActionResult<ProductDto>> Create(
         [FromBody] SaveProductDto request,
         CancellationToken cancellationToken)
@@ -69,6 +78,9 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.Stakeholder)]
     public async Task<ActionResult<ProductDto>> Update(
         Guid id,
         [FromBody] SaveProductDto request,

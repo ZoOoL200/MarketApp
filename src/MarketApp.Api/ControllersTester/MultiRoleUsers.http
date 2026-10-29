@@ -1,0 +1,103 @@
+@baseUrl = https://localhost:7126
+@ownerToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImUyNmI3YTE3LWZlMTgtNGRlMi1hYzk1LTZlNGJlMzUxMTkzZSIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJhaG1lZCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImFobWVkcmFiaWVzYWlkQGdtYWlsLmNvbSIsIkFzcE5ldC5JZGVudGl0eS5TZWN1cml0eVN0YW1wIjoiVlZVU0pFTUNQUlNGTlhPNllQTFlNRkRYRVBEQTNMWU8iLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJTdGFrZWhvbGRlciIsIm1hcmtldDpzZXNzaW9uX2lkIjoiNTI1NWJjNWQtZTg5Yy00ZjkxLWIzNzctYjcxMzQ3MjQ5ZjZlIiwic3ViIjoiZTI2YjdhMTctZmUxOC00ZGUyLWFjOTUtNmU0YmUzNTExOTNlIiwianRpIjoiMDJlYjM1NWIwMjE3NDQ1NjlmYTAyODU4NTU4YjlhYmIiLCJpYXQiOjE3OTI0Mzg4ODYsIm5iZiI6MTc5MjQzODg4NiwiZXhwIjoxNzkyNDQwNjg2LCJpc3MiOiJNYXJrZXRBcHAuQXBpIiwiYXVkIjoiTWFya2V0QXBwLkNsaWVudHMifQ.i2MwyF6tKnLqDBlRKaV__-DnPm6uvyrLJsg77ZkU7kA
+@oprationsToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImZjZDgwYzZjLTI5ZmYtNGI2NS04N2M3LTk5ZGNiNmQ3NzM1NyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJvcGVyYXRpb25zLnRlc3QiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJvcGVyYXRpb25zLnRlc3RAZXhhbXBsZS5jb20iLCJBc3BOZXQuSWRlbnRpdHkuU2VjdXJpdHlTdGFtcCI6IlNURkJYUlNZNVdPWFFZSVJNS1VTSkxUWEFQVEZaV0gyIiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjpbIlB1cmNoYXNpbmdNYW5hZ2VyIiwiV2FyZWhvdXNlT3BlcmF0b3IiXSwibWFya2V0OnNlc3Npb25faWQiOiI1N2ZiZmVhYS02NmJiLTQzOTktYmIxMi0zNTA3YjU3NzlhYjciLCJzdWIiOiJmY2Q4MGM2Yy0yOWZmLTRiNjUtODdjNy05OWRjYjZkNzczNTciLCJqdGkiOiIwNmY0Mjk5NmNkNDA0ZWI0YWZkMTI5NWJhN2ViZjg3NSIsImlhdCI6MTc5MjQzOTI2NiwibmJmIjoxNzkyNDM5MjY2LCJleHAiOjE3OTI0NDEwNjYsImlzcyI6Ik1hcmtldEFwcC5BcGkiLCJhdWQiOiJNYXJrZXRBcHAuQ2xpZW50cyJ9.fwPANpQBdczqn1RkZYfvAzrUZ66hMYRJxyYnS0hXt4Q
+
+
+### 1. Login to the local API
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "userName": "systemadmin",
+  "password": "izxp6709"
+}
+
+### 2. Check the authenticated account
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{ownerToken}}
+
+### 3. Create staff with two roles
+POST {{baseUrl}}/api/users
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{
+  "userName": "operations.test",
+  "fullName": "موظف العمليات التجريبي",
+  "email": "operations.test@example.com",
+  "password": "Test1234!",
+  "roles": [
+    "PurchasingManager",
+    "WarehouseOperator"
+  ],
+  "branchIds": []
+}
+
+
+
+
+
+### Create an account with two roles
+POST {{baseUrl}}/api/users
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{
+  "userName": "operations.test",
+  "fullName": "موظف العمليات التجريبي",
+  "email": "operations.test@example.com",
+  "password": "Test1234!",
+  "roles": [
+    "PurchasingManager",
+    "WarehouseOperator"
+  ],
+  "branchIds": []
+}
+
+###
+
+
+### 1. Login to the local API
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "userName": "operations.test",
+  "password": "Test1234!"
+}
+
+### 
+GET https://localhost:7126/api/auth/me
+authorization: Bearer {{oprationsToken}}
+
+
+
+
+
+### 1. Request a password reset
+POST {{baseUrl}}/api/auth/forgot-password
+Content-Type: application/json
+
+{
+  "userName": "ahmed"
+}
+
+### 2. Set the new password
+POST {{baseUrl}}/api/auth/reset-password
+Content-Type: application/json
+
+{
+  "userId": "e26b7a17-fe18-4de2-ac95-6e4be351193e",
+  "token": "Q2ZESjhBb1Z3cmd5UTJoUHV1a21TMndzUnU3TlRXWUxINXZQeUY1Yml3cTZaa09lODFaQWVFYURwckJEeHpBVksrQlEwUThMWmJzZVVCYWcyRGM2Q2duci9kZkNyelRYUytNMUxaM0Ridk05Z2IxVmJCdHN4SWI3Wk4xSitaMHIweElZalFkSDd0Rk02dHhHQUV3U1lUOWp6MHNSMGI4b1ZqeGpXNjhoSWc0VDFSU3YxbEJvQ0syNHZLT2FFWkRoQ0JoMytLaFk3aXV3YkVTdHl2YWZ6ckdMRjRYMzdKY2NjWWVJQ0VmWWNxSzNZY0R6",
+  "newPassword": "izxp6709",
+  "confirmPassword": "izxp6709"
+}
+
+### 3. Login with the new password
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "userName": "ahmed",
+  "password": "izxp6709"
+}

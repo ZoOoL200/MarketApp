@@ -1,13 +1,19 @@
 ﻿using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
+using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Branches;
 using MarketApp.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MarketApp.Api.Controllers;
 
 [ApiController]
 [Route("api/branches")]
+[Authorize(
+    Policy = "AuthenticatedUser",
+    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class BranchesController : ControllerBase
 {
     private readonly IBranchService _branchService;
@@ -47,6 +53,9 @@ public class BranchesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.Stakeholder)]
     public async Task<ActionResult<BranchDto>> Create(
         [FromBody] SaveBranchDto request,
         CancellationToken cancellationToken)
@@ -69,6 +78,9 @@ public class BranchesController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.Stakeholder)]
     public async Task<ActionResult<BranchDto>> Update(
         Guid id,
         [FromBody] SaveBranchDto request,

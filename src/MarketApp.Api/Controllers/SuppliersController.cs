@@ -1,13 +1,19 @@
 ﻿using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
+using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Suppliers;
 using MarketApp.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MarketApp.Api.Controllers;
 
 [ApiController]
 [Route("api/suppliers")]
+[Authorize(
+    Policy = "AuthenticatedUser",
+    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class SuppliersController : ControllerBase
 {
     private readonly ISupplierService _supplierService;
@@ -47,6 +53,9 @@ public class SuppliersController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.PurchasingManager)]
     public async Task<ActionResult<SupplierDto>> Create(
         [FromBody] SaveSupplierDto request,
         CancellationToken cancellationToken)
@@ -69,6 +78,9 @@ public class SuppliersController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(
+        Policy = "AuthenticatedUser",
+        Roles = AppRoles.PurchasingManager)]
     public async Task<ActionResult<SupplierDto>> Update(
         Guid id,
         [FromBody] SaveSupplierDto request,
