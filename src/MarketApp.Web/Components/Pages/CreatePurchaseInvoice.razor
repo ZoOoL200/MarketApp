@@ -462,24 +462,6 @@
                 }
             }
 
-            var activeBranches = new HashSet<Guid>();
-
-            for (var number = 1; ; number++)
-            {
-                var page = await BranchesApi.GetPageAsync(
-                    _sessionKey, number, 200, true, null, _lifetime.Token);
-
-                foreach (var branch in page.Items)
-                {
-                    activeBranches.Add(branch.Id);
-                }
-
-                if (number >= page.TotalPages)
-                {
-                    break;
-                }
-            }
-
             var locations = new List<InventoryLocationItem>();
 
             for (var number = 1; ; number++)
@@ -495,8 +477,7 @@
                     _lifetime.Token);
 
                 locations.AddRange(page.Items.Where(location =>
-                    !location.BranchId.HasValue
-                    || activeBranches.Contains(location.BranchId.Value)));
+                    !location.BranchId.HasValue));
 
                 if (number >= page.TotalPages)
                 {

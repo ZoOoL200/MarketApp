@@ -15,6 +15,8 @@ public record StockMovementDto(
     Guid? StockTransferId,
     Guid? StockTransferLineId)
 {
+    public decimal? QuantityBefore { get; init; }
+    public decimal? QuantityAfter { get; init; }
     public Guid? SalesInvoiceLineId { get; init; }
     public Guid? SalesReturnLineId { get; init; }
     public Guid? StockAdjustmentId { get; init; }

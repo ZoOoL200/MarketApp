@@ -1945,7 +1945,8 @@
         },
         "x-required-role-groups": [
           [
-            "Stakeholder"
+            "Stakeholder",
+            "PurchasingManager"
           ]
         ]
       },
@@ -2042,7 +2043,8 @@
         },
         "x-required-role-groups": [
           [
-            "Stakeholder"
+            "Stakeholder",
+            "PurchasingManager"
           ]
         ]
       },
@@ -2289,7 +2291,9 @@
             "Seller"
           ],
           [
-            "Stakeholder"
+            "Stakeholder",
+            "BranchManager",
+            "WarehouseOperator"
           ]
         ]
       }
@@ -2408,7 +2412,9 @@
             "Seller"
           ],
           [
-            "Stakeholder"
+            "Stakeholder",
+            "BranchManager",
+            "WarehouseOperator"
           ]
         ]
       }
@@ -2927,7 +2933,8 @@
             "BranchManager"
           ],
           [
-            "Stakeholder"
+            "Stakeholder",
+            "PurchasingManager"
           ]
         ]
       }
@@ -3084,6 +3091,13 @@
             }
           },
           {
+            "name": "CentralOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "Search",
             "in": "query",
             "schema": {
@@ -3096,7 +3110,7 @@
             "name": "Status",
             "in": "query",
             "schema": {
-              "pattern": "^(Draft|Posted)$",
+              "pattern": "^(Draft|Posted|Received)$",
               "type": "string"
             }
           }
@@ -3126,7 +3140,8 @@
         "x-required-role-groups": [
           [
             "Stakeholder",
-            "PurchasingManager"
+            "PurchasingManager",
+            "WarehouseOperator"
           ]
         ]
       },
@@ -3179,7 +3194,8 @@
         "x-required-role-groups": [
           [
             "Stakeholder",
-            "PurchasingManager"
+            "PurchasingManager",
+            "WarehouseOperator"
           ],
           [
             "PurchasingManager"
@@ -3228,7 +3244,8 @@
         "x-required-role-groups": [
           [
             "Stakeholder",
-            "PurchasingManager"
+            "PurchasingManager",
+            "WarehouseOperator"
           ]
         ]
       }
@@ -3274,10 +3291,61 @@
         "x-required-role-groups": [
           [
             "Stakeholder",
-            "PurchasingManager"
+            "PurchasingManager",
+            "WarehouseOperator"
           ],
           [
             "PurchasingManager"
+          ]
+        ]
+      }
+    },
+    "/api/purchase-invoices/{id}/receive": {
+      "post": {
+        "tags": [
+          "PurchaseInvoices"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseInvoiceDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseInvoiceDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseInvoiceDto"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator"
+          ],
+          [
+            "WarehouseOperator"
           ]
         ]
       }
@@ -4323,7 +4391,9 @@
         },
         "x-required-role-groups": [
           [
-            "Stakeholder"
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
           ]
         ]
       },
@@ -4394,7 +4464,9 @@
         },
         "x-required-role-groups": [
           [
-            "Stakeholder"
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
           ]
         ]
       }
@@ -4690,7 +4762,8 @@
             "BranchManager"
           ],
           [
-            "WarehouseOperator"
+            "WarehouseOperator",
+            "BranchManager"
           ]
         ]
       }
@@ -4787,7 +4860,8 @@
             "BranchManager"
           ],
           [
-            "WarehouseOperator"
+            "WarehouseOperator",
+            "BranchManager"
           ]
         ]
       }
@@ -4837,7 +4911,8 @@
             "BranchManager"
           ],
           [
-            "BranchManager"
+            "BranchManager",
+            "WarehouseOperator"
           ]
         ]
       }
@@ -4887,7 +4962,8 @@
             "BranchManager"
           ],
           [
-            "WarehouseOperator"
+            "WarehouseOperator",
+            "BranchManager"
           ]
         ]
       }
@@ -5008,7 +5084,8 @@
             "BranchManager"
           ],
           [
-            "WarehouseOperator"
+            "WarehouseOperator",
+            "BranchManager"
           ]
         ]
       }
@@ -5263,6 +5340,50 @@
         ]
       }
     },
+    "/api/transfer-preparation/locations": {
+      "get": {
+        "tags": [
+          "TransferPreparation"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransferLocationDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransferLocationDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransferLocationDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "WarehouseOperator",
+            "BranchManager"
+          ]
+        ]
+      }
+    },
     "/api/transfer-preparation/branches/{branchId}/products/{productId}": {
       "get": {
         "tags": [
@@ -5312,7 +5433,8 @@
         },
         "x-required-role-groups": [
           [
-            "WarehouseOperator"
+            "WarehouseOperator",
+            "BranchManager"
           ]
         ]
       }
@@ -5392,6 +5514,10 @@
           }
         },
         "x-required-role-groups": [
+          [
+            "WarehouseOperator",
+            "BranchManager"
+          ],
           [
             "WarehouseOperator"
           ]
@@ -8270,6 +8396,20 @@
               "$ref": "#/components/schemas/PurchaseInvoiceLineDto"
             }
           },
+          "receivedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "receivedByUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
           "supplierName": {
             "type": [
               "null",
@@ -9462,6 +9602,24 @@
             ],
             "format": "uuid"
           },
+          "quantityBefore": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "quantityAfter": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
           "salesInvoiceLineId": {
             "type": [
               "null",
@@ -9731,6 +9889,41 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "TransferLocationDto": {
+        "required": [
+          "id",
+          "name",
+          "branchId",
+          "branchName",
+          "canSource"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "branchId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "branchName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canSource": {
+            "type": "boolean"
           }
         }
       },

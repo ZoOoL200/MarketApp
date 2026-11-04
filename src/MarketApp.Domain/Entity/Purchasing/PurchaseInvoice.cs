@@ -1,4 +1,4 @@
-﻿using MarketApp.Domain.Entity.Main;
+using MarketApp.Domain.Entity.Main;
 using MarketApp.Domain.Enums;
 
 namespace MarketApp.Domain.Entity.Purchasing;
@@ -32,6 +32,8 @@ public class PurchaseInvoice
 
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
+    public DateTime? ReceivedAtUtc { get; set; }
+    public Guid? ReceivedByUserId { get; set; }
     public DateTime? PostedAtUtc { get; set; }
 
     public uint Version { get; set; }

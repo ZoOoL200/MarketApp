@@ -126,6 +126,7 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             }
             else if (purchaseCost is null)
                 throw Conflict("Stock purchase cost is incomplete. Contact the stakeholder before selling.");
+            var quantityBefore = balance.Quantity;
             await StockCostAccounting.RemoveAsync(work, balance, line.Quantity, purchaseCost, ct);
             var item = new SalesInvoiceLine
             {
@@ -137,7 +138,7 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             };
             invoice.Lines.Add(item);
             await work.StockMovements.AddAsync(new() { ProductId = product.Id, InventoryLocationId = invoice.InventoryLocationId,
-                MovementType = StockMovementType.Sale, QuantityChange = -line.Quantity, SalesInvoiceLineId = item.Id, OccurredAtUtc = now }, ct);
+                MovementType = StockMovementType.Sale, QuantityBefore = quantityBefore, QuantityAfter = balance.Quantity, QuantityChange = -line.Quantity, SalesInvoiceLineId = item.Id, OccurredAtUtc = now }, ct);
         }
         await invoices.AddAsync(invoice, ct);
         await work.SaveChangesAsync(ct);

@@ -18,12 +18,13 @@ public class InventoryLocationsController : ControllerBase
 {
     private readonly IInventoryLocationService _locationService;
     private readonly IPortalQueries _queries;
+    private readonly IStockTransferAccessService _access;
 
     public InventoryLocationsController(
-        IInventoryLocationService locationService,IPortalQueries queries)
+        IInventoryLocationService locationService,IPortalQueries queries, IStockTransferAccessService access)
     {
         _locationService = locationService;
-        _queries=queries;
+        _queries=queries; _access=access;
     }
 
     [HttpGet]
@@ -58,11 +59,19 @@ public class InventoryLocationsController : ControllerBase
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.Stakeholder)]
+        Roles = AppRoles.Stakeholder + "," + AppRoles.BranchManager + "," + AppRoles.WarehouseOperator)]
     public async Task<ActionResult<InventoryLocationDto>> Create(
         [FromBody] CreateInventoryLocationDto request,
         CancellationToken cancellationToken)
     {
+        if (!User.IsInRole(AppRoles.Stakeholder))
+        {
+            if (request.BranchId.HasValue)
+            {
+                if (!User.IsInRole(AppRoles.BranchManager) || await _queries.BranchAsync(User, request.BranchId.Value, cancellationToken) is null) return Forbid();
+            }
+            else if (!User.IsInRole(AppRoles.WarehouseOperator)) return Forbid();
+        }
         var result = await _locationService.CreateAsync(
             request,
             cancellationToken);
@@ -83,12 +92,13 @@ public class InventoryLocationsController : ControllerBase
     [HttpPut("{id:guid}")]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.Stakeholder)]
+        Roles = AppRoles.Stakeholder + "," + AppRoles.BranchManager + "," + AppRoles.WarehouseOperator)]
     public async Task<ActionResult<InventoryLocationDto>> Update(
         Guid id,
         [FromBody] SaveInventoryLocationDto request,
         CancellationToken cancellationToken)
     {
+        if (!User.IsInRole(AppRoles.Stakeholder) && !await _access.CanOperateLocationAsync(User, id, cancellationToken)) return NotFound();
         var result = await _locationService.UpdateAsync(
             id,
             request,

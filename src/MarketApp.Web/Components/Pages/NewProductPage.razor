@@ -1,0 +1,6 @@
+@page "/products/new"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@attribute [Authorize(Roles = "Stakeholder,PurchasingManager")]
+@using MarketApp.Web.Components.ProductForms
+<PageTitle>إضافة منتج | ماركت</PageTitle>
+<ProductEditor />

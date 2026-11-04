@@ -33,6 +33,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         {
             "Draft" => PurchaseInvoiceStatus.Draft,
             "Posted" => PurchaseInvoiceStatus.Posted,
+            "Received" => PurchaseInvoiceStatus.Received,
             _ => null
         };
 
@@ -43,7 +44,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 .OrderByDescending(i => i.CreatedAtUtc)
                 .ThenBy(i => i.Id),
             predicate: i =>
-                (!status.HasValue || i.Status == status.Value)
+                (!query.CentralOnly || i.InventoryLocation.BranchId == null) && (!status.HasValue || i.Status == status.Value)
                 &&
                 (search == string.Empty ||
                     i.Number.ToLower().Contains(search) ||
@@ -159,8 +160,23 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         return items[0];
     }
 
-    public async Task<PurchaseInvoiceResult> PostAsync(
-        Guid id,
+    public async Task<PurchaseInvoiceResult> PostAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(i => i.Id == id, includes: [i => i.Lines], trackChanges: true, cancellationToken: cancellationToken);
+        if (invoice is null) return Failure(PurchaseInvoiceResultStatus.NotFound, "Purchase invoice was not found.");
+        if (invoice.Status is PurchaseInvoiceStatus.Posted or PurchaseInvoiceStatus.Received) return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
+        if (invoice.Status != PurchaseInvoiceStatus.Draft || invoice.Lines.Count == 0) return Failure(PurchaseInvoiceResultStatus.Conflict, "Only nonempty drafts may be submitted.");
+        var error = await ValidateReferencesAsync(invoice, cancellationToken);
+        if (error is not null) return error;
+        invoice.Status = PurchaseInvoiceStatus.Posted;
+        invoice.PostedAtUtc = DateTime.UtcNow;
+        invoice.UpdatedAtUtc = invoice.PostedAtUtc.Value;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
+    }
+
+    public async Task<PurchaseInvoiceResult> ReceiveAsync(
+        Guid id, Guid actorUserId,
         CancellationToken cancellationToken = default)
     {
         var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(
@@ -176,19 +192,19 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 "Purchase invoice was not found.");
         }
 
-        // A repeated request must not receive the same goods again.
-        if (invoice.Status == PurchaseInvoiceStatus.Posted)
+        // A repeated receipt must not credit stock twice.
+        if (invoice.Status == PurchaseInvoiceStatus.Received)
         {
             return new(
                 PurchaseInvoiceResultStatus.Success,
                 ToDto(invoice));
         }
 
-        if (invoice.Status != PurchaseInvoiceStatus.Draft)
+        if (invoice.Status != PurchaseInvoiceStatus.Posted)
         {
             return Failure(
                 PurchaseInvoiceResultStatus.Conflict,
-                "Only draft purchase invoices can be posted.");
+                "Only submitted purchase invoices can be received.");
         }
 
         if (invoice.Lines.Count == 0)
@@ -208,6 +224,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             return referenceError;
         }
 
+        if (actorUserId == Guid.Empty) return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "Receiving user is required.");
+        var runningQuantities = new Dictionary<Guid, decimal>();
         // Group repeated products so each balance is updated once.
         foreach (var group in invoice.Lines.GroupBy(l => l.ProductId))
         {
@@ -222,6 +240,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 cancellationToken: cancellationToken);
 
             var currentQuantity = balance?.Quantity ?? 0m;
+            runningQuantities[productId] = currentQuantity;
 
             if (receivedQuantity > MaximumStockQuantity - currentQuantity)
             {
@@ -251,13 +270,16 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
         var now = DateTime.UtcNow;
 
-        foreach (var line in invoice.Lines)
+        foreach (var line in invoice.Lines.OrderBy(l => l.LineNumber))
         {
+            var before = runningQuantities[line.ProductId];
+            runningQuantities[line.ProductId] = before + line.Quantity;
             var movement = new StockMovement
             {
                 ProductId = line.ProductId,
                 InventoryLocationId = invoice.InventoryLocationId,
                 MovementType = StockMovementType.PurchaseReceipt,
+                QuantityBefore = before, QuantityAfter = before + line.Quantity,
                 QuantityChange = line.Quantity,
                 PurchaseInvoiceLineId = line.Id,
                 OccurredAtUtc = now
@@ -268,8 +290,9 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 cancellationToken);
         }
 
-        invoice.Status = PurchaseInvoiceStatus.Posted;
-        invoice.PostedAtUtc = now;
+        invoice.Status = PurchaseInvoiceStatus.Received;
+        invoice.ReceivedAtUtc = now;
+        invoice.ReceivedByUserId = actorUserId;
         invoice.UpdatedAtUtc = now;
 
         // Save the invoice, balances, and movements together.
@@ -314,6 +337,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 "Inventory location does not exist.");
         }
 
+        if (location.BranchId.HasValue) return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "Purchases must be received into a central warehouse.");
         if (!location.IsActive)
         {
             return Failure(
@@ -412,7 +436,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             invoice.CreatedAtUtc,
             invoice.PostedAtUtc,
             lines.Sum(l => l.LineAmount),
-            lines);
+            lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId };
     }
 
     private static PurchaseInvoiceResult Failure(

@@ -27,7 +27,7 @@
             <h1>تحويلات المخزون</h1>
 
             <p class="market-muted">
-                متابعة التحويلات من المخزون المركزي إلى الفروع.
+                متابعة الشحن والاستلام والعودة. التحويل بين فرعين مختلفين يمر بالمخزن المركزي.
             </p>
         </div>
 
@@ -39,7 +39,7 @@
                 تحديث
             </button>
 
-            <AuthorizeView Roles="WarehouseOperator"><a href="/stock-transfers/new"
+            <AuthorizeView Roles="WarehouseOperator,BranchManager"><a href="/stock-transfers/new"
                class="market-button">
                 تحويل جديد
             </a></AuthorizeView>

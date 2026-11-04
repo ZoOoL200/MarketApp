@@ -8,12 +8,12 @@ Start with [endpoint tables](reference.md), [request bodies and enums](requests-
 |---|---|
 | SystemAdmin | Create stakeholder accounts; assign their optional operational roles; own account |
 | Stakeholder | Oversight, products/branches, baseline prices, staff, inventory corrections, expenses and profit reports |
-| PurchasingManager | Suppliers, create purchase invoices and post purchases |
-| WarehouseOperator | Prepare, ship, cancel drafts and confirm physical transfer returns |
-| BranchManager | Receive into assigned branch; minimum selling prices, sales, healthy returns, branch expenses/reports |
+| PurchasingManager | Suppliers, insert products, create central purchase invoices and submit them without adding stock |
+| WarehouseOperator | Central locations only: receive purchases, ship/receive transfers, confirm returns and correct stock |
+| BranchManager | Operate assigned branches only: internal/central transfers, receive, stock corrections, minimum selling prices, sales, healthy returns, branch expenses/reports |
 | Seller | Seller-safe catalog/prices/stock and own sales via API; future desktop client |
 
-Roles can be combined. A stakeholder who also purchases and handles warehouse stock needs those operational roles explicitly. Destination receiving always needs BranchManager plus destination assignment, including multi-role users. Seller DTOs never expose baseline or purchase cost.
+Roles can be combined. A stakeholder who also purchases and handles warehouse stock needs those operational roles explicitly. Branch receipt needs BranchManager plus destination assignment, including multi-role users. Central receipt needs WarehouseOperator. Direct transfers between different branches are prohibited; use two transfers via central. Seller DTOs never expose baseline or purchase cost.
 
 ## Purchase → transfer → sale
 
@@ -21,7 +21,9 @@ Roles can be combined. A stakeholder who also purchases and handles warehouse st
 flowchart TD
     A[Purchasing manager creates draft] --> B{Post invoice?}
     B -->|No| C[Draft: stock unchanged]
-    B -->|Yes| D[Purchase stock and cost recorded]
+    B -->|Yes| Q[Posted: awaiting physical receipt]
+    Q --> R[Warehouse confirms central receipt]
+    R --> D[Purchase stock and cost recorded]
     D --> E[Warehouse prepares transfer]
     E --> F{Ship or cancel?}
     F -->|Cancel draft| G[Cancelled: stock unchanged]
@@ -29,7 +31,7 @@ flowchart TD
     H --> I{Destination accepts?}
     I -->|Yes| J[Assigned manager receives]
     I -->|No| K[Request return]
-    K --> L[Warehouse confirms physical return]
+    K --> L[Source operator confirms physical return]
     L --> M[Source stock restored]
     J --> N[Destination stock added]
     N --> O[Manager sets minimum selling price]
@@ -109,3 +111,5 @@ Username is English; full name may be Arabic. Administrator and stakeholder acco
 ## Photos and stock corrections
 
 Product creation/edit and photo upload/order/delete are stakeholder actions. Authorized readers download through the API; Web uses a protected media proxy. Keep original bytes in configured S3/local storage, metadata in the database. Opening-cost entry fills unknown inventory cost; a signed quantity adjustment records a reason for a physical count difference. Neither substitutes for normal purchase, transfer, sale or return procedures.
+
+Only active branch-assigned Sellers appear in salary lookup. Stakeholders can monitor all transfer records; warehouse operators can monitor transfers involving central. No external email/push alerts are implemented by the scope update. See [Arabic scope guide](../completion/scope-update.md).

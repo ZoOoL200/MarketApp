@@ -28,6 +28,9 @@ public class StockMovementConfiguration
         builder.HasOne(m => m.SalesReturnLine).WithMany().HasForeignKey(m => m.SalesReturnLineId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(m => m.StockAdjustmentId).IsUnique().HasFilter("\"StockAdjustmentId\" IS NOT NULL");
         builder.HasOne(m => m.StockAdjustment).WithMany().HasForeignKey(m => m.StockAdjustmentId).OnDelete(DeleteBehavior.Restrict);
+        builder.ToTable("StockMovements", t => t.HasCheckConstraint("CK_StockMovements_BalanceSnapshot", "(\"QuantityBefore\" IS NULL AND \"QuantityAfter\" IS NULL) OR (\"QuantityBefore\" IS NOT NULL AND \"QuantityAfter\" IS NOT NULL AND \"QuantityBefore\" >= 0 AND \"QuantityAfter\" >= 0 AND \"QuantityAfter\" = \"QuantityBefore\" + \"QuantityChange\")"));
+        builder.Property(m => m.QuantityBefore).HasPrecision(18, 3);
+        builder.Property(m => m.QuantityAfter).HasPrecision(18, 3);
         builder.HasKey(m => m.Id);
         builder.HasIndex(m => m.SalesInvoiceLineId).IsUnique()
             .HasFilter("\"SalesInvoiceLineId\" IS NOT NULL")

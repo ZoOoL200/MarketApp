@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketApp.Infrastructure.Services;
 public sealed class PortalQueries(AppDbContext db):IPortalQueries
 {
-    private static bool Global(ClaimsPrincipal u)=>u.Identity?.IsAuthenticated==true && (u.IsInRole(AppRoles.Stakeholder)||u.IsInRole(AppRoles.PurchasingManager)||u.IsInRole(AppRoles.WarehouseOperator));
+    private static bool Global(ClaimsPrincipal u)=>u.Identity?.IsAuthenticated==true && u.IsInRole(AppRoles.Stakeholder);
     private IQueryable<Guid> Assigned(ClaimsPrincipal u)
     {
         Guid.TryParse(u.FindFirstValue(ClaimTypes.NameIdentifier),out var id);
@@ -22,7 +22,7 @@ public sealed class PortalQueries(AppDbContext db):IPortalQueries
         return db.UserBranchAssignments.Where(a=>valid && id!=Guid.Empty && a.UserId==id && a.User.IsActive && a.Branch.IsActive).Select(a=>a.BranchId);
     }
     private IQueryable<Branch> Branches(ClaimsPrincipal u){var q=db.Branches.AsNoTracking();var ids=Assigned(u);return Global(u)?q:q.Where(b=>ids.Contains(b.Id));}
-    private IQueryable<InventoryLocation> Locations(ClaimsPrincipal u){var q=db.InventoryLocations.AsNoTracking();var ids=Assigned(u);return Global(u)?q:q.Where(l=>l.BranchId.HasValue&&ids.Contains(l.BranchId.Value));}
+    private IQueryable<InventoryLocation> Locations(ClaimsPrincipal u, bool stockOnly = false){var q=db.InventoryLocations.AsNoTracking();var ids=Assigned(u);return Global(u)?q:q.Where(l=>(l.BranchId.HasValue&&ids.Contains(l.BranchId.Value)) || (l.BranchId==null && ((!stockOnly && u.IsInRole(AppRoles.PurchasingManager))||u.IsInRole(AppRoles.WarehouseOperator))));}
     private static async Task<PagedResult<T>> Page<T>(IQueryable<T> q,int number,int size,CancellationToken ct)
     {
         var skip=((long)number-1)*size;
@@ -49,19 +49,19 @@ public sealed class PortalQueries(AppDbContext db):IPortalQueries
     public Task<InventoryLocationDto?> LocationAsync(ClaimsPrincipal u,Guid id,CancellationToken ct)=>Locations(u).Where(l=>l.Id==id).Select(l=>new InventoryLocationDto(l.Id,l.Name,l.Code,l.BranchId,l.Branch==null?null:l.Branch.Name,l.IsActive)).SingleOrDefaultAsync(ct);
     public Task<PagedResult<StockBalanceDto>> StockAsync(ClaimsPrincipal u,StockQueryDto p,CancellationToken ct)
     {
-        var ids=Locations(u).Select(l=>l.Id);var q=db.StockBalances.AsNoTracking().Where(b=>ids.Contains(b.InventoryLocationId));
+        var ids=Locations(u, stockOnly: true).Select(l=>l.Id);var q=db.StockBalances.AsNoTracking().Where(b=>ids.Contains(b.InventoryLocationId));
         if(p.ProductId.HasValue)q=q.Where(b=>b.ProductId==p.ProductId);
         if(p.InventoryLocationId.HasValue)q=q.Where(b=>b.InventoryLocationId==p.InventoryLocationId);
         return Page(q.OrderBy(b=>b.Product.Name).ThenBy(b=>b.Id).Select(b=>new StockBalanceDto(b.Id,b.ProductId,b.Product.Name,b.Product.Sku,b.InventoryLocationId,b.InventoryLocation.Name,b.InventoryLocation.Code,b.Quantity)),p.PageNumber,p.PageSize,ct);
     }
     public Task<PagedResult<StockMovementDto>> MovementsAsync(ClaimsPrincipal u,StockQueryDto p,CancellationToken ct)
     {
-        var ids=Locations(u).Select(l=>l.Id);var q=db.StockMovements.AsNoTracking().Where(b=>ids.Contains(b.InventoryLocationId));
+        var ids=Locations(u, stockOnly: true).Select(l=>l.Id);var q=db.StockMovements.AsNoTracking().Where(b=>ids.Contains(b.InventoryLocationId));
         if(p.ProductId.HasValue)q=q.Where(b=>b.ProductId==p.ProductId);
         if(p.InventoryLocationId.HasValue)q=q.Where(b=>b.InventoryLocationId==p.InventoryLocationId);
-        return Page(q.OrderByDescending(b=>b.OccurredAtUtc).ThenBy(b=>b.Id).Select(b=>new StockMovementDto(b.Id,b.ProductId,b.Product.Name,b.Product.Sku,b.InventoryLocationId,b.InventoryLocation.Name,b.MovementType.ToString(),b.QuantityChange,b.OccurredAtUtc,b.PurchaseInvoiceLine==null?null:(Guid?)b.PurchaseInvoiceLine.PurchaseInvoiceId,b.PurchaseInvoiceLineId,b.StockTransferLine==null?null:(Guid?)b.StockTransferLine.StockTransferId,b.StockTransferLineId){SalesInvoiceLineId=b.SalesInvoiceLineId,SalesReturnLineId=b.SalesReturnLineId,StockAdjustmentId=b.StockAdjustmentId}),p.PageNumber,p.PageSize,ct);
+        return Page(q.OrderByDescending(b=>b.OccurredAtUtc).ThenBy(b=>b.Id).Select(b=>new StockMovementDto(b.Id,b.ProductId,b.Product.Name,b.Product.Sku,b.InventoryLocationId,b.InventoryLocation.Name,b.MovementType.ToString(),b.QuantityChange,b.OccurredAtUtc,b.PurchaseInvoiceLine==null?null:(Guid?)b.PurchaseInvoiceLine.PurchaseInvoiceId,b.PurchaseInvoiceLineId,b.StockTransferLine==null?null:(Guid?)b.StockTransferLine.StockTransferId,b.StockTransferLineId){SalesInvoiceLineId=b.SalesInvoiceLineId,SalesReturnLineId=b.SalesReturnLineId,StockAdjustmentId=b.StockAdjustmentId,QuantityBefore=b.QuantityBefore,QuantityAfter=b.QuantityAfter}),p.PageNumber,p.PageSize,ct);
     }
-    public async Task<IReadOnlyList<StaffLookupDto>> StaffAsync(Guid branchId,CancellationToken ct)=>await db.UserBranchAssignments.AsNoTracking().Where(a=>a.BranchId==branchId&&a.User.IsActive&&a.Branch.IsActive).OrderBy(a=>a.User.FullName).Select(a=>new StaffLookupDto(a.UserId,a.User.FullName,a.User.UserName!)).ToListAsync(ct);
+    public async Task<IReadOnlyList<StaffLookupDto>> StaffAsync(Guid branchId,CancellationToken ct)=>await db.UserBranchAssignments.AsNoTracking().Where(a=>a.BranchId==branchId&&a.User.IsActive&&a.Branch.IsActive && db.UserRoles.Any(m=>m.UserId==a.UserId && db.Roles.Any(role=>role.Id==m.RoleId && role.Name==AppRoles.Seller))).OrderBy(a=>a.User.FullName).Select(a=>new StaffLookupDto(a.UserId,a.User.FullName,a.User.UserName!)).ToListAsync(ct);
     public async Task<PagedResult<UserDetailsDto>> UsersAsync(PageQuery page,bool stakeholdersOnly,CancellationToken ct)
     {
         if(page.PageNumber<1||page.PageNumber>1000000||page.PageSize<1||page.PageSize>100)throw new RequestException(400,"Invalid page.");

@@ -1,3 +1,5 @@
+> **4 November update:** if you applied the warehouse/branch scope package, follow [scope-update.md](scope-update.md). That package includes a required migration and supersedes the older purchase/transfer rules below.
+
 # MarketApp API and Web update — 30 October 2026
 
 Based on GitHub master `772b1eb60613ad7641488983fe2613e868b2c401`.
@@ -37,7 +39,7 @@ The script validates the patch, refuses conflicting/unsaved tracked edits, creat
 
 If Windows blocks the downloaded script, inspect its text, then use `Unblock-File` on that script only. If your execution policy still prohibits scripts, run the reviewed file once with `powershell -NoProfile -ExecutionPolicy Bypass -File "...\Apply-MarketApp-Update.ps1"`; this does not change your machine-wide policy.
 
-**No new migration is required for this update.** Your database must already have the migrations in the base repository. Do not run Add-Migration for this package. If `git apply --check` fails, stop and share the error; do not force it or replace your repository.
+**The October 30 package alone required no new migration. The November 4 scope package DOES require its included migration.** Your database must already have the migrations in the base repository. Do not run Add-Migration for this package. If `git apply --check` fails, stop and share the error; do not force it or replace your repository.
 
 ## Start locally
 

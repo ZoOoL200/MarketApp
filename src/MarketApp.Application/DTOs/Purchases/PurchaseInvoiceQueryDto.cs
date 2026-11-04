@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace MarketApp.Application.DTOs.Purchases;
 
@@ -10,9 +10,10 @@ public class PurchaseInvoiceQueryDto
     [Range(1, 200)]
     public int PageSize { get; set; } = 20;
 
+    public bool CentralOnly { get; set; }
     [StringLength(200)]
     public string? Search { get; set; }
 
-    [RegularExpression("^(Draft|Posted)$")]
+    [RegularExpression("^(Draft|Posted|Received)$")]
     public string? Status { get; set; }
 }

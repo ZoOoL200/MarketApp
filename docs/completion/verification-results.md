@@ -1,3 +1,32 @@
+# Verification record — 4 November 2026
+
+Incremental update on the delivered October 30 baseline, originally based on GitHub master `772b1eb60613ad7641488983fe2613e868b2c401`.
+
+| Check | Result |
+|---|---|
+| Full Release solution build | Succeeded; zero warnings/errors |
+| API tests | 123 passed; 5 PostgreSQL-dependent tests skipped |
+| Application tests | 16 passed |
+| Photo tests | 15 passed |
+| Web component/client tests | 18 passed |
+| Total | 172 passed; 5 skipped; 0 failed |
+| Receipt response follow-up | Passed after adding receipt audit fields to immediate response |
+| EF model consistency | No pending model changes |
+| Migration | Included; generated PostgreSQL upgrade SQL; legacy Posted-to-Received data conversion tested on SQLite |
+| Endpoint reference | 96 operations from current OpenAPI metadata |
+
+Tests cover purchase submission without stock changes, exclusive warehouse receipt, repeated receipt without double credit, product creation by purchasing, central-only purchases, branch/warehouse isolation, direct cross-branch rejection even for a manager assigned to both branches, two-stage routing through central, internal transfers without baseline changes, physical returns, salary scoping, branch stock/location operations, and before/after snapshots for purchase/sale/return/transfer/adjustment.
+
+Component tests verify purchasing-only users do not see or request stock, receipt buttons follow role/state, managers' branch names use their assignments, and movement columns preserve unknown legacy values. Tests render components in process; they are not browser interaction tests.
+
+Not executed here: the full migration against PostgreSQL, the five PostgreSQL-dependent tests, real browser/SignalR interactions, live email/S3, or PowerShell installation on Windows. No staging service or real business database was modified. Test locally with a backup, then use a disposable PostgreSQL test database for the skipped checks before deployment. The ZIP installer runs build/tests on your machine.
+
+Skipped PostgreSQL tests: concurrent returns, concurrent duplicate offline sync, real JWT login/logout revocation, refresh-token reuse revocation, and concurrent sales overselling.
+
+---
+
+## Historical October 30 verification
+
 # Verification record — 30 October 2026
 
 Base: `772b1eb60613ad7641488983fe2613e868b2c401`.

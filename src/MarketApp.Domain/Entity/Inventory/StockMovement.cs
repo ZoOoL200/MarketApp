@@ -24,6 +24,8 @@ public class StockMovement
 
     public StockMovementType MovementType { get; set; }
 
+    public decimal? QuantityBefore { get; set; }
+    public decimal? QuantityAfter { get; set; }
     public decimal QuantityChange { get; set; }
 
     public Guid? PurchaseInvoiceLineId { get; set; }

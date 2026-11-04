@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketApp.Web.Tests;
 
-public sealed class PortalWebTests
+public sealed partial class PortalWebTests
 {
     [Theory]
     [InlineData(typeof(Pricing))]
@@ -77,8 +77,9 @@ public sealed class PortalWebTests
     private static async Task<string> SessionKey(IServiceProvider services) =>
         (await services.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync()).User.FindFirst(WebSessionStore.ClaimType)!.Value;
 
-    private static ServiceProvider Services(ApiStub handler)
+    private static ServiceProvider Services(ApiStub handler, string[]? roles = null)
     {
+        roles ??= ["Stakeholder", "BranchManager"];
         var collection = new ServiceCollection();
         collection.AddLogging();
         collection.AddMemoryCache();
@@ -94,10 +95,10 @@ public sealed class PortalWebTests
             var userId = Guid.NewGuid();
             var key = p.GetRequiredService<WebSessionStore>().Create(
                 new LoginResponse("Bearer", "qa-token", 1800, "qa-refresh", DateTime.UtcNow.AddHours(2)),
-                new CurrentUserResponse(userId, "qa", Guid.NewGuid(), ["Stakeholder", "BranchManager"]), DateTimeOffset.UtcNow);
+                new CurrentUserResponse(userId, "qa", Guid.NewGuid(), roles), DateTimeOffset.UtcNow);
             return new TestAuthentication(new ClaimsPrincipal(new ClaimsIdentity([
                 new Claim(ClaimTypes.NameIdentifier, userId.ToString()), new Claim(WebSessionStore.ClaimType, key),
-                new Claim(ClaimTypes.Role, "Stakeholder"), new Claim(ClaimTypes.Role, "BranchManager")], "Test")));
+                ..roles.Select(r=>new Claim(ClaimTypes.Role,r))], "Test")));
         });
         return collection.BuildServiceProvider();
     }
@@ -119,6 +120,7 @@ public sealed class PortalWebTests
     }
     private sealed class ApiStub : HttpMessageHandler
     {
+        public Func<HttpRequestMessage,object>? Respond {get;init;}
         public bool FailWrites { get; init; }
         public bool Unauthorized { get; init; }
         public List<(string Path, string? Authorization)> Requests { get; } = [];
@@ -129,7 +131,7 @@ public sealed class PortalWebTests
             if (Unauthorized) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = JsonContent.Create(new { items = Array.Empty<object>(), totalCount = 0, pageNumber = 1, pageSize = 25 })
+                Content = JsonContent.Create(Respond?.Invoke(request) ?? new { items = Array.Empty<object>(), totalCount = 0, pageNumber = 1, pageSize = 25 })
             });
         }
     }

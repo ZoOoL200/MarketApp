@@ -85,7 +85,7 @@ public class StockTransferService : IStockTransferService
             predicate: l => l.Id == transfer.DestinationLocationId,
             cancellationToken: cancellationToken);
 
-        var branchId = destination!.BranchId!.Value;
+        var branchId = destination!.BranchId;
         var productIds = transfer.Lines.Select(l => l.ProductId).Distinct().ToArray();
         var prices = await _unitOfWork.BranchProductPrices.GetAllAsync(
             predicate: p => p.BranchId == branchId && productIds.Contains(p.ProductId),
@@ -94,9 +94,19 @@ public class StockTransferService : IStockTransferService
 
         foreach (var line in transfer.Lines)
         {
-            line.BaselineRevisionAtCreation = baselineRevisions.GetValueOrDefault(line.ProductId);
+            line.BaselineRevisionAtCreation = branchId.HasValue ? baselineRevisions.GetValueOrDefault(line.ProductId) : null;
         }
 
+        var source = await _unitOfWork.InventoryLocations.FindAsync(predicate: l => l.Id == transfer.SourceLocationId, cancellationToken: cancellationToken);
+        if (source!.BranchId is Guid sourceBranch)
+        {
+            var sourcePrices = await _unitOfWork.BranchProductPrices.GetAllAsync(predicate: p => p.BranchId == sourceBranch && productIds.Contains(p.ProductId), cancellationToken: cancellationToken);
+            foreach (var line in transfer.Lines)
+            {
+                line.BaselineUnitPrice = sourcePrices.FirstOrDefault(p => p.ProductId == line.ProductId)?.BaselineUnitPrice ?? 0m;
+                line.BaselineRevisionAtCreation = null; // Internal/return transfers never revise branch baseline.
+            }
+        }
         await _unitOfWork.StockTransfers.AddAsync(
             transfer,
             cancellationToken);
@@ -201,8 +211,7 @@ public class StockTransferService : IStockTransferService
                 "The transfer must contain at least one line.");
         }
 
-        // Validate activity before goods leave the source.
-        if (!receiving)
+        // Validate the route and activity before either stock-changing action.
         {
             var referenceError = await ValidateDispatchReferencesAsync(
                 transfer,
@@ -278,6 +287,7 @@ public class StockTransferService : IStockTransferService
             priceChanges = prepared.Changes;
         }
 
+        var runningQuantities = changes.ToDictionary(c => c.Balance.ProductId, c => c.Balance.Quantity);
         foreach (var change in changes)
         {
             var lines = transfer.Lines.Where(l => l.ProductId == change.Balance.ProductId).ToList();
@@ -351,8 +361,9 @@ public class StockTransferService : IStockTransferService
                 cancellationToken);
         }
 
-        foreach (var line in transfer.Lines)
+        foreach (var line in transfer.Lines.OrderBy(l => l.LineNumber))
         {
+            var before = runningQuantities[line.ProductId];
             await _unitOfWork.StockMovements.AddAsync(
                 new StockMovement
                 {
@@ -361,6 +372,8 @@ public class StockTransferService : IStockTransferService
                     MovementType = receiving
                         ? StockMovementType.TransferIn
                         : StockMovementType.TransferOut,
+                    QuantityBefore = before,
+                    QuantityAfter = runningQuantities[line.ProductId] = before + (receiving ? line.Quantity : -line.Quantity),
                     QuantityChange = receiving
                         ? line.Quantity
                         : -line.Quantity,
@@ -404,8 +417,7 @@ public class StockTransferService : IStockTransferService
 
         if (destination?.BranchId is not Guid branchId)
         {
-            return (changes, Failure(StockTransferResultStatus.Conflict,
-                "The destination must belong to a branch to receive this transfer."));
+            return (changes, null); // Central receipt has no branch price to update.
         }
 
         var productIds = transfer.Lines.Select(l => l.ProductId).Distinct().ToArray();
@@ -510,6 +522,7 @@ public class StockTransferService : IStockTransferService
     {
         var source = await _unitOfWork.InventoryLocations.FindAsync(
             predicate: l => l.Id == transfer.SourceLocationId,
+            includes: [l => l.Branch!],
             cancellationToken: cancellationToken);
 
         var destination = await _unitOfWork.InventoryLocations.FindAsync(
@@ -524,23 +537,12 @@ public class StockTransferService : IStockTransferService
                 "Source or destination location does not exist.");
         }
 
-        if (source.BranchId.HasValue)
-        {
-            return Failure(
-                StockTransferResultStatus.InvalidRequest,
-                "This workflow requires a central source location.");
-        }
-
-        if (!destination.BranchId.HasValue)
-        {
-            return Failure(
-                StockTransferResultStatus.InvalidRequest,
-                "This workflow requires a branch destination location.");
-        }
+        if (source.BranchId.HasValue && destination.BranchId.HasValue && source.BranchId != destination.BranchId)
+            return Failure(StockTransferResultStatus.InvalidRequest, "Transfers between different branches must pass through a central warehouse.");
 
         if (!source.IsActive ||
             !destination.IsActive ||
-            destination.Branch?.IsActive != true)
+            (destination.BranchId.HasValue && destination.Branch?.IsActive != true) || (source.BranchId.HasValue && source.Branch?.IsActive != true))
         {
             return Failure(
                 StockTransferResultStatus.Conflict,
@@ -772,6 +774,7 @@ public class StockTransferService : IStockTransferService
             changes.Add((balance, quantity, isNew));
         }
 
+        var runningQuantities = changes.ToDictionary(c => c.Balance.ProductId, c => c.Balance.Quantity);
         foreach (var change in changes)
         {
             var lines = transfer.Lines.Where(l => l.ProductId == change.Balance.ProductId).ToList();
@@ -796,14 +799,16 @@ public class StockTransferService : IStockTransferService
             now = requestedAt;
         }
 
-        foreach (var line in transfer.Lines)
+        foreach (var line in transfer.Lines.OrderBy(l => l.LineNumber))
         {
+            var before = runningQuantities[line.ProductId];
             await _unitOfWork.StockMovements.AddAsync(
                 new StockMovement
                 {
                     ProductId = line.ProductId,
                     InventoryLocationId = transfer.SourceLocationId,
                     MovementType = StockMovementType.TransferReturn,
+                    QuantityBefore = before, QuantityAfter = runningQuantities[line.ProductId] = before + line.Quantity,
                     QuantityChange = line.Quantity,
                     StockTransferLineId = line.Id,
                     OccurredAtUtc = now

@@ -1,0 +1,66 @@
+@baseUrl = https://localhost:7126
+@warehouseToken = REPLACE_WITH_WAREHOUSE_ONLY_TOKEN
+@managerToken = REPLACE_WITH_BRANCH_A_MANAGER_TOKEN
+@centralId = REPLACE_WITH_CENTRAL_LOCATION_GUID
+@branchAId = REPLACE_WITH_BRANCH_A_GUID
+@branchALocationId = REPLACE_WITH_BRANCH_A_LOCATION_GUID
+@branchBLocationId = REPLACE_WITH_BRANCH_B_LOCATION_GUID
+@productId = REPLACE_WITH_PRODUCT_GUID
+@inboundId = REPLACE_WITH_BRANCH_TO_CENTRAL_TRANSFER_GUID
+
+### Managed sources/destination directory — manager sees own branch and central names
+GET {{baseUrl}}/api/transfer-preparation/locations
+Authorization: Bearer {{managerToken}}
+
+### Warehouse cannot operate a branch source — 403
+POST {{baseUrl}}/api/stock-transfers
+Authorization: Bearer {{warehouseToken}}
+Content-Type: application/json
+
+{
+  "sourceLocationId": "{{branchALocationId}}",
+  "destinationLocationId": "{{centralId}}",
+  "lines": [{"productId": "{{productId}}", "quantity": 1, "baselineUnitPrice": 0}]
+}
+
+### Direct branch A -> B prohibited, even if manager has both — 403
+POST {{baseUrl}}/api/stock-transfers
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{
+  "sourceLocationId": "{{branchALocationId}}",
+  "destinationLocationId": "{{branchBLocationId}}",
+  "lines": [{"productId": "{{productId}}", "quantity": 1, "baselineUnitPrice": 0}]
+}
+
+### Branch A -> central draft allowed — 201; copy id to inboundId
+POST {{baseUrl}}/api/stock-transfers
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{
+  "sourceLocationId": "{{branchALocationId}}",
+  "destinationLocationId": "{{centralId}}",
+  "lines": [{"productId": "{{productId}}", "quantity": 1, "baselineUnitPrice": 0}]
+}
+
+### Assigned source manager ships — 200
+POST {{baseUrl}}/api/stock-transfers/{{inboundId}}/ship
+Authorization: Bearer {{managerToken}}
+
+### Manager alone cannot receive at central — 404
+POST {{baseUrl}}/api/stock-transfers/{{inboundId}}/receive
+Authorization: Bearer {{managerToken}}
+
+### Central warehouse operator receives — 200
+POST {{baseUrl}}/api/stock-transfers/{{inboundId}}/receive
+Authorization: Bearer {{warehouseToken}}
+
+### Warehouse stock only includes central locations
+GET {{baseUrl}}/api/stock/balances
+Authorization: Bearer {{warehouseToken}}
+
+### Salary lookup only includes active Sellers assigned to A
+GET {{baseUrl}}/api/branches/{{branchAId}}/staff
+Authorization: Bearer {{managerToken}}

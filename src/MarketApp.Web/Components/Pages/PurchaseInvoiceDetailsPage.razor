@@ -1,6 +1,6 @@
 @page "/purchase-invoices/{Id:guid}"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder,PurchasingManager")]
+@attribute [Authorize(Roles = "Stakeholder,PurchasingManager,WarehouseOperator")]
 
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Web

@@ -81,66 +81,50 @@ public sealed class StockTransferAccessService
         return transfer is null ? null : ToDto(transfer);
     }
 
-    public Task<bool> CanManageDestinationAsync(
-        ClaimsPrincipal user,
-        Guid transferId,
-        CancellationToken cancellationToken = default)
+    private IQueryable<Guid> Assigned(ClaimsPrincipal user)
     {
-        if (!TryGetUserId(user, out var userId)
-            || !user.IsInRole(AppRoles.BranchManager))
-        {
-            return Task.FromResult(false);
-        }
-
-        // Deliberately require a branch assignment, even when this user
-        // also has Stakeholder or WarehouseOperator.
-        return AssignedDestinationTransfers(userId)
-            .AnyAsync(
-                transfer => transfer.Id == transferId,
-                cancellationToken);
+        var valid = TryGetUserId(user, out var userId) && user.IsInRole(AppRoles.BranchManager);
+        return _context.UserBranchAssignments.Where(a => valid && a.UserId == userId && a.User.IsActive && a.Branch.IsActive).Select(a => a.BranchId);
     }
-
-    private IQueryable<StockTransfer> VisibleTransfers(
-        ClaimsPrincipal user)
+    private IQueryable<MarketApp.Domain.Entity.Main.InventoryLocation> OperableLocations(ClaimsPrincipal user)
     {
-        var transfers = _context.StockTransfers.AsNoTracking();
-
-        if (!TryGetUserId(user, out var userId))
-        {
-            return transfers.Where(transfer => false);
-        }
-
-        if (user.IsInRole(AppRoles.Stakeholder)
-            || user.IsInRole(AppRoles.WarehouseOperator))
-        {
-            return transfers;
-        }
-
-        if (user.IsInRole(AppRoles.BranchManager))
-        {
-            return AssignedDestinationTransfers(userId);
-        }
-
-        return transfers.Where(transfer => false);
+        var assigned = Assigned(user);
+        var warehouse = TryGetUserId(user, out _) && user.IsInRole(AppRoles.WarehouseOperator);
+        return _context.InventoryLocations.Where(l => (!l.BranchId.HasValue && warehouse) || (l.BranchId.HasValue && assigned.Contains(l.BranchId.Value)));
     }
-
-    private IQueryable<StockTransfer> AssignedDestinationTransfers(
-        Guid userId)
+    public Task<bool> CanOperateLocationAsync(ClaimsPrincipal user, Guid locationId, CancellationToken cancellationToken = default)
+        => OperableLocations(user).AnyAsync(l => l.Id == locationId, cancellationToken);
+    public Task<bool> CanManageSourceAsync(ClaimsPrincipal user, Guid transferId, CancellationToken cancellationToken = default)
     {
-        var assignedBranchIds = _context.UserBranchAssignments
-            .AsNoTracking()
-            .Where(assignment =>
-                assignment.UserId == userId
-                && assignment.User.IsActive
-                && assignment.Branch.IsActive)
-            .Select(assignment => assignment.BranchId);
-
-        return _context.StockTransfers
-            .AsNoTracking()
-            .Where(transfer =>
-                transfer.DestinationLocation.BranchId.HasValue
-                && assignedBranchIds.Contains(
-                    transfer.DestinationLocation.BranchId.Value));
+        var ids = OperableLocations(user).Select(l => l.Id);
+        return _context.StockTransfers.AnyAsync(t => t.Id == transferId && ids.Contains(t.SourceLocationId), cancellationToken);
+    }
+    public Task<bool> CanManageDestinationAsync(ClaimsPrincipal user, Guid transferId, CancellationToken cancellationToken = default)
+    {
+        var ids = OperableLocations(user).Select(l => l.Id);
+        return _context.StockTransfers.AnyAsync(t => t.Id == transferId && ids.Contains(t.DestinationLocationId), cancellationToken);
+    }
+    public async Task<bool> CanCreateAsync(ClaimsPrincipal user, Guid sourceId, Guid destinationId, CancellationToken cancellationToken = default)
+    {
+        if (sourceId == destinationId || !await CanOperateLocationAsync(user, sourceId, cancellationToken)) return false;
+        var source = await _context.InventoryLocations.AsNoTracking().SingleAsync(l => l.Id == sourceId, cancellationToken);
+        return await _context.InventoryLocations.AnyAsync(l => l.Id == destinationId && (!source.BranchId.HasValue || !l.BranchId.HasValue || l.BranchId == source.BranchId), cancellationToken);
+    }
+    public async Task<IReadOnlyList<TransferLocationDto>> LocationsAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
+    {
+        var assigned = Assigned(user);
+        var warehouse = TryGetUserId(user, out _) && user.IsInRole(AppRoles.WarehouseOperator);
+        var sources = OperableLocations(user).Select(l => l.Id);
+        return await _context.InventoryLocations.AsNoTracking().Where(l => l.IsActive && (l.BranchId == null || l.Branch!.IsActive) && (warehouse || l.BranchId == null || assigned.Contains(l.BranchId.Value)))
+            .OrderBy(l => l.Name).Select(l => new TransferLocationDto(l.Id, l.Name, l.BranchId, l.Branch == null ? null : l.Branch.Name, sources.Contains(l.Id))).ToListAsync(cancellationToken);
+    }
+    private IQueryable<StockTransfer> VisibleTransfers(ClaimsPrincipal user)
+    {
+        var q = _context.StockTransfers.AsNoTracking();
+        if (!TryGetUserId(user, out _)) return q.Where(t => false);
+        if (user.IsInRole(AppRoles.Stakeholder)) return q;
+        var ids = OperableLocations(user).Select(l => l.Id);
+        return q.Where(t => ids.Contains(t.SourceLocationId) || ids.Contains(t.DestinationLocationId));
     }
 
     private static bool TryGetUserId(

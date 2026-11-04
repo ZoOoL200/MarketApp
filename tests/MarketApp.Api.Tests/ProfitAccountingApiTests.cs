@@ -27,16 +27,27 @@ public sealed partial class SalesApiTests
     private async Task Purchase(decimal quantity, decimal cost)
     {
         Role(AppRoles.Stakeholder + "," + AppRoles.PurchasingManager, _owner);
-        var supplier = Guid.NewGuid();
-        await using (var db = NewDb()) { db.Suppliers.Add(new() { Id = supplier, Code = supplier.ToString("N"), Name = "Cost test supplier" }); await db.SaveChangesAsync(); }
+        var supplier = Guid.NewGuid(); var central = Guid.NewGuid();
+        await using (var db = NewDb()) { db.InventoryLocations.Add(new() { Id=central, Name="Purchase central", Code=central.ToString("N") }); db.Suppliers.Add(new() { Id = supplier, Code = supplier.ToString("N"), Name = "Cost test supplier" }); await db.SaveChangesAsync(); }
         var response = await _client.PostAsJsonAsync("/api/purchase-invoices", new CreatePurchaseInvoiceDto {
-            SupplierId = supplier, InventoryLocationId = _location, InvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            SupplierId = supplier, InventoryLocationId = central, InvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
             Lines = [new() { ProductId = _product, Quantity = quantity, UnitCost = cost }] });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var purchase = (await response.Content.ReadFromJsonAsync<PurchaseInvoiceDto>())!;
         response = await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/post", null);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/post", null)).StatusCode);
+        Role(AppRoles.WarehouseOperator, _owner);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/receive", null)).StatusCode);
+        decimal baseline;
+        await using(var db=NewDb()) baseline=(await db.BranchProductPrices.SingleAsync()).BaselineUnitPrice!.Value;
+        var transferResponse=await _client.PostAsJsonAsync("/api/stock-transfers",new MarketApp.Application.DTOs.StockTransfers.CreateStockTransferDto {SourceLocationId=central,DestinationLocationId=_location,Lines=[new(){ProductId=_product,Quantity=quantity,BaselineUnitPrice=baseline}]});
+        Assert.True(transferResponse.IsSuccessStatusCode,await transferResponse.Content.ReadAsStringAsync());
+        var transfer=(await transferResponse.Content.ReadFromJsonAsync<MarketApp.Application.DTOs.StockTransfers.StockTransferDto>())!;
+        Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{transfer.Id}/ship",null)).StatusCode);
+        Role(AppRoles.BranchManager,_manager);
+        Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{transfer.Id}/receive",null)).StatusCode);
+        Role(AppRoles.Stakeholder,_owner);
     }
     [Fact]
     public async Task Both_profit_margins_are_frozen_and_salary_only_reduces_branch_net()
@@ -64,7 +75,7 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.OK, (await ReturnSale(sale, request)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await ReturnSale(sale, request)).StatusCode);
         await using (var db = NewDb()) {
-            var balance = await db.StockBalances.SingleAsync(); Assert.Equal(21, balance.Quantity);
+            var balance = await db.StockBalances.SingleAsync(b=>b.InventoryLocationId==_location); Assert.Equal(21, balance.Quantity);
             Assert.Equal(92.857143m, balance.AveragePurchaseUnitCost);
             Assert.Equal(90, (await db.SalesInvoiceLines.SingleAsync()).PurchaseUnitCostSnapshot);
         }
@@ -118,12 +129,14 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
         request.OccurredAtUtc = DateTime.UtcNow; request.Category = "Unknown";
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
-        request.Category = "Salary"; await PostExpense(request);
+        request.Category = "Salary";
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
+        request.EmployeeUserId = _seller; await PostExpense(request);
     }
     [Fact]
     public async Task Existing_unknown_stock_needs_verified_opening_cost_and_cannot_be_repriced()
     {
-        await using (var db = NewDb()) { (await db.StockBalances.SingleAsync()).AveragePurchaseUnitCost = null; await db.SaveChangesAsync(); }
+        await using (var db = NewDb()) { (await db.StockBalances.SingleAsync(b=>b.InventoryLocationId==_location)).AveragePurchaseUnitCost = null; await db.SaveChangesAsync(); }
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales", Request())).StatusCode);
         var request = new InitializeStockCostDto { ClientChangeId = Guid.NewGuid(), ProductId = _product, InventoryLocationId = _location,
             ExpectedQuantity = 9, PurchaseUnitCost = 75, Reason = "Verified original purchase records" };
@@ -153,7 +166,7 @@ public sealed partial class SalesApiTests
         Assert.Equal(60, (await OwnerProfit()).GrossProfit);
         request.PurchaseUnitCost = 90; Assert.Equal(HttpStatusCode.Conflict, (await _client.PutAsJsonAsync(url, request)).StatusCode);
         await using var check = NewDb(); var line = await check.SalesInvoiceLines.SingleAsync(); Assert.Equal(_owner, line.PurchaseCostRecordedByUserId); Assert.NotNull(line.PurchaseCostRecordedAtUtc);
-        Assert.Equal(80, (await check.StockBalances.SingleAsync()).AveragePurchaseUnitCost);
+        Assert.Equal(80, (await check.StockBalances.SingleAsync(b=>b.InventoryLocationId==_location)).AveragePurchaseUnitCost);
     }
     [Fact]
     public async Task Cost_data_is_owner_only_and_not_leaked_in_seller_responses()
@@ -181,7 +194,7 @@ public sealed partial class SalesApiTests
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         Assert.Equal(40, (await OwnerProfit()).GrossProfit);
         await using var db = NewDb(); Assert.Equal(80, (await db.SalesInvoiceLines.SingleAsync()).PurchaseUnitCostSnapshot);
-        Assert.Equal(91.111111m, (await db.StockBalances.SingleAsync()).AveragePurchaseUnitCost);
+        Assert.Equal(91.111111m, (await db.StockBalances.SingleAsync(b=>b.InventoryLocationId==_location)).AveragePurchaseUnitCost);
     }
     [Fact]
     public async Task Return_in_later_period_reverses_original_margins_and_expenses_use_their_date()

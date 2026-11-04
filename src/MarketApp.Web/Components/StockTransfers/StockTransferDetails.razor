@@ -281,14 +281,14 @@
                         </dd>
                     </div> }
 
-                    <div>
+                    @if (_canReadDestination) { <div>
                         <dt>رصيد الوجهة</dt>
                         <dd>
                             <strong>
                                 <bdi>@Quantity(_balances.DestinationQuantity)</bdi>
                             </strong>
                         </dd>
-                    </div>
+                    </div> }
 
                     <div>
                         <dt>وقت الفحص — UTC</dt>
@@ -381,7 +381,7 @@
                     </button>
                 </div>
             }
-            else if (_transfer.Status == "Draft" && _warehouse)
+            else if (_transfer.Status == "Draft" && CanSource)
             {
                 <div class="suppliers-actions">
                     <button type="button"
@@ -417,7 +417,7 @@
                     </button> }
                 </div>
             }
-            else if (_transfer.Status == "ReturnRequested" && _warehouse)
+            else if (_transfer.Status == "ReturnRequested" && CanSource)
             {
                 <p class="market-muted">
                     لا تؤكد العودة إلا بعد وصول جميع البضائع إلى المصدر.
@@ -472,7 +472,9 @@
 
     private const int LinePageSize = 10;
 
-    private bool _warehouse, _manager, _canReadSource;
+    private bool _warehouse, _manager, _owner;
+    private bool _canReadSource => _owner || CanSource;
+    private bool _canReadDestination => _owner || CanReceive;
     private IReadOnlyList<Guid> _assignedBranches=[];
     private readonly CancellationTokenSource _lifetime = new();
 
@@ -524,7 +526,7 @@
         var state = await AuthenticationState.GetAuthenticationStateAsync();
         _warehouse=state.User.IsInRole("WarehouseOperator");
         _manager=state.User.IsInRole("BranchManager");
-        _canReadSource=_warehouse||state.User.IsInRole("Stakeholder");
+        _owner=state.User.IsInRole("Stakeholder");
 
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;
@@ -719,7 +721,9 @@
         }
     }
 
-    private bool CanReceive => _manager && _transfer is not null && _locations.TryGetValue(_transfer.DestinationLocationId,out var l) && l.BranchId.HasValue && _assignedBranches.Contains(l.BranchId.Value);
+    private bool CanOperate(Guid id) => _locations.TryGetValue(id, out var l) && (l.BranchId.HasValue ? _manager && _assignedBranches.Contains(l.BranchId.Value) : _warehouse);
+    private bool CanSource => _transfer is not null && CanOperate(_transfer.SourceLocationId);
+    private bool CanReceive => _transfer is not null && CanOperate(_transfer.DestinationLocationId);
 
     private bool IsAllowed(StockTransferAction action) =>
         _transfer is not null
@@ -727,19 +731,19 @@
         && (action switch
         {
             StockTransferAction.Ship =>
-                _warehouse && _transfer.Status == "Draft",
+                CanSource && _transfer.Status == "Draft",
 
             StockTransferAction.Receive =>
                 CanReceive && _transfer.Status == "InTransit",
 
             StockTransferAction.Cancel =>
-                _warehouse && _transfer.Status == "Draft",
+                CanSource && _transfer.Status == "Draft",
 
             StockTransferAction.RequestReturn =>
-                (_warehouse || CanReceive) && _transfer.Status == "InTransit",
+                (CanSource || CanReceive) && _transfer.Status == "InTransit",
 
             StockTransferAction.ConfirmReturn =>
-                _warehouse && _transfer.Status == "ReturnRequested",
+                CanSource && _transfer.Status == "ReturnRequested",
 
             _ => false
         });
@@ -898,7 +902,7 @@
                 sourceId,
                 _lifetime.Token);
 
-            var destinationTask = TransfersApi.GetStockQuantityAsync(
+            var destinationTask = !_canReadDestination ? Task.FromResult(0m) : TransfersApi.GetStockQuantityAsync(
                 _sessionKey,
                 productId,
                 destinationId,

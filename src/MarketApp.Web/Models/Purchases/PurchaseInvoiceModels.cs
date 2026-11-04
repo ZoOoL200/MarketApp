@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 namespace MarketApp.Web.Models.Purchases;
 
@@ -29,6 +29,8 @@ public sealed record PurchaseInvoiceItem(
     decimal TotalAmount,
     IReadOnlyList<PurchaseInvoiceLineItem> Lines)
 {
+    public DateTime? ReceivedAtUtc { get; init; }
+    public Guid? ReceivedByUserId { get; init; }
     public string? SupplierName { get; init; }
 
     public string? InventoryLocationName { get; init; }
@@ -51,7 +53,8 @@ public static class PurchaseInvoiceDisplay
     public static string StatusText(string status) => status switch
     {
         "Draft" => "مسودة",
-        "Posted" => "مُرحّلة",
+        "Posted" => "مرحّلة بانتظار الاستلام",
+        "Received" => "مستلمة",
         _ => "حالة غير معروفة"
     };
 
@@ -59,6 +62,7 @@ public static class PurchaseInvoiceDisplay
     {
         "Draft" => "purchase-status-draft",
         "Posted" => "purchase-status-posted",
+        "Received" => "purchase-status-posted",
         _ => "purchase-status-unknown"
     };
 

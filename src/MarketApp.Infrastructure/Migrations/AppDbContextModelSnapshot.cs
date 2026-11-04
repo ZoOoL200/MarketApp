@@ -17,7 +17,7 @@ namespace MarketApp.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -105,7 +105,7 @@ namespace MarketApp.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_StakeholderExpenses_Category", "\"Category\" IN ('Rent', 'Other')");
 
-                            t.HasCheckConstraint("CK_StakeholderExpenses_Void", "(\"VoidedAtUtc\" IS NULL AND \"VoidedByUserId\" IS NULL AND \"VoidReason\" IS NULL) OR\r\n(\"VoidedAtUtc\" IS NOT NULL AND \"VoidedByUserId\" IS NOT NULL AND \"VoidReason\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_StakeholderExpenses_Void", "(\"VoidedAtUtc\" IS NULL AND \"VoidedByUserId\" IS NULL AND \"VoidReason\" IS NULL) OR\n(\"VoidedAtUtc\" IS NOT NULL AND \"VoidedByUserId\" IS NOT NULL AND \"VoidReason\" IS NOT NULL)");
                         });
                 });
 
@@ -227,6 +227,14 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid?>("PurchaseInvoiceLineId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("QuantityAfter")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<decimal?>("QuantityBefore")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
                     b.Property<decimal>("QuantityChange")
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
@@ -275,7 +283,9 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.ToTable("StockMovements", null, t =>
                         {
-                            t.HasCheckConstraint("CK_StockMovements_Source", "num_nonnulls(\"PurchaseInvoiceLineId\", \"StockTransferLineId\", \"SalesInvoiceLineId\", \"SalesReturnLineId\", \"StockAdjustmentId\") = 1 AND (\r\n(\"MovementType\" = 1 AND \"PurchaseInvoiceLineId\" IS NOT NULL)\r\nOR (\"MovementType\" IN (2, 3, 4) AND \"StockTransferLineId\" IS NOT NULL)\r\nOR (\"MovementType\" = 5 AND \"SalesInvoiceLineId\" IS NOT NULL)\r\nOR (\"MovementType\" = 6 AND \"SalesReturnLineId\" IS NOT NULL)\r\nOR (\"MovementType\" = 7 AND \"StockAdjustmentId\" IS NOT NULL))");
+                            t.HasCheckConstraint("CK_StockMovements_BalanceSnapshot", "(\"QuantityBefore\" IS NULL AND \"QuantityAfter\" IS NULL) OR (\"QuantityBefore\" IS NOT NULL AND \"QuantityAfter\" IS NOT NULL AND \"QuantityBefore\" >= 0 AND \"QuantityAfter\" >= 0 AND \"QuantityAfter\" = \"QuantityBefore\" + \"QuantityChange\")");
+
+                            t.HasCheckConstraint("CK_StockMovements_Source", "num_nonnulls(\"PurchaseInvoiceLineId\", \"StockTransferLineId\", \"SalesInvoiceLineId\", \"SalesReturnLineId\", \"StockAdjustmentId\") = 1 AND (\n(\"MovementType\" = 1 AND \"PurchaseInvoiceLineId\" IS NOT NULL)\nOR (\"MovementType\" IN (2, 3, 4) AND \"StockTransferLineId\" IS NOT NULL)\nOR (\"MovementType\" = 5 AND \"SalesInvoiceLineId\" IS NOT NULL)\nOR (\"MovementType\" = 6 AND \"SalesReturnLineId\" IS NOT NULL)\nOR (\"MovementType\" = 7 AND \"StockAdjustmentId\" IS NOT NULL))");
 
                             t.HasCheckConstraint("CK_StockMovements_TypeAndQuantity", "(\"MovementType\" IN (1, 3, 4, 6) AND \"QuantityChange\" > 0) OR (\"MovementType\" IN (2, 5) AND \"QuantityChange\" < 0) OR (\"MovementType\" = 7 AND \"QuantityChange\" <> 0)");
                         });
@@ -774,6 +784,12 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<DateTime?>("PostedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReceivedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -804,9 +820,11 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.ToTable("PurchaseInvoices", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PurchaseInvoices_PostedAt", "(\"Status\" = 1 AND \"PostedAtUtc\" IS NULL) OR (\"Status\" = 2 AND \"PostedAtUtc\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_PurchaseInvoices_PostedAt", "(\"Status\" = 1 AND \"PostedAtUtc\" IS NULL) OR (\"Status\" IN (2, 3) AND \"PostedAtUtc\" IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_PurchaseInvoices_Status", "\"Status\" IN (1, 2)");
+                            t.HasCheckConstraint("CK_PurchaseInvoices_ReceivedAt", "(\"Status\" IN (1, 2) AND \"ReceivedAtUtc\" IS NULL AND \"ReceivedByUserId\" IS NULL) OR (\"Status\" = 3 AND \"ReceivedAtUtc\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PurchaseInvoices_Status", "\"Status\" IN (1, 2, 3)");
                         });
                 });
 
@@ -929,7 +947,7 @@ namespace MarketApp.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_BranchExpense_Category", "\"Category\" IN ('Salary','Other')");
 
-                            t.HasCheckConstraint("CK_BranchExpense_Void", "(\"VoidedAtUtc\" IS NULL AND \"VoidedByUserId\" IS NULL AND \"VoidReason\" IS NULL) OR\r\n(\"VoidedAtUtc\" IS NOT NULL AND \"VoidedByUserId\" IS NOT NULL AND \"VoidReason\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_BranchExpense_Void", "(\"VoidedAtUtc\" IS NULL AND \"VoidedByUserId\" IS NULL AND \"VoidReason\" IS NULL) OR\n(\"VoidedAtUtc\" IS NOT NULL AND \"VoidedByUserId\" IS NOT NULL AND \"VoidReason\" IS NOT NULL)");
                         });
                 });
 
@@ -1060,9 +1078,9 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.ToTable("SalesInvoices", null, t =>
                         {
-                            t.HasCheckConstraint("CK_SalesInvoices_ManagerShare", "\"ManagerSharePercentSnapshot\" BETWEEN 0 AND 100 AND\r\n(\"ManagerUserIdSnapshot\" IS NOT NULL OR \"ManagerSharePercentSnapshot\" = 0)");
+                            t.HasCheckConstraint("CK_SalesInvoices_ManagerShare", "\"ManagerSharePercentSnapshot\" BETWEEN 0 AND 100 AND\n(\"ManagerUserIdSnapshot\" IS NOT NULL OR \"ManagerSharePercentSnapshot\" = 0)");
 
-                            t.HasCheckConstraint("CK_SalesInvoices_Reconciliation", "(\"ReconciledByUserId\" IS NULL AND \"ReconciledAtUtc\" IS NULL) OR\r\n(\"ReconciledByUserId\" IS NOT NULL AND \"ReconciledAtUtc\" IS NOT NULL AND \"IsOffline\")");
+                            t.HasCheckConstraint("CK_SalesInvoices_Reconciliation", "(\"ReconciledByUserId\" IS NULL AND \"ReconciledAtUtc\" IS NULL) OR\n(\"ReconciledByUserId\" IS NOT NULL AND \"ReconciledAtUtc\" IS NOT NULL AND \"IsOffline\")");
                         });
                 });
 

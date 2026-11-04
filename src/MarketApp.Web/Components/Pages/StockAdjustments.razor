@@ -4,7 +4,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.InventoryLocations
 @using MarketApp.Application.DTOs.Sales
-@attribute [Authorize(Roles="Stakeholder")]
+@attribute [Authorize(Roles="Stakeholder,WarehouseOperator,BranchManager")]
 <PageTitle>تسويات المخزون | ماركت</PageTitle><h1>تسويات المخزون</h1><p>استخدم التسوية لفروق الجرد فقط. استخدم فواتير الشراء والتحويل والبيع للحركات المعتادة.</p><PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 <fieldset class="purchase-panel" disabled="@(Busy||pending is not null)"><label>الموقع <select @bind="model.InventoryLocationId"><option value="@Guid.Empty">اختر الموقع</option>@foreach(var l in locations){<option value="@l.Id">@l.Name</option>}</select></label><ProductPicker Selected="id=>model.ProductId=id"/><EditForm Model="model" OnValidSubmit="Save"><DataAnnotationsValidator/><ValidationSummary/><label>فرق الكمية (+ إضافة، − خصم) <InputNumber @bind-Value="model.QuantityChange" step="0.001"/></label><label>سبب التسوية <InputText @bind-Value="model.Reason" maxlength="1000"/></label><button type="submit" class="market-button">تأكيد التسوية</button></EditForm></fieldset>
 @if(pending is not null){<button class="market-button" disabled="@Busy" @onclick="Save">إعادة إرسال نفس التسوية</button>}

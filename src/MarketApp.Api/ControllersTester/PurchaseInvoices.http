@@ -1,66 +1,55 @@
 @baseUrl = https://localhost:7126
-@supplierId = ed0d3083-a567-43f5-b386-611e2b9c766e
-@locationId = 46599a6f-bc0f-4cf8-b6ad-83e9312a042c
-@productId = ca6f2e9a-24b5-4194-bb2a-66ce34b6a469
-@invoiceId = 70dfcfcc-e3b5-4db5-98ed-a7bb1af457c2
+@purchasingToken = REPLACE_WITH_PURCHASING_TOKEN
+@warehouseToken = REPLACE_WITH_WAREHOUSE_TOKEN
+@supplierId = REPLACE_WITH_SUPPLIER_GUID
+@locationId = REPLACE_WITH_CENTRAL_LOCATION_GUID
+@productId = REPLACE_WITH_PRODUCT_GUID
+@invoiceId = REPLACE_WITH_CREATED_INVOICE_GUID
 
-### Create a draft with the same product on two lines
+### 1. Draft, central warehouse only — 201; no stock credited
 POST {{baseUrl}}/api/purchase-invoices
+Authorization: Bearer {{purchasingToken}}
 Content-Type: application/json
 
 {
   "supplierId": "{{supplierId}}",
   "inventoryLocationId": "{{locationId}}",
-  "invoiceDate": "2026-09-30",
-  "supplierInvoiceNumber": "SUP-INV-001",
-  "notes": "second test purchase",
+  "invoiceDate": "2026-11-04",
+  "supplierInvoiceNumber": "SCOPE-TEST-001",
   "lines": [
-    {
-      "productId": "{{productId}}",
-      "quantity": 20,
-      "unitCost": 5
-    },
-    {
-      "productId": "{{productId}}",
-      "quantity": 5,
-      "unitCost": 4
-    }
+    { "productId": "{{productId}}", "quantity": 3, "unitCost": 70 },
+    { "productId": "{{productId}}", "quantity": 2, "unitCost": 80 }
   ]
 }
 
-### Read the invoice
+### 2. Submit — 200, Posted; stock STILL unchanged
+POST {{baseUrl}}/api/purchase-invoices/{{invoiceId}}/post
+Authorization: Bearer {{purchasingToken}}
+
+### 3. Repeated submission — no stock change
+POST {{baseUrl}}/api/purchase-invoices/{{invoiceId}}/post
+Authorization: Bearer {{purchasingToken}}
+
+### 4. Purchasing-only cannot receive — 403
+POST {{baseUrl}}/api/purchase-invoices/{{invoiceId}}/receive
+Authorization: Bearer {{purchasingToken}}
+
+### 5. Warehouse confirms physical receipt — 200, Received, central +5
+POST {{baseUrl}}/api/purchase-invoices/{{invoiceId}}/receive
+Authorization: Bearer {{warehouseToken}}
+
+### 6. Repeat receipt — 200, NO additional credit
+POST {{baseUrl}}/api/purchase-invoices/{{invoiceId}}/receive
+Authorization: Bearer {{warehouseToken}}
+
+### 7. Read receipt audit and status
 GET {{baseUrl}}/api/purchase-invoices/{{invoiceId}}
+Authorization: Bearer {{warehouseToken}}
 
-### Post the invoice
-POST {{baseUrl}}/api/purchase-invoices/{{invoiceId}}/post
+### 8. Verify movement snapshots; from zero: 0 -> 3, then 3 -> 5
+GET {{baseUrl}}/api/stock/movements?InventoryLocationId={{locationId}}&ProductId={{productId}}
+Authorization: Bearer {{warehouseToken}}
 
-### Repeat posting — stock must not increase again
-POST {{baseUrl}}/api/purchase-invoices/{{invoiceId}}/post
-
-### Reject zero purchase quantity
-POST {{baseUrl}}/api/purchase-invoices
-Content-Type: application/json
-
-{
-  "supplierId": "{{supplierId}}",
-  "inventoryLocationId": "{{locationId}}",
-  "invoiceDate": "2026-09-26",
-  "lines": [
-    {
-      "productId": "{{productId}}",
-      "quantity": 0,
-      "unitCost": 5
-    }
-  ]
-}
-
-### Reject an empty invoice
-POST {{baseUrl}}/api/purchase-invoices
-Content-Type: application/json
-
-{
-  "supplierId": "{{supplierId}}",
-  "inventoryLocationId": "{{locationId}}",
-  "invoiceDate": "2026-09-26",
-  "lines": []
-}
+### 9. Purchasing-only cannot read stock — 403
+GET {{baseUrl}}/api/stock/balances
+Authorization: Bearer {{purchasingToken}}

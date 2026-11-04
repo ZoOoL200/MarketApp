@@ -83,8 +83,9 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
         if (previous is not null) { Replay(previous.RequestHash, hash); return ToDto(previous); }
         if (request.Category == "Rent") throw new RequestException(400, "Record rent in /api/stakeholder-expenses. Rent does not belong to branch profit expenses.");
         if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw new ConflictException("Branch is missing or inactive.");
+        if (request.Category == "Salary" && !request.EmployeeUserId.HasValue) throw new RequestException(400, "Select an active seller assigned to this branch for a salary expense.");
         if (request.EmployeeUserId is Guid employee && !await sales.IsAssignedUserAsync(branchId, employee, AppRoles.Seller, ct))
-            throw new RequestException(400, "Employee must be an active seller assigned to this branch. For a historical or grouped expense, omit EmployeeUserId and describe it.");
+            throw new RequestException(400, "Employee must be an active seller assigned to this branch.");
         var expense = new BranchExpense { BranchId = branchId, ClientExpenseId = request.ClientExpenseId, RequestHash = hash,
             Category = request.Category, EmployeeUserId = request.EmployeeUserId, Amount = request.Amount,
             OccurredAtUtc = request.OccurredAtUtc, Description = request.Description.Trim(), CreatedByUserId = actorId };

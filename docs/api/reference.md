@@ -1,8 +1,8 @@
-# API endpoint tables
+# API endpoint tables — 4 November 2026
 
-Generated from the updated API metadata. Base URL is your HTTPS API host; GUIDs in braces are path inputs. `*` marks a required URL/query parameter. Body types link conceptually to the matching schemas in [openapi.json](openapi.json). See [request examples and enums](requests-and-values.md) and [workflow diagrams](usage-guide.md).
+Base URL: your HTTPS API host. Required path/query inputs use *. Body field definitions: [openapi.json](openapi.json). See [request examples and enums](requests-and-values.md) and [workflow diagrams](usage-guide.md).
 
-Roles separated by `/` mean **any one**. `AND` means every group must be satisfied; branch assignment and active-session checks still apply. A role name alone never grants access to another manager’s branch. Development-only debug endpoints are intentionally excluded. Live specification: `GET /openapi/v1.json`, Stakeholder required.
+Roles within a group mean any one; AND requires every group. Active sessions and branch assignment checks still apply. Stock and operations are restricted to managed locations; a destination-directory name alone does not grant stock access.
 
 ## Accounting
 
@@ -39,7 +39,7 @@ Roles separated by `/` mean **any one**. `AND` means every group must be satisfi
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
 | GET /api/branches/{branchId}/expenses | List/search records | path: branchId *<br>query: PageNumber<br>query: PageSize<br>query: Search | 200 PagedResultOfExpenseDto | List/search records | Stakeholder / BranchManager |
-| POST /api/branches/{branchId}/expenses | Create record | path: branchId *<br>body: CreateExpenseDto | 200 ExpenseDto | Create record | Stakeholder / BranchManager |
+| POST /api/branches/{branchId}/expenses | Record branch expense | path: branchId *<br>body: CreateExpenseDto | 200 ExpenseDto | Salary requires an active assigned Seller; branch authorization enforced | Stakeholder / BranchManager |
 | POST /api/branches/{branchId}/expenses/{expenseId}/void | Void expense with audit | path: branchId *<br>path: expenseId *<br>body: VoidExpenseDto | 200 ExpenseDto | Void expense with audit | Stakeholder / BranchManager |
 
 ## BranchOperations
@@ -72,27 +72,20 @@ Roles separated by `/` mean **any one**. `AND` means every group must be satisfi
 
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
-| GET /api/categories | List/search records | None | 200 CategoryDto[] | List/search records | Stakeholder |
+| GET /api/categories | List/search records | None | 200 CategoryDto[] | List/search records | Stakeholder / PurchasingManager |
 | POST /api/categories | Create record | body: SaveCategoryDto | 200 CategoryDto | Create record | Stakeholder |
-| GET /api/categories/{id} | Read one record | path: id * | 200 CategoryDto | Read one record | Stakeholder |
+| GET /api/categories/{id} | Read one record | path: id * | 200 CategoryDto | Read one record | Stakeholder / PurchasingManager |
 | PUT /api/categories/{id} | Update record | path: id *<br>body: SaveCategoryDto | 200 CategoryDto | Update record | Stakeholder |
 | DELETE /api/categories/{id} | Delete record | path: id * | 204 no body | Delete record | Stakeholder |
-
-## Health
-
-| URL | Purpose | Inputs | Outputs | Main scenario | Access |
-|---|---|---|---|---|---|
-| GET /health/live | List/search records | None | 200 HealthResponse | Process health probe | Anonymous |
-| GET /health/ready | List/search records | None | 200 HealthResponse<br>503 no body | Authenticated dependency readiness check | Stakeholder |
 
 ## InventoryLocations
 
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
 | GET /api/inventory-locations | List/search records | query: PageNumber<br>query: PageSize<br>query: BranchId<br>query: IsActive<br>query: CentralOnly<br>query: Search | 200 PagedResultOfInventoryLocationDto | List/search records | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller |
-| POST /api/inventory-locations | Create record | body: CreateInventoryLocationDto | 200 InventoryLocationDto | Create record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller AND Stakeholder |
+| POST /api/inventory-locations | Create record | body: CreateInventoryLocationDto | 200 InventoryLocationDto | Create record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller AND Stakeholder / BranchManager / WarehouseOperator |
 | GET /api/inventory-locations/{id} | Read one record | path: id * | 200 InventoryLocationDto | Read one record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller |
-| PUT /api/inventory-locations/{id} | Update record | path: id *<br>body: SaveInventoryLocationDto | 200 InventoryLocationDto | Update record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller AND Stakeholder |
+| PUT /api/inventory-locations/{id} | Update record | path: id *<br>body: SaveInventoryLocationDto | 200 InventoryLocationDto | Update record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller AND Stakeholder / BranchManager / WarehouseOperator |
 
 ## ManagerProfitShares
 
@@ -101,12 +94,19 @@ Roles separated by `/` mean **any one**. `AND` means every group must be satisfi
 | GET /api/branches/{branchId}/manager-profit-shares | Retired: use branch profit report (410) | path: branchId * | 410 ProblemDetails | Retired: use branch profit report (410) | Stakeholder |
 | POST /api/branches/{branchId}/manager-profit-shares | Retired: use branch profit report (410) | path: branchId * | 410 ProblemDetails | Retired: use branch profit report (410) | Stakeholder |
 
+## MarketApp.Api.Tests
+
+| URL | Purpose | Inputs | Outputs | Main scenario | Access |
+|---|---|---|---|---|---|
+| GET /health/live | Read records | None | 200 HealthResponse | See request schema and role/branch rules | Anonymous |
+| GET /health/ready | Read records | None | 200 HealthResponse<br>503 no body | See request schema and role/branch rules | Stakeholder |
+
 ## ProductPhotos
 
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
 | GET /api/products/{productId}/photos | List/search records | path: productId * | 200 ProductPhotoDto[] | List/search records | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller |
-| POST /api/products/{productId}/photos | Create record | path: productId *<br>multipart: object | 201 ProductPhotoDto | Create record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller AND Stakeholder |
+| POST /api/products/{productId}/photos | Create record | path: productId *<br>body: object | 201 ProductPhotoDto | Create record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller AND Stakeholder |
 | GET /api/products/{productId}/photos/{photoId}/content | Download photo bytes | path: productId *<br>path: photoId * | 200 no body | Download photo bytes | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller |
 | PUT /api/products/{productId}/photos/{photoId}/order | Change photo order | path: productId *<br>path: photoId *<br>body: UpdateProductPhotoOrderRequest | 204 no body | Change photo order | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller AND Stakeholder |
 | DELETE /api/products/{productId}/photos/{photoId} | Delete record | path: productId *<br>path: photoId * | 204 no body | Delete record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager / Seller AND Stakeholder |
@@ -116,7 +116,7 @@ Roles separated by `/` mean **any one**. `AND` means every group must be satisfi
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
 | GET /api/products | List/search records | query: PageNumber<br>query: PageSize<br>query: CategoryId<br>query: IsActive<br>query: Search | 200 PagedResultOfProductDto | List/search records | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager |
-| POST /api/products | Create record | body: SaveProductDto | 200 ProductDto | Create record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager AND Stakeholder |
+| POST /api/products | Insert product | body: SaveProductDto | 201 ProductDto | Stakeholder or PurchasingManager creates a product | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager AND Stakeholder / PurchasingManager |
 | GET /api/products/{id} | Read one record | path: id * | 200 ProductDto | Read one record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager |
 | PUT /api/products/{id} | Update record | path: id *<br>body: SaveProductDto | 200 ProductDto | Update record | Stakeholder / PurchasingManager / WarehouseOperator / BranchManager AND Stakeholder |
 
@@ -124,10 +124,11 @@ Roles separated by `/` mean **any one**. `AND` means every group must be satisfi
 
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
-| GET /api/purchase-invoices | List/search records | query: PageNumber<br>query: PageSize<br>query: Search<br>query: Status | 200 PagedResultOfPurchaseInvoiceDto | List/search records | Stakeholder / PurchasingManager |
-| POST /api/purchase-invoices | Create record | body: CreatePurchaseInvoiceDto | 200 PurchaseInvoiceDto | Create record | Stakeholder / PurchasingManager AND PurchasingManager |
-| GET /api/purchase-invoices/{id} | Read one record | path: id * | 200 PurchaseInvoiceDto | Read one record | Stakeholder / PurchasingManager |
-| POST /api/purchase-invoices/{id}/post | Receive purchase into stock | path: id * | 200 PurchaseInvoiceDto | Receive purchase into stock | Stakeholder / PurchasingManager AND PurchasingManager |
+| GET /api/purchase-invoices | List/search records | query: PageNumber<br>query: PageSize<br>query: CentralOnly<br>query: Search<br>query: Status | 200 PagedResultOfPurchaseInvoiceDto | List/search records | Stakeholder / PurchasingManager / WarehouseOperator |
+| POST /api/purchase-invoices | Create record | body: CreatePurchaseInvoiceDto | 201 PurchaseInvoiceDto | Create record | Stakeholder / PurchasingManager / WarehouseOperator AND PurchasingManager |
+| GET /api/purchase-invoices/{id} | Read one record | path: id * | 200 PurchaseInvoiceDto | Read one record | Stakeholder / PurchasingManager / WarehouseOperator |
+| POST /api/purchase-invoices/{id}/post | Submit purchase for receipt | path: id * | 200 PurchaseInvoiceDto | PurchasingManager submits; stock stays unchanged | Stakeholder / PurchasingManager / WarehouseOperator AND PurchasingManager |
+| POST /api/purchase-invoices/{id}/receive | Confirm central purchase receipt | path: id * | 200 PurchaseInvoiceDto | WarehouseOperator receives once; stock/cost and receiver audit are recorded | Stakeholder / PurchasingManager / WarehouseOperator AND WarehouseOperator |
 
 ## Sales
 
@@ -162,27 +163,27 @@ Roles separated by `/` mean **any one**. `AND` means every group must be satisfi
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
 | GET /api/stock/balances | List/search records | query: PageNumber<br>query: PageSize<br>query: ProductId<br>query: InventoryLocationId | 200 PagedResultOfStockBalanceDto | List/search records | Stakeholder / WarehouseOperator / BranchManager |
-| GET /api/stock/movements | List/search records | query: PageNumber<br>query: PageSize<br>query: ProductId<br>query: InventoryLocationId | 200 PagedResultOfStockMovementDto | List/search records | Stakeholder / WarehouseOperator / BranchManager |
+| GET /api/stock/movements | Read scoped movement history | query: PageNumber<br>query: PageSize<br>query: ProductId<br>query: InventoryLocationId | 200 PagedResultOfStockMovementDto | Nullable quantityBefore/quantityAfter plus signed quantityChange | Stakeholder / WarehouseOperator / BranchManager |
 
 ## StockAdjustments
 
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
-| POST /api/stock-adjustments | Create record | body: CreateAdjustmentDto | 200 AdjustmentDto | Create record | Stakeholder |
-| GET /api/stock-adjustments | List/search records | query: PageNumber<br>query: PageSize<br>query: Search | 200 PagedResultOfAdjustmentDto | List/search records | Stakeholder |
+| POST /api/stock-adjustments | Record scoped stock count correction | body: CreateAdjustmentDto | 200 AdjustmentDto | Owner or responsible central/branch operator; reason and client ID required | Stakeholder / WarehouseOperator / BranchManager |
+| GET /api/stock-adjustments | List/search records | query: PageNumber<br>query: PageSize<br>query: Search | 200 PagedResultOfAdjustmentDto | List/search records | Stakeholder / WarehouseOperator / BranchManager |
 
 ## StockTransfers
 
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
 | GET /api/stock-transfers | List/search records | query: PageNumber<br>query: PageSize<br>query: Search | 200 PagedResultOfStockTransferDto | List/search records | Stakeholder / WarehouseOperator / BranchManager |
-| POST /api/stock-transfers | Create record | body: CreateStockTransferDto | 200 StockTransferDto | Create record | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator |
+| POST /api/stock-transfers | Create scoped transfer draft | body: CreateStockTransferDto | 201 StockTransferDto | Source operator; same branch or central route, never direct cross-branch | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator / BranchManager |
 | GET /api/stock-transfers/{id} | Read one record | path: id * | 200 StockTransferDto | Read one record | Stakeholder / WarehouseOperator / BranchManager |
-| POST /api/stock-transfers/{id}/ship | Deduct source stock; begin transit | path: id * | 200 StockTransferDto | Deduct source stock; begin transit | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator |
-| POST /api/stock-transfers/{id}/receive | Accept stock at assigned destination | path: id * | 200 StockTransferDto | Accept stock at assigned destination | Stakeholder / WarehouseOperator / BranchManager AND BranchManager |
-| POST /api/stock-transfers/{id}/cancel | Cancel draft transfer | path: id * | 200 StockTransferDto | Cancel draft transfer | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator |
-| POST /api/stock-transfers/{id}/request-return | Mark in-transit goods for return | path: id *<br>body: RequestStockTransferReturnDto | 200 StockTransferDto | Mark in-transit goods for return | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator / BranchManager |
-| POST /api/stock-transfers/{id}/confirm-return | Restore physically returned stock | path: id * | 200 StockTransferDto | Restore physically returned stock | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator |
+| POST /api/stock-transfers/{id}/ship | Ship from managed source | path: id * | 200 StockTransferDto | WarehouseOperator from central; assigned BranchManager from own branch | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator / BranchManager |
+| POST /api/stock-transfers/{id}/receive | Confirm receipt at managed destination | path: id * | 200 StockTransferDto | WarehouseOperator for central; assigned BranchManager for a branch | Stakeholder / WarehouseOperator / BranchManager AND BranchManager / WarehouseOperator |
+| POST /api/stock-transfers/{id}/cancel | Cancel managed-source draft | path: id * | 200 StockTransferDto | Only responsible source operator; no stock movement | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator / BranchManager |
+| POST /api/stock-transfers/{id}/request-return | Request physical return | path: id *<br>body: RequestStockTransferReturnDto | 200 StockTransferDto | Responsible source or destination operator; no immediate stock credit | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator / BranchManager |
+| POST /api/stock-transfers/{id}/confirm-return | Confirm return to managed source | path: id * | 200 StockTransferDto | Responsible source operator restores physically returned quantities | Stakeholder / WarehouseOperator / BranchManager AND WarehouseOperator / BranchManager |
 
 ## Suppliers
 
@@ -197,15 +198,16 @@ Roles separated by `/` mean **any one**. `AND` means every group must be satisfi
 
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
-| GET /api/transfer-preparation/branches/{branchId}/products/{productId} | Read one record | path: branchId *<br>path: productId * | 200 TransferBaselineResponse | Suggest destination baseline before transfer | WarehouseOperator |
-| GET /api/transfer-preparation/source-costs | Read transfer source costs | query: locationId<br>query: PageNumber<br>query: PageSize<br>query: Search | 200 PagedResultOfStockCostDto | Read transfer source costs | WarehouseOperator |
+| GET /api/transfer-preparation/locations | List permitted transfer route locations | None | 200 TransferLocationDto[] | CanSource marks managed sources; destination names do not grant stock access | WarehouseOperator / BranchManager |
+| GET /api/transfer-preparation/branches/{branchId}/products/{productId} | Read one record | path: branchId *<br>path: productId * | 200 TransferBaselineResponse | Suggest destination baseline before transfer | WarehouseOperator / BranchManager |
+| GET /api/transfer-preparation/source-costs | Read transfer source costs | query: locationId<br>query: PageNumber<br>query: PageSize<br>query: Search | 200 PagedResultOfStockCostDto | Read transfer source costs | WarehouseOperator / BranchManager AND WarehouseOperator |
 
 ## UserDirectory
 
 | URL | Purpose | Inputs | Outputs | Main scenario | Access |
 |---|---|---|---|---|---|
 | GET /api/admin/stakeholders | List/search records | query: PageNumber<br>query: PageSize<br>query: Search | 200 PagedResultOfUserDetailsDto | List/search records | SystemAdmin |
-| GET /api/branches/{branchId}/staff | Read branch staff names | path: branchId * | 200 StaffLookupDto[] | Read branch staff names | Stakeholder / BranchManager |
+| GET /api/branches/{branchId}/staff | List active branch Sellers | path: branchId * | 200 StaffLookupDto[] | Salary picker: active assigned Sellers only | Stakeholder / BranchManager |
 
 ## UserRoles
 

@@ -26,9 +26,19 @@ public sealed class InventoryOperationsQueries(AppDbContext db) : IInventoryOper
         return new(items.Select(r => InventoryOperationsService.ToDto(r, r.Lines.ToDictionary(l => l.SalesInvoiceLineId, l => l.SalesInvoiceLine))).ToList(),
             count, page.PageNumber, page.PageSize);
     }
-    public async Task<PagedResult<AdjustmentDto>> AdjustmentsAsync(PageQuery page, CancellationToken ct)
+    public async Task<PagedResult<AdjustmentDto>> AdjustmentsAsync(System.Security.Claims.ClaimsPrincipal user, PageQuery page, CancellationToken ct)
     {
-        var q = db.StockAdjustments.AsNoTracking(); var count = await q.CountAsync(ct);
+        var q = db.StockAdjustments.AsNoTracking();
+        if (!user.IsInRole(MarketApp.Application.Common.Security.AppRoles.Stakeholder))
+        {
+            Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId);
+            var manager = user.IsInRole(MarketApp.Application.Common.Security.AppRoles.BranchManager);
+            var warehouse = user.IsInRole(MarketApp.Application.Common.Security.AppRoles.WarehouseOperator);
+            var branches = db.UserBranchAssignments.Where(a => manager && a.UserId == userId && a.User.IsActive && a.Branch.IsActive).Select(a => a.BranchId);
+            var locations = db.InventoryLocations.Where(l => (warehouse && l.BranchId == null) || (l.BranchId.HasValue && branches.Contains(l.BranchId.Value))).Select(l => l.Id);
+            q = q.Where(a => locations.Contains(a.InventoryLocationId));
+        }
+        var count = await q.CountAsync(ct);
         var items = await Page(q.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id), page).ToListAsync(ct);
         return new(items.Select(InventoryOperationsService.ToDto).ToList(), count, page.PageNumber, page.PageSize);
     }

@@ -2,6 +2,7 @@ using MarketApp.Application.Common.Result;
 using MarketApp.Application.DTOs.Categories;
 using MarketApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 
 namespace MarketApp.Api.Controllers;
 
@@ -17,6 +18,7 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy="AuthenticatedUser",Roles="Stakeholder,PurchasingManager")]
     public async Task<ActionResult<IReadOnlyList<CategoryDto>>> GetAll(
         CancellationToken cancellationToken)
     {
@@ -27,6 +29,7 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [Authorize(Policy="AuthenticatedUser",Roles="Stakeholder,PurchasingManager")]
     public async Task<ActionResult<CategoryDto>> GetById(
         Guid id,
         CancellationToken cancellationToken)

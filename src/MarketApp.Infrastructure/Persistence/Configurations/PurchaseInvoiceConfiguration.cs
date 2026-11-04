@@ -1,4 +1,4 @@
-﻿using MarketApp.Domain.Entity.Purchasing;
+using MarketApp.Domain.Entity.Purchasing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -13,14 +13,16 @@ public class PurchaseInvoiceConfiguration
         {
             table.HasCheckConstraint(
                 "CK_PurchaseInvoices_Status",
-                "\"Status\" IN (1, 2)");
+                "\"Status\" IN (1, 2, 3)");
 
             table.HasCheckConstraint(
                 "CK_PurchaseInvoices_PostedAt",
                 "(\"Status\" = 1 AND \"PostedAtUtc\" IS NULL) OR " +
-                "(\"Status\" = 2 AND \"PostedAtUtc\" IS NOT NULL)");
+                "(\"Status\" IN (2, 3) AND \"PostedAtUtc\" IS NOT NULL)");
         });
 
+        builder.ToTable("PurchaseInvoices", t => t.HasCheckConstraint("CK_PurchaseInvoices_ReceivedAt", "(\"Status\" IN (1, 2) AND \"ReceivedAtUtc\" IS NULL AND \"ReceivedByUserId\" IS NULL) OR (\"Status\" = 3 AND \"ReceivedAtUtc\" IS NOT NULL)"));
+        builder.Property(i => i.ReceivedAtUtc).HasColumnType("timestamp with time zone");
         builder.HasKey(i => i.Id);
 
         builder.Property(i => i.Number)

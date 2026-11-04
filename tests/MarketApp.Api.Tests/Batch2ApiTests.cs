@@ -111,7 +111,7 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync("/api/stock-adjustments", Adjustment())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/stock-adjustments")).StatusCode);
         Role(AppRoles.BranchManager, _manager);
-        Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync("/api/stock-adjustments", Adjustment())).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync("/api/stock-adjustments", Adjustment())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/branches/{_otherBranch}/sales-returns")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync($"/api/branches/{_otherBranch}/sales/{sale.Id}/returns", ReturnRequest(sale))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(ReportUrl(DateTime.UtcNow.AddDays(-1), DateTime.UtcNow).Replace(_branch.ToString(), _otherBranch.ToString()))).StatusCode);

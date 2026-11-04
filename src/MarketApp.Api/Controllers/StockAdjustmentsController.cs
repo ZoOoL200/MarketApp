@@ -5,16 +5,19 @@ using MarketApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace MarketApp.Api.Controllers;
-[ApiController, Route("api/stock-adjustments"), Authorize(Roles = AppRoles.Stakeholder)]
+[ApiController, Route("api/stock-adjustments"), Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder + "," + AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class StockAdjustmentsController(IInventoryOperationsService service, IInventoryOperationsQueries queries) : ControllerBase
+public sealed class StockAdjustmentsController(IInventoryOperationsService service, IInventoryOperationsQueries queries, IStockTransferAccessService access) : ControllerBase
 {
     [HttpPost]
     [ProducesResponseType(typeof(AdjustmentDto), 200)]
     public async Task<IActionResult> Create(CreateAdjustmentDto request, CancellationToken ct)
-        => Ok(await service.AdjustAsync(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!), request, ct));
+    {
+        if (!User.IsInRole(AppRoles.Stakeholder) && !await access.CanOperateLocationAsync(User, request.InventoryLocationId, ct)) return NotFound();
+        return Ok(await service.AdjustAsync(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!), request, ct));
+    }
     [HttpGet]
     [ProducesResponseType(typeof(MarketApp.Application.Common.PagedResult<AdjustmentDto>), 200)]
     public async Task<IActionResult> List([FromQuery] PageQuery page, CancellationToken ct)
-        => Ok(await queries.AdjustmentsAsync(page, ct));
+        => Ok(await queries.AdjustmentsAsync(User, page, ct));
 }

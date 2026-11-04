@@ -1,4 +1,4 @@
-﻿namespace MarketApp.Application.DTOs.Purchases;
+namespace MarketApp.Application.DTOs.Purchases;
 
 public record PurchaseInvoiceLineDto(
     Guid Id,
@@ -27,6 +27,8 @@ public record PurchaseInvoiceDto(
     decimal TotalAmount,
     IReadOnlyList<PurchaseInvoiceLineDto> Lines)
 {
+    public DateTime? ReceivedAtUtc { get; init; }
+    public Guid? ReceivedByUserId { get; init; }
     public string? SupplierName { get; init; }
 
     public string? InventoryLocationName { get; init; }

@@ -12,16 +12,17 @@ namespace MarketApp.Api.Controllers;
 [Route("api/purchase-invoices")]
 [Authorize(
     Policy = "AuthenticatedUser",
-    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class PurchaseInvoicesController : ControllerBase
 {
     private readonly IPurchaseInvoiceService _purchaseService;
+    private readonly IInventoryLocationService _locations;
 
     public PurchaseInvoicesController(
-        IPurchaseInvoiceService purchaseService)
+        IPurchaseInvoiceService purchaseService, IInventoryLocationService locations)
     {
-        _purchaseService = purchaseService;
+        _purchaseService = purchaseService; _locations = locations;
     }
 
     [HttpGet]
@@ -32,6 +33,7 @@ public class PurchaseInvoicesController : ControllerBase
         [FromQuery] PurchaseInvoiceQueryDto query,
         CancellationToken ct)
     {
+        if (!User.IsInRole(AppRoles.Stakeholder)) query.CentralOnly = true;
         return Ok(await _purchaseService.GetPageAsync(query, ct));
     }
 
@@ -44,7 +46,7 @@ public class PurchaseInvoicesController : ControllerBase
             id,
             cancellationToken);
 
-        if (invoice is null)
+        if (invoice is null || (!User.IsInRole(AppRoles.Stakeholder) && (await _locations.GetByIdAsync(invoice.InventoryLocationId, cancellationToken))?.BranchId is not null))
         {
             return NotFound();
         }
@@ -97,6 +99,16 @@ public class PurchaseInvoicesController : ControllerBase
         return Ok(result.Invoice);
     }
 
+    [HttpPost("{id:guid}/receive")]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.WarehouseOperator)]
+    public async Task<ActionResult<PurchaseInvoiceDto>> Receive(Guid id, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var actor)) return Unauthorized();
+        var invoice = await _purchaseService.GetByIdAsync(id, cancellationToken);
+        if (invoice is null || (await _locations.GetByIdAsync(invoice.InventoryLocationId, cancellationToken))?.BranchId is not null) return NotFound();
+        var result = await _purchaseService.ReceiveAsync(id, actor, cancellationToken);
+        return result.Status == PurchaseInvoiceResultStatus.Success ? Ok(result.Invoice) : Failure(result);
+    }
     private ObjectResult Failure(PurchaseInvoiceResult result)
     {
         var statusCode = result.Status switch

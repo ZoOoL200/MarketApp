@@ -1,4 +1,4 @@
-﻿using MarketApp.Application.Common;
+using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
 using MarketApp.Application.DTOs.Purchases;
 
@@ -17,6 +17,8 @@ public interface IPurchaseInvoiceService
     Task<PurchaseInvoiceDto?> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default);
+
+    Task<PurchaseInvoiceResult> ReceiveAsync(Guid id, Guid actorUserId, CancellationToken cancellationToken = default);
 
     Task<PurchaseInvoiceResult> PostAsync(
         Guid id,

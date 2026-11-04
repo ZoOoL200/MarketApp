@@ -1,6 +1,6 @@
-﻿@page "/inventory-locations"
+@page "/inventory-locations"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,WarehouseOperator,BranchManager")]
 @implements IDisposable
 
 @using System.Net
@@ -145,9 +145,8 @@
                                              TValue="Guid?"
                                              @bind-Value="_model.BranchId">
 
-                                    <option value="">
-                                        مخزن مركزي — غير تابع لفرع
-                                    </option>
+                                    @if (_canCentral) { <option value="">مخزن مركزي — غير تابع لفرع</option> }
+                                    else { <option value="">اختر الفرع</option> }
 
                                     @foreach (var branch in _branches.Where(b => b.IsActive))
                                     {
@@ -412,10 +411,13 @@
     private Guid? BranchFilter =>
         Guid.TryParse(_ownerFilter, out var id) ? id : null;
 
+    private bool _canCentral;
     private bool CentralOnly => _ownerFilter == "central";
 
     protected override async Task OnInitializedAsync()
     {
+        var permissions = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+        _canCentral = permissions.IsInRole("Stakeholder") || permissions.IsInRole("WarehouseOperator");
         var state = await AuthenticationState.GetAuthenticationStateAsync();
 
         _sessionKey = state.User

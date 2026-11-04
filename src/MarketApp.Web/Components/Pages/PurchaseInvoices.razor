@@ -1,6 +1,6 @@
 @page "/purchase-invoices"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder,PurchasingManager")]
+@attribute [Authorize(Roles = "Stakeholder,PurchasingManager,WarehouseOperator")]
 @implements IDisposable
 
 @using System.Net
@@ -101,7 +101,7 @@
                     @bind:after="StatusChangedAsync">
                 <option value="">جميع الحالات</option>
                 <option value="Draft">مسودة</option>
-                <option value="Posted">مُرحّلة</option>
+                <option value="Posted">مرحّلة بانتظار الاستلام</option><option value="Received">مستلمة</option>
             </select>
         </div>
 

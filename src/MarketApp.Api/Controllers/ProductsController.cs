@@ -55,7 +55,7 @@ public class ProductsController : ControllerBase
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.Stakeholder)]
+        Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
     public async Task<ActionResult<ProductDto>> Create(
         [FromBody] SaveProductDto request,
         CancellationToken cancellationToken)

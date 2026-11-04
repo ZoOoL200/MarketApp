@@ -53,7 +53,7 @@ Authorization: Bearer {{stakeholderToken}}
 POST {{baseUrl}}/api/stock-transfers/{{transferId}}/ship
 Authorization: Bearer {{warehouseToken}}
 
-### 8. Warehouse alone cannot receive — expected 403
+### 8. Warehouse alone cannot receive into a branch — expected 404
 POST {{baseUrl}}/api/stock-transfers/{{transferId}}/receive
 Authorization: Bearer {{warehouseToken}}
 

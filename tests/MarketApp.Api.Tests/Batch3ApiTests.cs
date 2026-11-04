@@ -103,6 +103,7 @@ public sealed partial class SalesApiTests
         var purchase = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceDto>())!;
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/post", null)).StatusCode);
         Role(AppRoles.WarehouseOperator, _owner);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/receive", null)).StatusCode);
         var transferResponse = await _client.PostAsJsonAsync("/api/stock-transfers", new CreateStockTransferDto { SourceLocationId = warehouse, DestinationLocationId = _location, Lines = [new() { ProductId = _product, Quantity = 3, BaselineUnitPrice = 110 }] });
         Assert.True(transferResponse.IsSuccessStatusCode, await transferResponse.Content.ReadAsStringAsync());
         var transfer = (await transferResponse.Content.ReadFromJsonAsync<StockTransferDto>())!;

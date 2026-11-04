@@ -69,19 +69,20 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
             value.Lines.Add(item);
             if (line.Restock)
             {
-                await ChangeStock(original.ProductId, invoice.InventoryLocationId, line.Quantity, ct, original.PurchaseUnitCostSnapshot, true);
+                var change = await ChangeStock(original.ProductId, invoice.InventoryLocationId, line.Quantity, ct, original.PurchaseUnitCostSnapshot, true);
                 await work.StockMovements.AddAsync(new() { ProductId = original.ProductId, InventoryLocationId = invoice.InventoryLocationId,
-                    MovementType = StockMovementType.SalesReturn, QuantityChange = line.Quantity, SalesReturnLineId = item.Id }, ct);
+                    MovementType = StockMovementType.SalesReturn, QuantityBefore = change.Before, QuantityAfter = change.After, QuantityChange = line.Quantity, SalesReturnLineId = item.Id }, ct);
             }
         }
         await returns.AddAsync(value, ct); await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(value, originals);
     }
-    private async Task ChangeStock(Guid productId, Guid locationId, decimal delta, CancellationToken ct, decimal? receiptCost = null, bool isReturn = false)
+    private async Task<(decimal Before, decimal After)> ChangeStock(Guid productId, Guid locationId, decimal delta, CancellationToken ct, decimal? receiptCost = null, bool isReturn = false)
     {
         var balance = await work.StockBalances.FindAsync(b => b.ProductId == productId && b.InventoryLocationId == locationId,
             trackChanges: true, cancellationToken: ct);
-        var quantity = (balance?.Quantity ?? 0) + delta;
+        var before = balance?.Quantity ?? 0;
+        var quantity = before + delta;
         if (quantity < 0 || quantity > 999999999999999.999m) throw Conflict("Stock adjustment would exceed the permitted stock range.");
         if (balance is null)
         {
@@ -91,6 +92,7 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
         if (delta > 0) await StockCostAccounting.ReceiveAsync(work, balance, delta,
             isReturn ? receiptCost : balance.AveragePurchaseUnitCost, isReturn ? "Sales return" : "Stock adjustment", ct);
         else balance.Quantity = quantity;
+        return (before, balance.Quantity);
     }
     public async Task<AdjustmentDto> AdjustAsync(Guid actorId, CreateAdjustmentDto request, CancellationToken ct = default)
     {
@@ -106,13 +108,13 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
         var location = await work.InventoryLocations.FindAsync(l => l.Id == request.InventoryLocationId && l.IsActive, cancellationToken: ct)
             ?? throw Conflict("Stock location is missing or inactive.");
         if (location.BranchId is Guid branch && !await work.Branches.AnyAsync(b => b.Id == branch && b.IsActive, ct)) throw Conflict("Branch is inactive.");
-        await ChangeStock(request.ProductId, request.InventoryLocationId, request.QuantityChange, ct);
+        var change = await ChangeStock(request.ProductId, request.InventoryLocationId, request.QuantityChange, ct);
         var value = new StockAdjustment { ClientAdjustmentId = request.ClientAdjustmentId, ProductId = request.ProductId,
             InventoryLocationId = request.InventoryLocationId, QuantityChange = request.QuantityChange,
             Reason = request.Reason.Trim(), CreatedByUserId = actorId, RequestHash = hash };
         await repo.AddAsync(value, ct);
         await work.StockMovements.AddAsync(new() { ProductId = request.ProductId, InventoryLocationId = request.InventoryLocationId,
-            MovementType = StockMovementType.Adjustment, QuantityChange = request.QuantityChange, StockAdjustmentId = value.Id }, ct);
+            MovementType = StockMovementType.Adjustment, QuantityBefore = change.Before, QuantityAfter = change.After, QuantityChange = request.QuantityChange, StockAdjustmentId = value.Id }, ct);
         await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(value);
     }

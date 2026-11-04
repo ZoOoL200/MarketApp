@@ -26,7 +26,7 @@ public sealed partial class SalesApiTests
         var locations=await _client.GetFromJsonAsync<PagedResult<InventoryLocationDto>>("/api/inventory-locations");Assert.Equal(_location,Assert.Single(locations!.Items).Id);
         var stock=await _client.GetFromJsonAsync<PagedResult<StockBalanceDto>>("/api/stock/balances");Assert.Equal(1,stock!.TotalCount);Assert.Equal(_location,Assert.Single(stock.Items).InventoryLocationId);
         stock=await _client.GetFromJsonAsync<PagedResult<StockBalanceDto>>($"/api/stock/balances?InventoryLocationId={otherLocation}");Assert.Empty(stock!.Items);
-        Role(AppRoles.WarehouseOperator,_owner);branches=await _client.GetFromJsonAsync<PagedResult<BranchDto>>("/api/branches");Assert.Equal(2,branches!.TotalCount);
+        Role(AppRoles.WarehouseOperator,_owner);branches=await _client.GetFromJsonAsync<PagedResult<BranchDto>>("/api/branches");Assert.Equal(0,branches!.TotalCount);
         Role(AppRoles.SystemAdmin,_owner);Assert.Equal(HttpStatusCode.Forbidden,(await _client.GetAsync("/api/branches")).StatusCode);
     }
     [Theory]
@@ -54,7 +54,7 @@ public sealed partial class SalesApiTests
         Role(AppRoles.Stakeholder+","+AppRoles.BranchManager,_manager);
         Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync($"/api/stock-transfers/{other}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/stock-transfers/{other}/receive",null)).StatusCode);
-        Role(AppRoles.WarehouseOperator,_owner);Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsync($"/api/stock-transfers/{own}/receive",null)).StatusCode);
+        Role(AppRoles.WarehouseOperator,_owner);Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/stock-transfers/{own}/receive",null)).StatusCode);
     }
     [Fact]
     public async Task Operational_roles_are_required_and_sellers_cannot_read_financial_records()

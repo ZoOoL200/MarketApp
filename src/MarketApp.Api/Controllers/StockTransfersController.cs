@@ -71,11 +71,12 @@ public class StockTransfersController : ControllerBase
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.WarehouseOperator)]
+        Roles = AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
     public async Task<ActionResult<StockTransferDto>> Create(
         [FromBody] CreateStockTransferDto request,
         CancellationToken cancellationToken)
     {
+        if (!await _accessService.CanCreateAsync(User, request.SourceLocationId, request.DestinationLocationId, cancellationToken)) return Forbid();
         var result = await _transferService.CreateAsync(
             request,
             cancellationToken);
@@ -96,11 +97,12 @@ public class StockTransfersController : ControllerBase
     [HttpPost("{id:guid}/ship")]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.WarehouseOperator)]
+        Roles = AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
     public async Task<ActionResult<StockTransferDto>> Ship(
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!await _accessService.CanManageSourceAsync(User, id, cancellationToken)) return NotFound();
         return ToActionResult(
             await _transferService.ShipAsync(
                 id,
@@ -110,7 +112,7 @@ public class StockTransfersController : ControllerBase
     [HttpPost("{id:guid}/receive")]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.BranchManager)]
+        Roles = AppRoles.BranchManager + "," + AppRoles.WarehouseOperator)]
     public async Task<ActionResult<StockTransferDto>> Receive(
         Guid id,
         CancellationToken cancellationToken)
@@ -141,11 +143,12 @@ public class StockTransfersController : ControllerBase
     [HttpPost("{id:guid}/cancel")]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.WarehouseOperator)]
+        Roles = AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
     public async Task<ActionResult<StockTransferDto>> Cancel(
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!await _accessService.CanManageSourceAsync(User, id, cancellationToken)) return NotFound();
         return ToActionResult(
             await _transferService.CancelAsync(
                 id,
@@ -162,9 +165,8 @@ public class StockTransfersController : ControllerBase
         [FromBody] RequestStockTransferReturnDto request,
         CancellationToken cancellationToken)
     {
-        // Warehouse operators can arrange returns for all transfers.
-        // Branch managers must be assigned to the destination branch.
-        if (!User.IsInRole(AppRoles.WarehouseOperator)
+        // Either responsible endpoint operator may request a physical return.
+        if (!await _accessService.CanManageSourceAsync(User, id, cancellationToken)
             && !await _accessService.CanManageDestinationAsync(
                 User,
                 id,
@@ -183,11 +185,12 @@ public class StockTransfersController : ControllerBase
     [HttpPost("{id:guid}/confirm-return")]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.WarehouseOperator)]
+        Roles = AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
     public async Task<ActionResult<StockTransferDto>> ConfirmReturn(
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!await _accessService.CanManageSourceAsync(User, id, cancellationToken)) return NotFound();
         return ToActionResult(
             await _transferService.ConfirmReturnAsync(
                 id,
