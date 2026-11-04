@@ -2,8 +2,21 @@ using MarketApp.Web.Components;
 using MarketApp.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    foreach (var address in builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+    {
+        if (!IPAddress.TryParse(address, out var proxy))
+            throw new InvalidOperationException("ReverseProxy:KnownProxies must contain IP addresses.");
+        options.KnownProxies.Add(proxy);
+    }
+});
 
 builder.Services
     .AddRazorComponents()
@@ -161,7 +174,9 @@ builder.Services
     })
     .RedactLoggedHeaders(new[] { "Authorization" });
 
+builder.Services.AddHttpClient<PortalApiClient>(client=>{client.BaseAddress=apiUri;client.Timeout=TimeSpan.FromSeconds(90);client.MaxResponseContentBufferSize=4*1024*1024;}).RedactLoggedHeaders(new[]{"Authorization"});
 var app = builder.Build();
+app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -181,6 +196,7 @@ app.UseAuthorization();
 
 app.UseAntiforgery();
 
+app.MapGet("/health/live", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
 app.MapStaticAssets();
 app.MapRazorPages();
 

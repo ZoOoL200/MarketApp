@@ -102,6 +102,7 @@ public static class ServiceCollectionsExtension
             typeof(GeneralRepository<>));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IPortalQueries, PortalQueries>();
         services.AddScoped<IdentityInitializer>();
 
         services.AddScoped<IIdentityService, IdentityService>();

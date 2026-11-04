@@ -1,5 +1,10 @@
 <Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/tests/">
+    <Project Path="tests/MarketApp.Web.Tests/MarketApp.Web.Tests.csproj" />
+  </Folder>
   <Project Path="src/MarketApp.Api/MarketApp.Api.csproj" />
+  <Project Path="src/MarketApp.Web/MarketApp.Web.csproj" />
   <Project Path="src/MarketApp.Application/MarketApp.Application.csproj" />
   <Project Path="src/MarketApp.Domain/MarketApp.Domain.csproj" />
   <Project Path="src/MarketApp.Infrastructure/MarketApp.Infrastructure.csproj" />

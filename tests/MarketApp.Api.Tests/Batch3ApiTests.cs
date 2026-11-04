@@ -49,14 +49,14 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/auth/reset-password", reset)).StatusCode);
     }
     [Fact]
-    public async Task Management_lists_are_paged_and_stakeholder_only()
+    public async Task Management_lists_enforce_their_page_limits_and_deny_sellers()
     {
         foreach (var route in new[] { "/api/users", "/api/purchase-invoices", "/api/stock-transfers" }) Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(route)).StatusCode);
         Role(AppRoles.Stakeholder, _owner);
         foreach (var route in new[] { "/api/users", "/api/purchase-invoices", "/api/stock-transfers" })
         {
             var response = await _client.GetAsync(route + "?pageSize=1"); Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-            Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync(route + "?pageSize=101")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync(route + "?pageSize=" + (route == "/api/purchase-invoices" ? 201 : 101))).StatusCode);
         }
     }
     [Fact]
@@ -97,11 +97,12 @@ public sealed partial class SalesApiTests
             db.InventoryLocations.Add(new() { Id = warehouse, Name = "Warehouse", Code = "WH" });
             db.Suppliers.Add(new() { Id = supplier, Name = "Supplier", Code = "SUP" }); await db.SaveChangesAsync();
         }
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.PurchasingManager, _owner);
         var created = await _client.PostAsJsonAsync("/api/purchase-invoices", new CreatePurchaseInvoiceDto { SupplierId = supplier, InventoryLocationId = warehouse, InvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow), Lines = [new() { ProductId = _product, Quantity = 5, UnitCost = 80 }] });
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
         var purchase = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceDto>())!;
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/post", null)).StatusCode);
+        Role(AppRoles.WarehouseOperator, _owner);
         var transferResponse = await _client.PostAsJsonAsync("/api/stock-transfers", new CreateStockTransferDto { SourceLocationId = warehouse, DestinationLocationId = _location, Lines = [new() { ProductId = _product, Quantity = 3, BaselineUnitPrice = 110 }] });
         Assert.True(transferResponse.IsSuccessStatusCode, await transferResponse.Content.ReadAsStringAsync());
         var transfer = (await transferResponse.Content.ReadFromJsonAsync<StockTransferDto>())!;
@@ -111,6 +112,7 @@ public sealed partial class SalesApiTests
             Assert.Equal(2, (await db.StockBalances.SingleAsync(b => b.InventoryLocationId == warehouse)).Quantity);
             Assert.Equal(10, (await db.StockBalances.SingleAsync(b => b.InventoryLocationId == _location)).Quantity);
         }
+        Role(AppRoles.BranchManager, _manager);
         var received = await _client.PostAsync($"/api/stock-transfers/{transfer.Id}/receive", null);
         Assert.True(received.IsSuccessStatusCode, await received.Content.ReadAsStringAsync());
         var saleRequest = Request(); await using (var db = NewDb()) saleRequest.Lines[0].PriceRevision = (await db.BranchProductPrices.SingleAsync()).Revision;

@@ -19,6 +19,7 @@ public sealed class InventoryOperationsQueries(AppDbContext db) : IInventoryOper
     public async Task<PagedResult<ReturnDto>> ReturnsAsync(Guid branchId, PageQuery page, CancellationToken ct)
     {
         var q = db.SalesReturns.AsNoTracking().Where(r => r.BranchId == branchId);
+        var term=page.Search?.Trim();if(!string.IsNullOrEmpty(term))q=q.Where(r=>r.Number.Contains(term));
         var count = await q.CountAsync(ct);
         var items = await Page(q.OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id), page)
             .Include(r => r.Lines).ThenInclude(l => l.SalesInvoiceLine).ToListAsync(ct);

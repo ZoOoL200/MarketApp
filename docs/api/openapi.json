@@ -28,7 +28,8 @@
             }
           }
         },
-        "security": []
+        "security": [],
+        "x-required-role-groups": []
       }
     },
     "/health/ready": {
@@ -50,7 +51,12 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/stock-costs": {
@@ -126,7 +132,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/stock-costs/initialize": {
@@ -175,7 +186,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/reports/stakeholder-profit": {
@@ -230,7 +246,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/sales/{saleId}/accounting": {
@@ -288,7 +309,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/sales/{saleId}/lines/{lineId}/purchase-cost": {
@@ -349,7 +375,247 @@
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
+      }
+    },
+    "/api/admin/stakeholders": {
+      "post": {
+        "tags": [
+          "AdminStakeholders"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStakeholderRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStakeholderRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStakeholderRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "SystemAdmin"
+          ]
+        ]
+      },
+      "get": {
+        "tags": [
+          "UserDirectory"
+        ],
+        "parameters": [
+          {
+            "name": "PageNumber",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfUserDetailsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfUserDetailsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfUserDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "SystemAdmin"
+          ]
+        ]
+      }
+    },
+    "/api/auth/profile": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": []
       }
     },
     "/api/auth/login": {
@@ -399,7 +665,8 @@
             }
           }
         },
-        "security": []
+        "security": [],
+        "x-required-role-groups": []
       }
     },
     "/api/auth/refresh": {
@@ -449,7 +716,8 @@
             }
           }
         },
-        "security": []
+        "security": [],
+        "x-required-role-groups": []
       }
     },
     "/api/auth/logout": {
@@ -461,7 +729,8 @@
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "x-required-role-groups": []
       }
     },
     "/api/auth/me": {
@@ -490,7 +759,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": []
       }
     },
     "/api/auth/request-email-verification": {
@@ -519,7 +789,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": []
       }
     },
     "/api/auth/confirm-email": {
@@ -552,7 +823,8 @@
             "description": "No Content"
           }
         },
-        "security": []
+        "security": [],
+        "x-required-role-groups": []
       }
     },
     "/api/auth/forgot-password": {
@@ -602,7 +874,8 @@
             }
           }
         },
-        "security": []
+        "security": [],
+        "x-required-role-groups": []
       }
     },
     "/api/auth/reset-password": {
@@ -635,7 +908,8 @@
             "description": "No Content"
           }
         },
-        "security": []
+        "security": [],
+        "x-required-role-groups": []
       }
     },
     "/api/branches": {
@@ -678,6 +952,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 0,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -701,7 +984,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -748,7 +1040,19 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/branches/{id}": {
@@ -788,7 +1092,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       },
       "put": {
         "tags": [
@@ -846,7 +1159,19 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/expenses": {
@@ -923,7 +1248,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -981,7 +1312,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/expenses/{expenseId}/void": {
@@ -1050,7 +1387,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/sales/{saleId}/returns": {
@@ -1119,7 +1462,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/sales-returns": {
@@ -1196,7 +1545,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/reports/profit": {
@@ -1252,7 +1607,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/product-prices/{productId}": {
@@ -1301,7 +1662,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/product-prices/{productId}/baseline": {
@@ -1370,7 +1737,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/product-prices/{productId}/minimum-selling-price": {
@@ -1439,7 +1815,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/product-prices/{productId}/history": {
@@ -1516,7 +1898,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/categories": {
@@ -1554,7 +1942,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -1601,7 +1994,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/categories/{id}": {
@@ -1641,7 +2039,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       },
       "put": {
         "tags": [
@@ -1699,7 +2102,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       },
       "delete": {
         "tags": [
@@ -1720,7 +2128,12 @@
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/inventory-locations": {
@@ -1771,6 +2184,22 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "CentralOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 0,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1794,7 +2223,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -1841,7 +2279,19 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/inventory-locations/{id}": {
@@ -1881,7 +2331,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       },
       "put": {
         "tags": [
@@ -1939,7 +2398,19 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/manager-profit-shares": {
@@ -1979,7 +2450,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -2017,7 +2493,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/products/{productId}/photos": {
@@ -2066,7 +2547,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -2129,7 +2619,19 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/products/{productId}/photos/{photoId}/content": {
@@ -2161,7 +2663,16 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       }
     },
     "/api/products/{productId}/photos/{photoId}/order": {
@@ -2213,7 +2724,19 @@
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/products/{productId}/photos/{photoId}": {
@@ -2245,7 +2768,19 @@
           "204": {
             "description": "No Content"
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager",
+            "Seller"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/products": {
@@ -2296,6 +2831,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 0,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2319,7 +2863,15 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -2366,7 +2918,18 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/products/{id}": {
@@ -2406,7 +2969,15 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager"
+          ]
+        ]
       },
       "put": {
         "tags": [
@@ -2464,7 +3035,18 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager",
+            "WarehouseOperator",
+            "BranchManager"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/purchase-invoices": {
@@ -2477,7 +3059,7 @@
             "name": "PageNumber",
             "in": "query",
             "schema": {
-              "maximum": 1000000,
+              "maximum": 2147483647,
               "minimum": 1,
               "pattern": "^-?(?:0|[1-9]\\d*)$",
               "type": [
@@ -2491,7 +3073,7 @@
             "name": "PageSize",
             "in": "query",
             "schema": {
-              "maximum": 100,
+              "maximum": 200,
               "minimum": 1,
               "pattern": "^-?(?:0|[1-9]\\d*)$",
               "type": [
@@ -2507,6 +3089,14 @@
             "schema": {
               "maxLength": 200,
               "minLength": 0,
+              "type": "string"
+            }
+          },
+          {
+            "name": "Status",
+            "in": "query",
+            "schema": {
+              "pattern": "^(Draft|Posted)$",
               "type": "string"
             }
           }
@@ -2532,7 +3122,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -2579,7 +3175,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager"
+          ],
+          [
+            "PurchasingManager"
+          ]
+        ]
       }
     },
     "/api/purchase-invoices/{id}": {
@@ -2619,7 +3224,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager"
+          ]
+        ]
       }
     },
     "/api/purchase-invoices/{id}/post": {
@@ -2659,7 +3270,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager"
+          ],
+          [
+            "PurchasingManager"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/catalog": {
@@ -2736,7 +3356,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/catalog/locations": {
@@ -2813,7 +3440,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/catalog/stock": {
@@ -2898,7 +3532,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/sales": {
@@ -2978,7 +3619,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -3053,7 +3701,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/sales/sync": {
@@ -3133,7 +3788,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/sales/reconcile": {
@@ -3213,7 +3875,17 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ],
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/sales/{saleId}": {
@@ -3262,7 +3934,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       }
     },
     "/api/branches/{branchId}/selling-prices/{productId}": {
@@ -3311,7 +3990,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager",
+            "Seller"
+          ]
+        ]
       }
     },
     "/api/stakeholder-expenses": {
@@ -3360,7 +4046,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -3465,7 +4156,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/stakeholder-expenses/{expenseId}": {
@@ -3505,7 +4201,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/stakeholder-expenses/{expenseId}/void": {
@@ -3565,7 +4266,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/stock-adjustments": {
@@ -3614,7 +4320,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -3680,7 +4391,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/stock/balances": {
@@ -3755,7 +4471,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/stock/movements": {
@@ -3830,7 +4553,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/stock-transfers": {
@@ -3898,7 +4628,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -3945,7 +4682,17 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ],
+          [
+            "WarehouseOperator"
+          ]
+        ]
       }
     },
     "/api/stock-transfers/{id}": {
@@ -3985,7 +4732,14 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/stock-transfers/{id}/ship": {
@@ -4025,7 +4779,17 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ],
+          [
+            "WarehouseOperator"
+          ]
+        ]
       }
     },
     "/api/stock-transfers/{id}/receive": {
@@ -4065,7 +4829,17 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ],
+          [
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/stock-transfers/{id}/cancel": {
@@ -4105,7 +4879,17 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ],
+          [
+            "WarehouseOperator"
+          ]
+        ]
       }
     },
     "/api/stock-transfers/{id}/request-return": {
@@ -4165,7 +4949,18 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ],
+          [
+            "WarehouseOperator",
+            "BranchManager"
+          ]
+        ]
       }
     },
     "/api/stock-transfers/{id}/confirm-return": {
@@ -4205,7 +5000,17 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "WarehouseOperator",
+            "BranchManager"
+          ],
+          [
+            "WarehouseOperator"
+          ]
+        ]
       }
     },
     "/api/suppliers": {
@@ -4248,6 +5053,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 0,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4271,7 +5085,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -4318,7 +5138,16 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager"
+          ],
+          [
+            "PurchasingManager"
+          ]
+        ]
       }
     },
     "/api/suppliers/{id}": {
@@ -4358,7 +5187,13 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager"
+          ]
+        ]
       },
       "put": {
         "tags": [
@@ -4416,7 +5251,336 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "PurchasingManager"
+          ],
+          [
+            "PurchasingManager"
+          ]
+        ]
+      }
+    },
+    "/api/transfer-preparation/branches/{branchId}/products/{productId}": {
+      "get": {
+        "tags": [
+          "TransferPreparation"
+        ],
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferBaselineResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferBaselineResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferBaselineResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "WarehouseOperator"
+          ]
+        ]
+      }
+    },
+    "/api/transfer-preparation/source-costs": {
+      "get": {
+        "tags": [
+          "TransferPreparation"
+        ],
+        "parameters": [
+          {
+            "name": "locationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "PageNumber",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfStockCostDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfStockCostDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfStockCostDto"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "WarehouseOperator"
+          ]
+        ]
+      }
+    },
+    "/api/branches/{branchId}/staff": {
+      "get": {
+        "tags": [
+          "UserDirectory"
+        ],
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffLookupDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffLookupDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffLookupDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder",
+            "BranchManager"
+          ]
+        ]
+      }
+    },
+    "/api/users/{id}/operational-roles": {
+      "put": {
+        "tags": [
+          "UserRoles"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOperationalRolesDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOperationalRolesDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOperationalRolesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
+      }
+    },
+    "/api/admin/stakeholders/{id}/operational-roles": {
+      "put": {
+        "tags": [
+          "UserRoles"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOperationalRolesDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOperationalRolesDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOperationalRolesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role-groups": [
+          [
+            "SystemAdmin"
+          ]
+        ]
       }
     },
     "/api/users": {
@@ -4484,7 +5648,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -4531,7 +5700,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/users/{id}/access": {
@@ -4591,7 +5765,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     },
     "/api/users/{id}": {
@@ -4631,7 +5810,12 @@
               }
             }
           }
-        }
+        },
+        "x-required-role-groups": [
+          [
+            "Stakeholder"
+          ]
+        ]
       }
     }
   },
@@ -5479,6 +6663,37 @@
           }
         }
       },
+      "CreateStakeholderRequestDto": {
+        "required": [
+          "userName",
+          "fullName",
+          "email",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "userName": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+          },
+          "fullName": {
+            "maxLength": 150,
+            "minLength": 0,
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 4,
+            "type": "string"
+          }
+        }
+      },
       "CreateStockTransferDto": {
         "required": [
           "lines"
@@ -5546,7 +6761,6 @@
           "fullName",
           "email",
           "password",
-          "role",
           "branchIds"
         ],
         "type": "object",
@@ -5571,12 +6785,26 @@
             "minLength": 4,
             "type": "string"
           },
+          "roles": {
+            "maxItems": 4,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "role": {
-            "type": "string"
+            "maxLength": 64,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "branchIds": {
             "maxItems": 50,
-            "minItems": 1,
             "type": "array",
             "items": {
               "type": "string",
@@ -7041,6 +8269,18 @@
             "items": {
               "$ref": "#/components/schemas/PurchaseInvoiceLineDto"
             }
+          },
+          "supplierName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "inventoryLocationName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7094,6 +8334,18 @@
               "string"
             ],
             "format": "double"
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productSku": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7718,6 +8970,26 @@
           }
         }
       },
+      "StaffLookupDto": {
+        "required": [
+          "id",
+          "fullName",
+          "userName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          }
+        }
+      },
       "StakeholderBranchProfitDto": {
         "required": [
           "branchId",
@@ -8307,6 +9579,18 @@
             "items": {
               "$ref": "#/components/schemas/StockTransferLineDto"
             }
+          },
+          "sourceLocationName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "destinationLocationName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8423,6 +9707,33 @@
           }
         }
       },
+      "TransferBaselineResponse": {
+        "required": [
+          "branchId",
+          "productId",
+          "baselineUnitPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baselineUnitPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "UpdateBranchPriceDto": {
         "required": [
           "reason"
@@ -8453,6 +9764,21 @@
             "maxLength": 500,
             "minLength": 0,
             "type": "string"
+          }
+        }
+      },
+      "UpdateOperationalRolesDto": {
+        "required": [
+          "roles"
+        ],
+        "type": "object",
+        "properties": {
+          "roles": {
+            "maxItems": 2,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -8594,6 +9920,12 @@
       "name": "Accounting"
     },
     {
+      "name": "AdminStakeholders"
+    },
+    {
+      "name": "UserDirectory"
+    },
+    {
       "name": "Auth"
     },
     {
@@ -8646,6 +9978,12 @@
     },
     {
       "name": "Suppliers"
+    },
+    {
+      "name": "TransferPreparation"
+    },
+    {
+      "name": "UserRoles"
     },
     {
       "name": "Users"

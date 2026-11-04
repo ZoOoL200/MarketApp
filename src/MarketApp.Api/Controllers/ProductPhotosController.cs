@@ -14,7 +14,7 @@ namespace MarketApp.Api.Controllers;
 [Authorize(
     Policy = "AuthenticatedUser",
     Roles = AppRoles.Stakeholder + ","
-        + AppRoles.PurchasingManager + ","
+        + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator + ","
         + AppRoles.BranchManager + ","
         + AppRoles.Seller)]
 public class ProductPhotosController(

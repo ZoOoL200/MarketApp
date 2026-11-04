@@ -1,0 +1,4 @@
+@page "/branch-expenses"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@attribute [Authorize(Roles="Stakeholder,BranchManager")]
+<PageTitle>مصروفات الفروع | ماركت</PageTitle><h1>مصروفات الفروع</h1><ExpenseWorkspace OwnerLedger="false"/>

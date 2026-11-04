@@ -1,4 +1,4 @@
-﻿using MarketApp.Application.Common;
+using MarketApp.Application.Common;
 using MarketApp.Application.Common.Result;
 using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Products;
@@ -12,7 +12,7 @@ namespace MarketApp.Api.Controllers;
 [Route("api/products")]
 [Authorize(
     Policy = "AuthenticatedUser",
-    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class ProductsController : ControllerBase
 {

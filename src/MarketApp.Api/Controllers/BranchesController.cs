@@ -1,4 +1,4 @@
-﻿using MarketApp.Application.Common;
+using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
 using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Branches;
@@ -12,15 +12,17 @@ namespace MarketApp.Api.Controllers;
 [Route("api/branches")]
 [Authorize(
     Policy = "AuthenticatedUser",
-    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator + "," + AppRoles.BranchManager + "," + AppRoles.Seller)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class BranchesController : ControllerBase
 {
     private readonly IBranchService _branchService;
+    private readonly IPortalQueries _queries;
 
-    public BranchesController(IBranchService branchService)
+    public BranchesController(IBranchService branchService,IPortalQueries queries)
     {
         _branchService = branchService;
+        _queries=queries;
     }
 
     [HttpGet]
@@ -28,8 +30,8 @@ public class BranchesController : ControllerBase
         [FromQuery] BranchQueryDto query,
         CancellationToken cancellationToken)
     {
-        var page = await _branchService.GetPageAsync(
-            query,
+        var page = await _queries.BranchesAsync(
+            User,query,
             cancellationToken);
 
         return Ok(page);
@@ -40,8 +42,8 @@ public class BranchesController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        var branch = await _branchService.GetByIdAsync(
-            id,
+        var branch = await _queries.BranchAsync(
+            User,id,
             cancellationToken);
 
         if (branch is null)

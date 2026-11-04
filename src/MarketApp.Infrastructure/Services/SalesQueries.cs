@@ -51,6 +51,8 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
     public async Task<PagedResult<SaleDto>> SalesAsync(Guid branchId, Guid? sellerId, PageQuery page, CancellationToken ct)
     {
         var q = db.SalesInvoices.AsNoTracking().Where(s => s.BranchId == branchId && (sellerId == null || s.SoldByUserId == sellerId));
+        var term=page.Search?.Trim();
+        if(!string.IsNullOrEmpty(term))q=q.Where(s=>s.Number.Contains(term));
         var count = await q.CountAsync(ct);
         var items = await Page(q.OrderByDescending(s => s.SoldAtUtc).ThenBy(s => s.Id), page).Include(s => s.Lines).ToListAsync(ct);
         return new(items.Select(SalesService.ToDto).ToList(), count, page.PageNumber, page.PageSize);

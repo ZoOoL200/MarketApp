@@ -1,4 +1,4 @@
-﻿namespace MarketApp.Application.DTOs.StockTransfers;
+namespace MarketApp.Application.DTOs.StockTransfers;
 
 public record StockTransferLineDto(
     Guid Id,
@@ -22,4 +22,8 @@ public record StockTransferDto(
     DateTime? ReturnRequestedAtUtc,
     DateTime? ReturnedAtUtc,
     decimal TotalBaselineAmount,
-    IReadOnlyList<StockTransferLineDto> Lines);
+    IReadOnlyList<StockTransferLineDto> Lines)
+{
+    public string? SourceLocationName {get;init;}
+    public string? DestinationLocationName {get;init;}
+}

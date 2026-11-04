@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace MarketApp.Web.Pages.Media;
 
-[Authorize(Roles = "Stakeholder")]
+[Authorize(Roles = "Stakeholder,PurchasingManager,WarehouseOperator,BranchManager")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class ProductPhotoModel(
     ProductsApiClient productsApi) : PageModel

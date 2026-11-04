@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using MarketApp.Application.Common.Results;
 using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Users;
@@ -10,7 +10,7 @@ namespace MarketApp.Api.Controllers;
 
 [ApiController]
 [Route("api/admin/stakeholders")]
-[Authorize(Roles = AppRoles.SystemAdmin)]
+[Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.SystemAdmin)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AdminStakeholdersController : ControllerBase
 {

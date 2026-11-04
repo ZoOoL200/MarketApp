@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Users;
 using MarketApp.Application.Interfaces.Services;
@@ -22,7 +22,7 @@ public sealed class UserRolesController : ControllerBase
     }
 
     [HttpPut("users/{id:guid}/operational-roles")]
-    [Authorize(Roles = AppRoles.Stakeholder)]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
     [ProducesResponseType(
         typeof(UserDetailsDto),
         StatusCodes.Status200OK)]
@@ -50,7 +50,7 @@ public sealed class UserRolesController : ControllerBase
     }
 
     [HttpPut("admin/stakeholders/{id:guid}/operational-roles")]
-    [Authorize(Roles = AppRoles.SystemAdmin)]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.SystemAdmin)]
     [ProducesResponseType(
         typeof(UserDetailsDto),
         StatusCodes.Status200OK)]

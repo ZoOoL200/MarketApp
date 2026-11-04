@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using MarketApp.Application.Common;
 using MarketApp.Application.Common.Exceptions;
 using MarketApp.Application.Common.Security;
@@ -53,6 +53,7 @@ public sealed class StockTransferAccessService
             .ThenBy(transfer => transfer.Id)
             .Skip((page.PageNumber - 1) * page.PageSize)
             .Take(page.PageSize)
+            .Include(transfer => transfer.SourceLocation).Include(transfer => transfer.DestinationLocation)
             .Include(transfer => transfer.Lines)
             .ToListAsync(cancellationToken);
 
@@ -71,6 +72,7 @@ public sealed class StockTransferAccessService
         CancellationToken cancellationToken = default)
     {
         var transfer = await VisibleTransfers(user)
+            .Include(item => item.SourceLocation).Include(item => item.DestinationLocation)
             .Include(item => item.Lines)
             .SingleOrDefaultAsync(
                 item => item.Id == transferId,
@@ -181,6 +183,6 @@ public sealed class StockTransferAccessService
             transfer.ReturnRequestedAtUtc,
             transfer.ReturnedAtUtc,
             lines.Sum(line => line.BaselineAmount),
-            lines);
+            lines) {SourceLocationName=transfer.SourceLocation?.Name,DestinationLocationName=transfer.DestinationLocation?.Name};
     }
 }

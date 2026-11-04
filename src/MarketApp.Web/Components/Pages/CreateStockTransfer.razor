@@ -1,6 +1,6 @@
-﻿@page "/stock-transfers/new"
+@page "/stock-transfers/new"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "WarehouseOperator")]
 @implements IDisposable
 
 @using System.ComponentModel.DataAnnotations

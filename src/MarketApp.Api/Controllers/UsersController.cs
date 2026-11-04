@@ -9,7 +9,7 @@ namespace MarketApp.Api.Controllers;
 
 [ApiController]
 [Route("api/users")]
-[Authorize(Roles = AppRoles.Stakeholder)]
+[Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class UsersController : ControllerBase
 {
@@ -23,8 +23,8 @@ public class UsersController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(MarketApp.Application.Common.PagedResult<MarketApp.Application.DTOs.Users.UserDetailsDto>), 200)]
-    public async Task<IActionResult> List([FromQuery] MarketApp.Application.DTOs.Sales.PageQuery page, CancellationToken ct)
-        => Ok(await _userManagementService.GetPageAsync(page.PageNumber, page.PageSize, ct));
+    public async Task<IActionResult> List([FromQuery] MarketApp.Application.DTOs.Sales.PageQuery page, [FromServices] IPortalQueries queries, CancellationToken ct)
+        => Ok(await queries.UsersAsync(page, false, ct));
 
     [HttpPut("{id:guid}/access")]
     [ProducesResponseType(typeof(MarketApp.Application.DTOs.Users.UserDetailsDto), 200)]

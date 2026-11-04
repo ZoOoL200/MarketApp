@@ -30,6 +30,14 @@ public class AuthController : ControllerBase
         _passwordRecoveryService = passwordRecoveryService;
     }
 
+    [Authorize(Policy="AuthenticatedUser"),HttpGet("profile")]
+    [ProducesResponseType(typeof(MarketApp.Application.DTOs.Users.UserDetailsDto), 200)]
+    public async Task<IActionResult> Profile([FromServices]IUserManagementService users,CancellationToken ct)
+    {
+        if(!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id))return Unauthorized();
+        return Ok(await users.GetByIdAsync(id,ct));
+    }
+
     [AllowAnonymous]
     [EnableRateLimiting("Authentication")]
     [HttpPost("login")]

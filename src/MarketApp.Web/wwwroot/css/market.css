@@ -1,4 +1,4 @@
-﻿:root {
+:root {
     color-scheme: light;
     --market-bg: #f5f7f8;
     --market-surface: #ffffff;
@@ -1472,3 +1472,16 @@ a {
         flex-direction: column;
     }
 }
+/* Responsive management workspaces */
+.portal-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:18px;margin:18px 0}
+.purchase-panel label,.portal-picker label{display:block;margin:12px 0;font-weight:600}
+.purchase-panel input:not([type=checkbox]),.purchase-panel select,.purchase-panel textarea,.portal-picker input,.login-card input{display:block;width:100%;max-width:620px;border:1px solid var(--market-border);border-radius:10px;padding:10px 12px;background:#fff;color:var(--market-text);min-height:44px}
+.purchase-panel input[type=number]{font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+.portal-checkbox{display:inline-flex!important;align-items:center;gap:8px;margin-inline-end:20px!important}.portal-checkbox input{width:18px;height:18px;accent-color:var(--market-primary)}
+.portal-options{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.portal-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:16px;margin:24px 0}.portal-metrics>div{background:var(--market-surface);border:1px solid var(--market-border);padding:20px;border-radius:16px;color:var(--market-muted)}.portal-metrics strong{display:block;font-size:1.65rem;color:var(--market-text);margin-top:8px;font-variant-numeric:tabular-nums}
+.portal-card-link{text-decoration:none;color:var(--market-text);transition:border-color .2s,box-shadow .2s}.portal-card-link:hover{border-color:var(--market-primary);box-shadow:0 8px 24px #123a3210}.portal-card-link span{color:var(--market-primary);font-weight:700}
+fieldset.purchase-panel{min-width:0}.purchase-panel fieldset{border:0;padding:0}.purchase-panel .market-button{margin:8px 0 8px 8px}.purchase-table th{white-space:nowrap}.purchase-table td{vertical-align:middle}.purchase-table input{min-width:110px;max-width:170px}
+.validation-message,.validation-summary-errors{color:var(--market-danger)}.market-sidebar{max-height:100dvh;overflow-y:auto}.market-nav-link{border-radius:10px}
+@media(max-width:800px){.market-sidebar{max-height:none}.market-navigation{display:flex;overflow-x:auto;flex-wrap:nowrap;gap:8px;padding-bottom:10px}.market-nav-link{white-space:nowrap;flex-shrink:0}.portal-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.market-content{padding:18px}.purchase-panel{padding:16px}.portal-form-grid{grid-template-columns:1fr}}
+@media print{.market-sidebar,.market-topbar,button,.portal-picker{display:none!important}.market-app{display:block}.market-content{padding:0}.purchase-table-wrap{overflow:visible}}

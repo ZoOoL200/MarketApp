@@ -1,6 +1,6 @@
-﻿@page "/stock-transfers"
+@page "/stock-transfers"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,WarehouseOperator,BranchManager")]
 @implements IDisposable
 
 @using System.Net
@@ -39,10 +39,10 @@
                 تحديث
             </button>
 
-            <a href="/stock-transfers/new"
+            <AuthorizeView Roles="WarehouseOperator"><a href="/stock-transfers/new"
                class="market-button">
                 تحويل جديد
-            </a>
+            </a></AuthorizeView>
         </div>
     </header>
 

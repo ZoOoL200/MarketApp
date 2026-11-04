@@ -53,7 +53,7 @@ public class BranchProductPricesController : ControllerBase
         return Ok(price);
     }
 
-    [Authorize(Roles = AppRoles.Stakeholder)]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
     [HttpPut("{productId:guid}/baseline")]
     [ProducesResponseType(typeof(MarketApp.Application.DTOs.Pricing.BranchProductPriceDto), 200)]
     public async Task<IActionResult> SetBaseline(

@@ -1,4 +1,4 @@
-﻿@implements IDisposable
+@implements IDisposable
 
 @using System.Net
 @using System.Text.Json
@@ -92,7 +92,7 @@
                 @StatusText(_invoice.Status)
             </span>
 
-            @if (_invoice.Status == "Draft")
+            @if (_invoice.Status == "Draft" && _canPost)
             {
                 <p class="market-muted">
                     هذه الفاتورة مسودة؛ لم تُضف كمياتها إلى المخزون بعد.
@@ -216,7 +216,7 @@
             </table>
         </div>
 
-        @if (_invoice.Status == "Draft")
+        @if (_invoice.Status == "Draft" && _canPost)
         {
             <section class="purchase-panel">
                 <h2>ترحيل واستلام المخزون</h2>
@@ -350,6 +350,7 @@
 </section>
 
 @code {
+    private bool _canPost;
     [Parameter]
     public Guid InvoiceId { get; set; }
 
@@ -378,6 +379,7 @@
     {
         var state = await AuthenticationState
             .GetAuthenticationStateAsync();
+        _canPost = state.User.IsInRole("PurchasingManager");
 
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;

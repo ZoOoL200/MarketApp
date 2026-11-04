@@ -1,6 +1,6 @@
-﻿@page "/suppliers"
+@page "/suppliers"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,PurchasingManager")]
 @implements IDisposable
 
 @using System.Net
@@ -36,12 +36,12 @@
                 تحديث
             </button>
 
-            <button type="button"
+            <AuthorizeView Roles="PurchasingManager"><button type="button"
                     class="market-button"
                     disabled="@(_busy || !_loaded || _showForm)"
                     @onclick="StartCreate">
                 إضافة مورد
-            </button>
+            </button></AuthorizeView>
         </div>
     </header>
 
@@ -318,12 +318,12 @@
                             </div>
                         </dl>
 
-                        <button type="button"
+                        <AuthorizeView Roles="PurchasingManager"><button type="button"
                                 class="market-button market-button-secondary"
                                 disabled="@(_busy || _showForm)"
                                 @onclick="() => StartEdit(supplier)">
                             تعديل البيانات والحالة
-                        </button>
+                        </button></AuthorizeView>
                     </article>
                 }
             </div>

@@ -1,4 +1,5 @@
-﻿using System.Text;
+using Microsoft.Extensions.Configuration;
+using System.Text;
 using MarketApp.Application.DTOs.Authentication;
 using MarketApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Identity;
@@ -10,13 +11,15 @@ public class EmailVerificationService : IEmailVerificationService
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IApplicationEmailSender _emailSender;
+    private readonly IConfiguration? _configuration;
 
     public EmailVerificationService(
         UserManager<ApplicationUser> userManager,
-        IApplicationEmailSender emailSender)
+        IApplicationEmailSender emailSender,IConfiguration? configuration=null)
     {
         _userManager = userManager;
         _emailSender = emailSender;
+        _configuration=configuration;
     }
 
     public async Task RequestAsync(
@@ -57,6 +60,9 @@ public class EmailVerificationService : IEmailVerificationService
 
             If you did not request this message, you can ignore it.
             """;
+
+        var link=AccountEmailLink.Create(_configuration,"account/confirm-email",user.Id,encodedToken);
+        if(link is not null)body=$"لـتأكيد البريد الإلكتروني في ماركت، افتح الرابط التالي:\n\n{link}\n\nتنتهي صلاحية الرابط بعد ساعة. إذا لم تطلب الرسالة فتجاهلها.";
 
         await _emailSender.SendAsync(
             user.Email,

@@ -1,3 +1,4 @@
+using MarketApp.Application.Extensions;
 using MarketApp.Api.Configuration;
 using MarketApp.Api.Documentation;
 using Microsoft.Extensions.Configuration;
@@ -118,6 +119,10 @@ public sealed partial class SalesApiTests : IDisposable
             services.AddScoped<AppDbContext>(_ => NewDb());
             services.AddScoped(typeof(IGeneralRepository<>), typeof(GeneralRepository<>));
             services.AddScoped<IUnitOfWork, UnitOfWork>();
+            services.ApplicationServices();
+            services.AddScoped<IPortalQueries, PortalQueries>();
+            services.AddScoped<IStockTransferAccessService, StockTransferAccessService>();
+            services.AddScoped<IUserRoleService, UserRoleService>();
             services.AddScoped<ISalesService, SalesService>();
             services.AddScoped<IStakeholderExpenseService, StakeholderExpenseService>();
             services.AddScoped<IStakeholderExpenseQueries, StakeholderExpenseQueries>();
@@ -442,7 +447,7 @@ public sealed partial class SalesApiTests : IDisposable
         {
             var role = Request.Headers["X-Test-Role"].ToString(); var user = Request.Headers["X-Test-User"].ToString();
             if (role.Length == 0) return Task.FromResult(AuthenticateResult.NoResult());
-            var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, user), new Claim(ClaimTypes.Role, role) }, Scheme.Name);
+            var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, user) }.Concat(role.Split(',').Select(r=>new Claim(ClaimTypes.Role,r))), Scheme.Name);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
         }
     }

@@ -1,4 +1,4 @@
-﻿@using MarketApp.Web.Components.Shared
+@using MarketApp.Web.Components.Shared
 @using Microsoft.AspNetCore.Components.Web
 @inherits LayoutComponentBase
 @using Microsoft.AspNetCore.Components.Authorization
@@ -14,7 +14,7 @@
 
             <div>
                 <strong>ماركت</strong>
-                <small>بوابة المالك</small>
+                <small>بوابة الإدارة</small>
             </div>
         </a>
 
@@ -30,7 +30,7 @@
                             <bdi>
                                 @(authentication.User
                                     .FindFirst("market:full_name")?.Value
-                                    ?? "حساب المالك")
+                                    ?? "حساب المستخدم")
                             </bdi>
                         </strong>
 
@@ -54,7 +54,7 @@
                 </Authorized>
 
                 <NotAuthorized>
-                    <span class="market-muted">بوابة المالك</span>
+                    <span class="market-muted">بوابة الإدارة</span>
 
                     <a href="/account/login"
                        class="market-button"

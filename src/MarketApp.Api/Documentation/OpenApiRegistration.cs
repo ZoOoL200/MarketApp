@@ -1,11 +1,27 @@
 using Microsoft.OpenApi;
+using Microsoft.AspNetCore.Authorization;
+using System.Text.Json;
 namespace MarketApp.Api.Documentation;
 
 public static class OpenApiRegistration
 {
     public static IServiceCollection AddMarketOpenApi(this IServiceCollection services)
     {
-        return services.AddOpenApi(options => options.AddDocumentTransformer((document, context, ct) =>
+        return services.AddOpenApi(options => options.AddOperationTransformer((operation, context, ct) =>
+        {
+            var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+            var anonymous = metadata.OfType<IAllowAnonymous>().Any();
+            var authorization = metadata.OfType<IAuthorizeData>().ToArray();
+            var groups = anonymous ? Array.Empty<string[]>() : authorization
+                .Where(x => !string.IsNullOrWhiteSpace(x.Roles))
+                .Select(x => x.Roles!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToArray();
+            // The configured default/fallback requires Stakeholder when no explicit policy is present.
+            if (!anonymous && (authorization.Length == 0 || authorization.Any(x => string.IsNullOrEmpty(x.Roles) && string.IsNullOrEmpty(x.Policy))))
+                groups = groups.Append(new[] { "Stakeholder" }).ToArray();
+            operation.Extensions ??= new Dictionary<string, IOpenApiExtension>();
+            operation.Extensions["x-required-role-groups"] = new JsonNodeExtension(JsonSerializer.SerializeToNode(groups)!);
+            return Task.CompletedTask;
+        }).AddDocumentTransformer((document, context, ct) =>
         {
             document.Info.Title = "MarketApp API";
             document.Info.Version = "v1";

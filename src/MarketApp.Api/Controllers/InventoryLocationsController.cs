@@ -1,4 +1,4 @@
-﻿using MarketApp.Application.Common;
+using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
 using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.InventoryLocations;
@@ -12,16 +12,18 @@ namespace MarketApp.Api.Controllers;
 [Route("api/inventory-locations")]
 [Authorize(
     Policy = "AuthenticatedUser",
-    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator + "," + AppRoles.BranchManager + "," + AppRoles.Seller)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class InventoryLocationsController : ControllerBase
 {
     private readonly IInventoryLocationService _locationService;
+    private readonly IPortalQueries _queries;
 
     public InventoryLocationsController(
-        IInventoryLocationService locationService)
+        IInventoryLocationService locationService,IPortalQueries queries)
     {
         _locationService = locationService;
+        _queries=queries;
     }
 
     [HttpGet]
@@ -29,8 +31,8 @@ public class InventoryLocationsController : ControllerBase
         [FromQuery] InventoryLocationQueryDto query,
         CancellationToken cancellationToken)
     {
-        var page = await _locationService.GetPageAsync(
-            query,
+        var page = await _queries.LocationsAsync(
+            User,query,
             cancellationToken);
 
         return Ok(page);
@@ -41,8 +43,8 @@ public class InventoryLocationsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        var location = await _locationService.GetByIdAsync(
-            id,
+        var location = await _queries.LocationAsync(
+            User,id,
             cancellationToken);
 
         if (location is null)

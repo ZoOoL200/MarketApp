@@ -1,6 +1,6 @@
-﻿@page "/stock-transfers/{Id:guid}"
+@page "/stock-transfers/{Id:guid}"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,WarehouseOperator,BranchManager")]
 
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components

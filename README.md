@@ -1,3 +1,5 @@
+> **Current API + Web update:** [installation and verification](docs/completion/README.md), [endpoint tables](docs/api/reference.md), [browser-readable tables](docs/api/endpoints.html), [workflow diagrams](docs/api/usage-guide.md).
+
 # MarketApp API — Batch 1 sales
 
 This project includes Batches 1–3 plus corrected sale-cost snapshots, stakeholder/branch profit reports, branch expenses, and accepted-return rules. Stakeholder rent and other spending now have a [standalone expense register](docs/stakeholder-expenses-update.md) with no profit deduction. Start with [the profit update](docs/profit-accounting-update.md) and [the current API usage guide](docs/api/usage-guide.md). Batch-specific documents describe their original delivery; percentage profit sharing and damaged returns described in earlier batches are superseded by this update.

@@ -1,6 +1,6 @@
-﻿@page "/products"
+@page "/products"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,PurchasingManager,WarehouseOperator,BranchManager")]
 @implements IDisposable
 
 @using System.Net
@@ -36,11 +36,11 @@
         تحديث القائمة
     </button>
 
-    <a href="/products/new"
+    <AuthorizeView Roles="Stakeholder"><a href="/products/new"
        class="market-button"
        data-enhance-nav="false">
         إضافة منتج
-    </a>
+    </a></AuthorizeView>
 </div>
 
 <form class="products-search"
@@ -163,11 +163,11 @@ else if (_page is not null)
                         <bdi dir="ltr">@product.Sku</bdi>
                     </p>
 
-                    <a href="@($"/products/{product.Id}/edit")"
+                    <AuthorizeView Roles="Stakeholder"><a href="@($"/products/{product.Id}/edit")"
                        class="market-button market-button-secondary product-edit-link"
                        data-enhance-nav="false">
                         تعديل المنتج
-                    </a>
+                    </a></AuthorizeView>
                 </div>
             </article>
         }

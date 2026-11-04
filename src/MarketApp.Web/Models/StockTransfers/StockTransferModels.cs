@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 namespace MarketApp.Web.Models.StockTransfers;
 
@@ -24,7 +24,11 @@ public sealed record StockTransferItem(
     DateTime? ReturnRequestedAtUtc,
     DateTime? ReturnedAtUtc,
     decimal TotalBaselineAmount,
-    IReadOnlyList<StockTransferLineItem> Lines);
+    IReadOnlyList<StockTransferLineItem> Lines)
+{
+    public string? SourceLocationName {get;init;}
+    public string? DestinationLocationName {get;init;}
+}
 
 public sealed record StockTransferPage(
     IReadOnlyList<StockTransferItem> Items,

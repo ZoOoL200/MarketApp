@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using MarketApp.Web.Models.Authentication;
@@ -7,6 +7,13 @@ namespace MarketApp.Web.Services;
 
 public sealed class AuthApiClient(HttpClient httpClient)
 {
+    public async Task<bool> AccountActionAsync(string action,object body,CancellationToken ct=default)
+    {
+        if(action is not ("forgot-password" or "reset-password" or "confirm-email"))throw new ArgumentOutOfRangeException(nameof(action));
+        using var response=await httpClient.PostAsJsonAsync("api/auth/"+action,body,ct);
+        if(response.StatusCode==HttpStatusCode.BadRequest)return false;
+        response.EnsureSuccessStatusCode();return true;
+    }
     public async Task<LoginResponse?> LoginAsync(
         LoginRequest request,
         CancellationToken cancellationToken = default)
@@ -83,7 +90,7 @@ public sealed class AuthApiClient(HttpClient httpClient)
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
-            $"api/users/{userId}");
+            "api/auth/profile");
 
         request.Headers.Authorization =
             new AuthenticationHeaderValue("Bearer", accessToken);

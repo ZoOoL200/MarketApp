@@ -1,0 +1,4 @@
+@if(!string.IsNullOrEmpty(Error)){<div class="categories-alert categories-alert-error" role="alert">@Error</div>}
+@if(!string.IsNullOrEmpty(Success)){<div class="categories-alert categories-alert-success" role="status">@Success</div>}
+@if(Busy){<p role="status">جارٍ التحميل…</p>}
+@code{[Parameter]public string? Error{get;set;}[Parameter]public string? Success{get;set;}[Parameter]public bool Busy{get;set;}}

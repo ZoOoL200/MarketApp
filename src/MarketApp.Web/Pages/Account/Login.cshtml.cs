@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Security.Claims;
 using MarketApp.Web.Models.Authentication;
@@ -72,9 +72,7 @@ public sealed class LoginModel(
                 return Page();
             }
 
-            if (!user.Roles.Contains(
-                    "Stakeholder",
-                    StringComparer.Ordinal))
+            if (!PortalRoles.CanEnter(user.Roles))
             {
                 await authApi.LogoutAsync(
                     login.AccessToken,
@@ -82,7 +80,7 @@ public sealed class LoginModel(
 
                 ModelState.AddModelError(
                     string.Empty,
-                    "يرجى تسجيل الدخول باستخدام حساب المالك.");
+                    "هذا الحساب لا يملك صلاحية الدخول إلى بوابة الإدارة.");
 
                 return Page();
             }
@@ -152,16 +150,6 @@ public sealed class LoginModel(
                 ExpiresUtc = WebSessionStore.GetSessionExpiry(
                     login.SessionExpiresAtUtc)
             };
-
-            properties.StoreTokens(
-                new[]
-                {
-                    new AuthenticationToken
-                    {
-                        Name = "access_token",
-                        Value = login.AccessToken
-                    }
-                });
 
             await HttpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,

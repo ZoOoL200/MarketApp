@@ -1,0 +1,4 @@
+@page "/stakeholder-expenses"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@attribute [Authorize(Roles="Stakeholder")]
+<PageTitle>مصروفات المالك | ماركت</PageTitle><h1>مصروفات المالك</h1><ExpenseWorkspace OwnerLedger="true"/>

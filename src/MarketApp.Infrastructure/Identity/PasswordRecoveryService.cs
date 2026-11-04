@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Configuration;
+using System.ComponentModel.DataAnnotations;
 using System.Text;
 using MarketApp.Application.DTOs.Authentication;
 using MarketApp.Application.Interfaces.Services;
@@ -12,15 +13,17 @@ public class PasswordRecoveryService : IPasswordRecoveryService
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IApplicationEmailSender _emailSender;
+    private readonly IConfiguration? _configuration;
     private readonly ILogger<PasswordRecoveryService> _logger;
 
     public PasswordRecoveryService(
         UserManager<ApplicationUser> userManager,
         IApplicationEmailSender emailSender,
-        ILogger<PasswordRecoveryService> logger)
+        ILogger<PasswordRecoveryService> logger,IConfiguration? configuration=null)
     {
         _userManager = userManager;
         _emailSender = emailSender;
+        _configuration=configuration;
         _logger = logger;
     }
 
@@ -64,6 +67,9 @@ public class PasswordRecoveryService : IPasswordRecoveryService
             If you did not request this, ignore this message.
             Your password has not been changed.
             """;
+
+        var link=AccountEmailLink.Create(_configuration,"account/reset-password",user.Id,encodedToken);
+        if(link is not null)body=$"لـإعادة تعيين كلمة المرور في ماركت، افتح الرابط التالي:\n\n{link}\n\nتنتهي صلاحية الرابط بعد ساعة. إذا لم تطلب الرسالة فتجاهلها.";
 
         try
         {
@@ -127,6 +133,9 @@ public class PasswordRecoveryService : IPasswordRecoveryService
             decodedToken,
             request.NewPassword);
 
-        return result.Succeeded;
+        if(!result.Succeeded)return false;
+        await _userManager.ResetAccessFailedCountAsync(user);
+        if(_userManager.SupportsUserLockout)await _userManager.SetLockoutEndDateAsync(user,null);
+        return true;
     }
 }

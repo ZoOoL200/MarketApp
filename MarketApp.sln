@@ -1,3 +1,4 @@
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.10.12217.157
@@ -21,6 +22,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketApp.Api.Tests", "tests\MarketApp.Api.Tests\MarketApp.Api.Tests.csproj", "{D272785F-E65A-4B1F-B1C6-3F0673936534}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketApp.Web", "src\MarketApp.Web\MarketApp.Web.csproj", "{C713A162-788F-160E-075E-CFDB9DC6E86B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketApp.Web.Tests", "tests\MarketApp.Web.Tests\MarketApp.Web.Tests.csproj", "{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -128,6 +131,18 @@ Global
 		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|x64.Build.0 = Release|Any CPU
 		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|x86.ActiveCfg = Release|Any CPU
 		{C713A162-788F-160E-075E-CFDB9DC6E86B}.Release|x86.Build.0 = Release|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Debug|x64.Build.0 = Debug|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Debug|x86.Build.0 = Debug|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Release|x64.ActiveCfg = Release|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Release|x64.Build.0 = Release|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Release|x86.ActiveCfg = Release|Any CPU
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -140,6 +155,7 @@ Global
 		{0C616C26-6E1A-4F57-8FB3-5A7897F2847D} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{2BB2D4A3-29D4-42C1-AB64-557A99456693} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{D272785F-E65A-4B1F-B1C6-3F0673936534} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{5EDDD2B8-B49E-43B6-B253-EA7327A0FFD5} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {1D1BC9E6-009C-4CF2-B2CA-838C12DCD179}

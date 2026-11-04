@@ -1,12 +1,12 @@
-﻿@inject NavigationManager Navigation
-
-<p>جارٍ الانتقال إلى صفحة تسجيل الدخول...</p>
-
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider Authentication
+<p>جارٍ الانتقال...</p>
 @code {
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        Navigation.NavigateTo(
-            "/account/login",
-            forceLoad: true);
+        var state = await Authentication.GetAuthenticationStateAsync();
+        Navigation.NavigateTo(state.User.Identity?.IsAuthenticated == true
+            ? "/access-denied"
+            : "/account/login?returnUrl=" + Uri.EscapeDataString(new Uri(Navigation.Uri).PathAndQuery), forceLoad: true);
     }
 }

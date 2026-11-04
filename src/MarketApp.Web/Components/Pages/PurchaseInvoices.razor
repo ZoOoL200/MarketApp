@@ -1,6 +1,6 @@
-﻿@page "/purchase-invoices"
+@page "/purchase-invoices"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,PurchasingManager")]
 @implements IDisposable
 
 @using System.Net
@@ -36,10 +36,10 @@
                 تحديث
             </button>
 
-            <a href="/purchase-invoices/new"
+            <AuthorizeView Roles="PurchasingManager"><a href="/purchase-invoices/new"
                class="market-button">
                 فاتورة جديدة
-            </a>
+            </a></AuthorizeView>
         </div>
     </header>
 

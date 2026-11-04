@@ -1,0 +1,3 @@
+@if(Total==0&&!Busy){<p class="market-muted" role="status">لا توجد سجلات مطابقة.</p>}
+<nav class="suppliers-pagination" aria-label="صفحات النتائج"><button type="button" class="market-button market-button-secondary" disabled="@(Busy||Page<=1)" @onclick="()=>Changed.InvokeAsync(Page-1)">السابق</button><span>الصفحة @Page — @Total سجل</span><button type="button" class="market-button market-button-secondary" disabled="@(Busy||(long)Page*Size>=Total)" @onclick="()=>Changed.InvokeAsync(Page+1)">التالي</button></nav>
+@code{[Parameter]public int Page{get;set;}=1;[Parameter]public int Size{get;set;}=25;[Parameter]public int Total{get;set;}[Parameter]public bool Busy{get;set;}[Parameter]public EventCallback<int> Changed{get;set;}}

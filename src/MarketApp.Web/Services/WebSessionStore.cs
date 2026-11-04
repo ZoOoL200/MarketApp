@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text.Json;
 using MarketApp.Web.Models.Authentication;
 using Microsoft.Extensions.Caching.Memory;
@@ -134,9 +134,7 @@ public sealed class WebSessionStore(
                 if (user is null
                     || user.UserId != session.UserId
                     || user.SessionId != session.ApiSessionId
-                    || !user.Roles.Contains(
-                        "Stakeholder",
-                        StringComparer.Ordinal))
+                    || !PortalRoles.CanEnter(user.Roles))
                 {
                     Invalidate(key, session);
                     return null;

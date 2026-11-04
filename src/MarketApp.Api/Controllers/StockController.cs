@@ -1,44 +1,17 @@
-﻿using MarketApp.Application.Common;
+using MarketApp.Application.Common;
+using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Stock;
 using MarketApp.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 namespace MarketApp.Api.Controllers;
-
-[ApiController]
-[Route("api/stock")]
-public class StockController : ControllerBase
+[ApiController,Route("api/stock")]
+[Authorize(Policy="AuthenticatedUser",Roles=AppRoles.Stakeholder+","+AppRoles.WarehouseOperator+","+AppRoles.BranchManager)]
+[ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+public sealed class StockController(IPortalQueries queries):ControllerBase
 {
-    private readonly IStockService _stockService;
-
-    public StockController(IStockService stockService)
-    {
-        _stockService = stockService;
-    }
-
     [HttpGet("balances")]
-    public async Task<ActionResult<PagedResult<StockBalanceDto>>>
-        GetBalances(
-            [FromQuery] StockQueryDto query,
-            CancellationToken cancellationToken)
-    {
-        var page = await _stockService.GetBalancesAsync(
-            query,
-            cancellationToken);
-
-        return Ok(page);
-    }
-
+    public async Task<ActionResult<PagedResult<StockBalanceDto>>> GetBalances([FromQuery]StockQueryDto query,CancellationToken ct)=>Ok(await queries.StockAsync(User,query,ct));
     [HttpGet("movements")]
-    public async Task<ActionResult<PagedResult<StockMovementDto>>>
-        GetMovements(
-            [FromQuery] StockQueryDto query,
-            CancellationToken cancellationToken)
-    {
-        var page = await _stockService.GetMovementsAsync(
-            query,
-            cancellationToken);
-
-        return Ok(page);
-    }
+    public async Task<ActionResult<PagedResult<StockMovementDto>>> GetMovements([FromQuery]StockQueryDto query,CancellationToken ct)=>Ok(await queries.MovementsAsync(User,query,ct));
 }

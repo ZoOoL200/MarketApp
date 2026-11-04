@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -180,7 +180,7 @@ public sealed class StockTransfersApiClient(
     {
         using var response = await SendAsync(
             HttpMethod.Get,
-            $"api/branches/{branchId}/product-prices/{productId}",
+            $"api/transfer-preparation/branches/{branchId}/products/{productId}",
             sessionKey,
             null,
             cancellationToken);
@@ -219,7 +219,7 @@ public sealed class StockTransfersApiClient(
         while (true)
         {
             var path =
-                $"api/stock-costs?locationId={sourceLocationId}"
+                $"api/transfer-preparation/source-costs?locationId={sourceLocationId}"
                 + $"&PageNumber={pageNumber}&PageSize={pageSize}";
 
             using var response = await SendAsync(

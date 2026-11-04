@@ -26,7 +26,7 @@ public sealed partial class SalesApiTests
     }
     private async Task Purchase(decimal quantity, decimal cost)
     {
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.Stakeholder + "," + AppRoles.PurchasingManager, _owner);
         var supplier = Guid.NewGuid();
         await using (var db = NewDb()) { db.Suppliers.Add(new() { Id = supplier, Code = supplier.ToString("N"), Name = "Cost test supplier" }); await db.SaveChangesAsync(); }
         var response = await _client.PostAsJsonAsync("/api/purchase-invoices", new CreatePurchaseInvoiceDto {
