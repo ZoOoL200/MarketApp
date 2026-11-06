@@ -1,3 +1,39 @@
 @page "/"
-@attribute [Authorize(Roles=PortalRoles.All)]
-<PageTitle>الرئيسية | ماركت</PageTitle><AuthorizeView><Authorized Context="auth"><section class="market-welcome"><p class="market-eyebrow">إدارة أعمالك</p><h1>مرحباً، @(auth.User.FindFirst("market:full_name")?.Value??auth.User.Identity?.Name)</h1><p>اختر القسم الذي تريد العمل عليه. تظهر الأقسام وفق صلاحيات حسابك.</p></section><div class="market-feature-grid">@foreach(var item in PortalNavigation.For(auth.User)){<a href="@item.Url" class="market-feature-card portal-card-link"><h2>@item.Label</h2><p>@item.Description</p><span>فتح القسم ←</span></a>}</div></Authorized></AuthorizeView>
+@attribute [Authorize(Roles = PortalRoles.All)]
+<PageTitle>الرئيسية | ماركت</PageTitle>
+<AuthorizeView>
+    <Authorized Context="auth">
+        <section class="workspace-welcome">
+            <div><p class="market-eyebrow">الرئيسية / مساحة العمل</p><h1>مرحباً، <bdi>@(auth.User.FindFirst("market:full_name")?.Value ?? auth.User.Identity?.Name ?? "بك")</bdi></h1><p class="market-muted">كل ما تحتاجه لمتابعة أعمالك، في مكان واحد.</p></div>
+            <div class="workspace-role-list" aria-label="أدوار حسابك">@foreach (var role in PortalPresentation.RolesFor(auth.User)) { <span class="workspace-role">@role</span> }</div>
+        </section>
+        @if (auth.User.IsInRole("Stakeholder") || auth.User.IsInRole("BranchManager"))
+        {
+            <DashboardSummary @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+        }
+        <section class="workspace-section" aria-labelledby="quick-access-title">
+            <div class="workspace-section-heading"><div><h2 id="quick-access-title">وصول سريع</h2><p>أقسامك الأساسية، بخطوة واحدة.</p></div><span class="workspace-section-label">حسب صلاحياتك</span></div>
+            <div class="workspace-shortcuts">
+                @foreach (var item in PortalPresentation.FeaturedFor(auth.User))
+                {
+                    <a class="workspace-shortcut" href="@item.Url"><span class="workspace-shortcut-icon"><MarketIcon Name="@PortalPresentation.IconFor(item.Url)" /></span><h3>@item.Label</h3><p>@item.Description</p><span class="workspace-shortcut-link">فتح القسم <MarketIcon Name="arrow" /></span></a>
+                }
+            </div>
+        </section>
+        <section class="workspace-section" aria-labelledby="sections-title">
+            <div class="workspace-section-heading"><div><h2 id="sections-title">أقسام مساحة العمل</h2><p>العمليات اليومية مرتّبة لتصل إليها بسهولة.</p></div></div>
+            <div class="workspace-module-grid">
+                @foreach (var group in PortalNavigation.For(auth.User).GroupBy(item => PortalPresentation.GroupFor(item.Url)))
+                {
+                    <section class="workspace-module">
+                        <header><h3>@group.Key</h3><span>@group.Count() أقسام</span></header>
+                        @foreach (var item in group)
+                        {
+                            <a href="@item.Url" class="workspace-module-link"><span class="workspace-module-icon"><MarketIcon Name="@PortalPresentation.IconFor(item.Url)" /></span><span><strong>@item.Label</strong><small>@item.Description</small></span><MarketIcon Name="arrow" /></a>
+                        }
+                    </section>
+                }
+            </div>
+        </section>
+    </Authorized>
+</AuthorizeView>
