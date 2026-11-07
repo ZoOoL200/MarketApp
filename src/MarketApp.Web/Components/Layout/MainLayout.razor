@@ -28,6 +28,8 @@
             <AuthorizeView>
                 <Authorized Context="authentication">
                     <div class="workspace-topbar-account">
+                        <ThemePicker />
+                        <NotificationBell @rendermode="new InteractiveServerRenderMode(prerender: false)" />
                         <a class="workspace-avatar" href="/account" aria-label="حسابي"><MarketIcon Name="user" /></a>
                         <div class="market-account">
                             <strong><bdi>@(authentication.User.FindFirst("market:full_name")?.Value ?? "حساب المستخدم")</bdi></strong>

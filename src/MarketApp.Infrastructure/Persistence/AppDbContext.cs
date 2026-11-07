@@ -10,13 +10,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketApp.Infrastructure.Persistence;
 
-public class AppDbContext
+public partial class AppDbContext
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>,
       IDataProtectionKeyContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options)
+    public AppDbContext(DbContextOptions<AppDbContext> options, Microsoft.AspNetCore.Http.IHttpContextAccessor? http = null)
         : base(options)
     {
+        _http = http;
     }
     public DbSet<DataProtectionKey> DataProtectionKeys=> Set<DataProtectionKey>();
     public DbSet<MarketApp.Domain.Entity.Sales.SalesReturn> SalesReturns => Set<MarketApp.Domain.Entity.Sales.SalesReturn>();

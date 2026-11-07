@@ -62,3 +62,5 @@
     initialize();
     if (window.Blazor) Blazor.addEventListener('enhancedload', initialize);
 })();
+
+if(window.Blazor)Blazor.addEventListener("enhancedload",()=>window.marketUI?.applyTheme());

@@ -19,19 +19,19 @@ public static class PortalPresentation
         "stock-balances" or "inventory-locations" => "warehouse",
         "stock-movements" or "stock-adjustments" => "activity", "pricing" => "tag", "sales" => "cart",
         "branch-expenses" or "stakeholder-expenses" or "accounting" => "wallet",
-        "reports" => "chart", "branches" => "building", "account" => "user", _ => "home"
+        "audit" => "activity", "notifications" => "activity", "finance-reports" => "wallet", "reports" => "chart", "branches" => "building", "account" => "user", _ => "home"
     };
     public static IEnumerable<string> RolesFor(ClaimsPrincipal user)
     {
         (string Role, string Label)[] roles = [
-            ("SystemAdmin", "مسؤول النظام"), ("Stakeholder", "مالك"),
+            ("SystemAdmin", "مسؤول النظام"), ("FinanceManager", "مسؤول المالية"), ("SystemAuditor", "مراقب النظام"), ("Stakeholder", "مالك"),
             ("PurchasingManager", "مسؤول المشتريات"), ("WarehouseOperator", "مسؤول المخزن المركزي"),
             ("BranchManager", "مدير فرع")];
         return roles.Where(x => user.IsInRole(x.Role)).Select(x => x.Label);
     }
     public static IEnumerable<PortalNavigation.Item> FeaturedFor(ClaimsPrincipal user)
     {
-        string[] order = ["reports", "purchase-invoices", "stock-transfers", "sales", "stock-balances", "products", "admin/stakeholders", "users", "account"];
+        string[] order = ["reports", "purchase-invoices", "stock-transfers", "sales", "stock-balances", "products", "admin/stakeholders", "users", "audit", "finance-reports", "notifications", "account"];
         var allowed = PortalNavigation.For(user).ToDictionary(x => x.Url);
         return order.Where(allowed.ContainsKey).Take(4).Select(x => allowed[x]);
     }

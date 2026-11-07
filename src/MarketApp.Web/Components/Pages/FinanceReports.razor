@@ -1,0 +1,14 @@
+@page "/finance-reports"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Sales
+@attribute [Authorize(Roles="Stakeholder,FinanceManager")]
+<PageTitle>المراجعة المالية | ماركت</PageTitle>
+<div class="monitor-heading"><div><p class="market-eyebrow">مسؤول المالية</p><h1>المراجعة المالية</h1><p class="market-muted">هامش المالك بين الشراء وسعر الأساس، وفق الأسعار المسجلة وقت البيع.</p></div></div><PortalMessages Error="@Error" Busy="@Busy"/>
+<fieldset class="purchase-panel" disabled="@Busy"><legend>فترة التقرير</legend><div class="portal-form-grid"><label>الفرع<select @bind="branchId"><option value="@Guid.Empty">كل الفروع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label><label>من (UTC)<input type="date" @bind="from"/></label><label>إلى — شامل (UTC)<input type="date" @bind="to"/></label></div><p>اختر فترة التقرير حسب الحاجة، حتى سنة كاملة.</p><button class="market-button" @onclick="Generate">عرض التقرير</button></fieldset>
+@if(report is not null){<div class="portal-metrics"><div>قيمة الأساس<strong>@Amount(report.NetBaselineValue)</strong></div><div>تكلفة الشراء<strong>@Amount(report.NetPurchaseCost)</strong></div><div>الهامش<strong>@Amount(report.GrossProfit)</strong></div></div>@if(report.MissingCostEntries>0){<p class="monitor-error">التقرير غير مكتمل: توجد تكاليف شراء غير معروفة.</p>}<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الفرع</th><th>قيمة الأساس</th><th>تكلفة الشراء</th><th>الهامش</th></tr></thead><tbody>@foreach(var b in report.Branches){<tr><td>@b.BranchName</td><td>@Amount(b.NetBaselineValue)</td><td>@Amount(b.NetPurchaseCost)</td><td>@Amount(b.GrossProfit)</td></tr>}</tbody></table></div>}
+@code{
+ public sealed record FinanceBranch(Guid Id,string Name);List<FinanceBranch> branches=[];Guid branchId;DateTime from=DateTime.UtcNow.Date.AddDays(-30),to=DateTime.UtcNow.Date;StakeholderProfitDto? report;
+ protected override async Task LoadAsync()=>branches=await Api.GetAsync<List<FinanceBranch>>(SessionKey,"api/finance/branches",Lifetime.Token);
+ Task Generate()=>RunAsync(async()=>{report=null;if(to<from||(to.Date-from.Date).TotalDays>=366){Error="اختر فترة لا تتجاوز 366 يوماً.";return;}string Utc(DateTime d)=>Uri.EscapeDataString(DateTime.SpecifyKind(d.Date,DateTimeKind.Utc).ToString("O"));report=await Api.GetAsync<StakeholderProfitDto>(SessionKey,$"api/finance/stakeholder-profit?fromUtc={Utc(from)}&toUtc={Utc(to.AddDays(1))}"+(branchId==Guid.Empty?"":$"&branchId={branchId}"),Lifetime.Token);});
+}

@@ -242,7 +242,7 @@ public sealed partial class SalesApiTests
     public async Task Reports_validate_date_ranges_and_paging()
     {
         Role(AppRoles.BranchManager, _manager); var now = DateTime.UtcNow;
-        foreach (var url in new[] { ReportUrl(now, now), ReportUrl(now, now.AddDays(32)), ReportUrl(now, now.AddDays(-1)), Base + "/sales-returns?pageSize=101" })
+        foreach (var url in new[] { ReportUrl(now, now), ReportUrl(now, now.AddDays(367)), ReportUrl(now, now.AddDays(-1)), Base + "/sales-returns?pageSize=101" })
             Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync(url)).StatusCode);
     }
     [PostgresFact]

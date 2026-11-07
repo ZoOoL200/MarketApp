@@ -1,0 +1,22 @@
+@page "/notifications"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@attribute [Authorize(Roles=PortalRoles.All)]
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Monitoring
+<PageTitle>مركز الإشعارات | ماركت</PageTitle>
+<div class="monitor-heading"><div><p class="market-eyebrow">ابقَ على اطلاع</p><h1>مركز الإشعارات</h1><p class="market-muted">قراءة التنبيه لا تعتمد العملية ولا تؤكد استلام البضائع.</p></div><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh">تحديث</button></div>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+<div class="monitor-tabs" role="group" aria-label="تصفية الإشعارات">@foreach(var f in Filters){<button class="@(filter==f.Key?"active":"")" aria-pressed="@(filter==f.Key)" disabled="@Busy" @onclick="()=>Filter(f.Key)">@f.Value</button>}</div>
+@if(data is not null){
+ @if(data.TotalCount==0){<div class="workspace-empty"><h2>لا توجد إشعارات في هذه القائمة</h2><p>ستظهر هنا التنبيهات الموجهة إلى حسابك.</p></div>}
+ <div class="notification-list">@foreach(var n in data.Items){<article @key="n.Id" class="notification-card @(n.ReadAtUtc is null?"unread":"")"><div class="notification-mark" aria-hidden="true">@(n.Severity=="Information"?"i":"!")</div><div class="notification-content"><div class="monitor-heading"><h2>@n.Title</h2><span class="monitor-badge">@(n.ReadAtUtc is null?"جديد":"مقروء")</span></div><p class="market-muted">@Date(n.CreatedAtUtc)</p>@if(n.AcknowledgedAtUtc is not null){<small>تم تأكيد الاطلاع</small>}<div class="monitor-actions">@if(n.ReadAtUtc is null){<button class="market-button market-button-secondary" disabled="@Busy" @onclick='()=>Change(n.Id,"read")'>تمييز كمقروء</button>}@if(n.Severity!="Information"&&n.AcknowledgedAtUtc is null){<button class="market-button" disabled="@Busy" @onclick='()=>Change(n.Id,"acknowledge")'>تأكيد الاطلاع</button>}@if(n.ArchivedAtUtc is null){<button class="market-button market-button-secondary" disabled="@(Busy||(n.Severity!="Information"&&n.AcknowledgedAtUtc is null))" @onclick='()=>Change(n.Id,"archive")'>أرشفة</button>}else{<button class="market-button market-button-secondary" disabled="@Busy" @onclick='()=>Change(n.Id,"restore")'>إعادة إلى القائمة</button>}@if(CanOpen(n.Link)){<a class="market-button market-button-secondary" href="@n.Link">فتح العملية</a>}@if(HasRole("Stakeholder")||HasRole("SystemAuditor")){<a class="market-button market-button-secondary" href="@($"/audit?eventId={n.AuditEventId}")">سجل العملية</a>}</div></div></article>}</div>
+ <PortalPager Page="page" Total="data.TotalCount" Busy="Busy" Changed="Page"/>
+}
+@code{
+ static readonly Dictionary<string,string> Filters=new(){{"all","الواردة"},{"unread","غير المقروءة"},{"archived","المؤرشفة"}};PagedResult<NotificationDto>? data;string filter="all";int page=1;
+ bool CanOpen(string link)=>link!="/notifications"&&PortalNavigation.For(User).Any(x=>link=="/"+x.Url||link.StartsWith("/"+x.Url+"/",StringComparison.Ordinal));
+ protected override Task LoadAsync()=>Read();async Task Read()=>data=await Api.GetAsync<PagedResult<NotificationDto>>(SessionKey,$"api/notifications?filter={filter}&pageNumber={page}&pageSize=25",Lifetime.Token);
+ Task Refresh()=>RunAsync(Read);Task Filter(string value)=>RunAsync(async()=>{filter=value;page=1;await Read();});Task Page(int value)=>RunAsync(async()=>{page=value;await Read();});
+ Task Change(Guid id,string operation)=>RunAsync(async()=>{await Api.PostAsync<NotificationDto>(SessionKey,$"api/notifications/{id}/{operation}",null,Lifetime.Token);await Read();Success="تم تحديث حالة الإشعار.";});
+}

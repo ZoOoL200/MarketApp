@@ -1,7 +1,9 @@
-﻿namespace MarketApp.Application.Common.Security;
+namespace MarketApp.Application.Common.Security;
 
 public static class AppRoles
 {
+    public const string FinanceManager = "FinanceManager";
+    public const string SystemAuditor = "SystemAuditor";
     public const string SystemAdmin = "SystemAdmin";
 
     public const string Stakeholder = "Stakeholder";

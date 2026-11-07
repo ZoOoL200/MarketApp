@@ -63,6 +63,7 @@ public class AuthController : ControllerBase
             return AuthenticationFailed();
         }
 
+        HttpContext.Items["AuditLoginPrincipal"] = principal;
         return Ok(response);
     }
 

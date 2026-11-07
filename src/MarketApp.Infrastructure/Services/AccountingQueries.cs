@@ -52,8 +52,8 @@ public sealed class AccountingQueries(AppDbContext db) : IAccountingQueries
     }
     public async Task<StakeholderProfitDto> StakeholderProfitAsync(Guid? branchId, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
     {
-        if (fromUtc.Kind != DateTimeKind.Utc || toUtc.Kind != DateTimeKind.Utc || fromUtc >= toUtc || toUtc - fromUtc > TimeSpan.FromDays(31))
-            throw new RequestException(400, "Use UTC dates (Z), fromUtc < toUtc, and a range of at most 31 days. The end is exclusive.");
+        if (fromUtc.Kind != DateTimeKind.Utc || toUtc.Kind != DateTimeKind.Utc || fromUtc >= toUtc || toUtc - fromUtc > TimeSpan.FromDays(366))
+            throw new RequestException(400, "Use UTC dates (Z), fromUtc < toUtc, and a range of at most 366 days. The end is exclusive.");
         await using var snapshot = await db.Database.BeginTransactionAsync(db.Database.IsNpgsql() ? System.Data.IsolationLevel.RepeatableRead : System.Data.IsolationLevel.Serializable, ct);
         var branches = await db.Branches.AsNoTracking().Where(b => branchId == null || b.Id == branchId).OrderBy(b => b.Name).ToListAsync(ct);
         if (branchId is not null && branches.Count == 0) throw new RequestException(404, "Branch not found.");

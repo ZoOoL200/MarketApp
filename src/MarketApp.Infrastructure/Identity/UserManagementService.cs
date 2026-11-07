@@ -437,6 +437,8 @@ public class UserManagementService : IUserManagementService
     private static bool IsStaffRole(string role)
     {
         return role is
+            AppRoles.FinanceManager or
+            AppRoles.SystemAuditor or
             AppRoles.PurchasingManager or
             AppRoles.WarehouseOperator or
             AppRoles.BranchManager or

@@ -1,4 +1,4 @@
-@if(!string.IsNullOrEmpty(Error)){<div class="categories-alert categories-alert-error" role="alert">@Error</div>}
-@if(!string.IsNullOrEmpty(Success)){<div class="categories-alert categories-alert-success" role="status">@Success</div>}
-@if(Busy){<p role="status">جارٍ التحميل…</p>}
-@code{[Parameter]public string? Error{get;set;}[Parameter]public string? Success{get;set;}[Parameter]public bool Busy{get;set;}}
+@if(!string.IsNullOrEmpty(Error)){<div class="categories-alert categories-alert-error monitor-error" role="alert"><strong>تعذّر إتمام العملية</strong><p>@Error</p></div>}
+@if(!string.IsNullOrEmpty(Success)&&Success!=dismissed){<div class="monitor-toast" role="status" aria-live="polite"><span aria-hidden="true">✓</span><span>@Success</span><button type="button" aria-label="إغلاق رسالة النجاح" @onclick="()=>dismissed=Success">×</button></div>}
+@if(Busy){<p class="monitor-loading" role="status"><span class="workspace-spinner" aria-hidden="true"></span>جارٍ تنفيذ الطلب…</p>}
+@code{[Parameter]public string? Error{get;set;}[Parameter]public string? Success{get;set;}[Parameter]public bool Busy{get;set;}string? dismissed;protected override void OnParametersSet(){if(Success is null)dismissed=null;}}

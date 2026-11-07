@@ -308,7 +308,7 @@ public sealed class PhotoWorkflowTests : IDisposable
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
-            var keep = new[] { typeof(Product), typeof(Category), typeof(ProductPhoto) };
+            var keep = new[] { typeof(Product), typeof(Category), typeof(ProductPhoto), typeof(MarketApp.Domain.Entity.Monitoring.AuditEvent), typeof(MarketApp.Domain.Entity.Monitoring.NotificationOutbox), typeof(MarketApp.Domain.Entity.Monitoring.UserNotification), typeof(MarketApp.Domain.Entity.Monitoring.AuditReview) };
             foreach (var entity in modelBuilder.Model.GetEntityTypes().ToArray())
                 if (!keep.Contains(entity.ClrType)) modelBuilder.Ignore(entity.ClrType);
             foreach (var entity in modelBuilder.Model.GetEntityTypes())

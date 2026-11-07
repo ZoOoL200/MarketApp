@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using MarketApp.Application.Common.Security;
 
 namespace MarketApp.Application.DTOs.Users;
@@ -8,7 +8,7 @@ public sealed class UpdateOperationalRolesDto : IValidatableObject
     // Empty removes both operational roles.
     // Other existing roles remain unchanged.
     [Required]
-    [MaxLength(2)]
+    [MaxLength(4)]
     public List<string> Roles { get; set; } = [];
 
     public IEnumerable<ValidationResult> Validate(
@@ -20,11 +20,13 @@ public sealed class UpdateOperationalRolesDto : IValidatableObject
         }
 
         if (Roles.Any(role =>
+                role != AppRoles.FinanceManager &&
+                role != AppRoles.SystemAuditor &&
                 role != AppRoles.PurchasingManager &&
                 role != AppRoles.WarehouseOperator))
         {
             yield return new ValidationResult(
-                "Only PurchasingManager and WarehouseOperator "
+                "Only FinanceManager, SystemAuditor, PurchasingManager and WarehouseOperator "
                 + "can be assigned through this endpoint.",
                 [nameof(Roles)]);
         }

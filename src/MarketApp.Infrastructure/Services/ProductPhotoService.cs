@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore.Query;
 using MarketApp.Application.Common.Exceptions;
 using MarketApp.Application.DTOs.Products;
 using MarketApp.Application.Interfaces.Services;
@@ -86,9 +87,7 @@ public class ProductPhotoService : IProductPhotoService
             await _storage.PutAsync(photo.StorageKey, processed.Bytes, photo.ContentType, uploadTimeout.Token);
 
             // Conditional publication cannot resurrect a photo deleted during upload.
-            var updated = await _db.ProductPhotos
-                .Where(p => p.Id == photo.Id && !p.IsReady && p.DeletedAtUtc == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsReady, true), cancellationToken);
+            var updated = await AuditedUpdateAsync(_db.ProductPhotos.Where(p => p.Id == photo.Id && !p.IsReady && p.DeletedAtUtc == null),s => s.SetProperty(p => p.IsReady, true), cancellationToken);
             if (updated != 1)
                 throw new ConflictException("The photo upload was cancelled or expired. Refresh the photo list.");
 
@@ -102,8 +101,7 @@ public class ProductPhotoService : IProductPhotoService
                 using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 var now = DateTime.UtcNow;
                 // Never remove a published photo if its successful DB response was lost.
-                await _db.ProductPhotos.Where(p => p.Id == photo.Id && !p.IsReady && p.DeletedAtUtc == null)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.DeletedAtUtc, (DateTime?)now), cleanupTimeout.Token);
+                await AuditedUpdateAsync(_db.ProductPhotos.Where(p => p.Id == photo.Id && !p.IsReady && p.DeletedAtUtc == null),s => s.SetProperty(p => p.DeletedAtUtc, (DateTime?)now), cleanupTimeout.Token);
             }
             catch (Exception exception)
             {
@@ -117,17 +115,14 @@ public class ProductPhotoService : IProductPhotoService
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sortOrder);
-        return await _db.ProductPhotos
-            .Where(p => p.Id == photoId && p.ProductId == productId && p.IsReady && p.DeletedAtUtc == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.SortOrder, sortOrder), cancellationToken) == 1;
+        return await AuditedUpdateAsync(_db.ProductPhotos.Where(p => p.Id == photoId && p.ProductId == productId && p.IsReady && p.DeletedAtUtc == null),s => s.SetProperty(p => p.SortOrder, sortOrder), cancellationToken) == 1;
     }
 
     public async Task DeleteAsync(Guid productId, Guid photoId,
         CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
-        await _db.ProductPhotos.Where(p => p.Id == photoId && p.ProductId == productId && p.DeletedAtUtc == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.DeletedAtUtc, (DateTime?)now), cancellationToken);
+        await AuditedUpdateAsync(_db.ProductPhotos.Where(p => p.Id == photoId && p.ProductId == productId && p.DeletedAtUtc == null),s => s.SetProperty(p => p.DeletedAtUtc, (DateTime?)now), cancellationToken);
         // Idempotent: an absent or already-deleted photo is also a successful delete.
     }
 
@@ -135,9 +130,7 @@ public class ProductPhotoService : IProductPhotoService
     {
         var now = DateTime.UtcNow;
         var expiredUploadCutoff = now.AddHours(-1);
-        await _db.ProductPhotos
-            .Where(p => !p.IsReady && p.DeletedAtUtc == null && p.CreatedAtUtc < expiredUploadCutoff)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.DeletedAtUtc, (DateTime?)now), cancellationToken);
+        await AuditedUpdateAsync(_db.ProductPhotos.Where(p => !p.IsReady && p.DeletedAtUtc == null && p.CreatedAtUtc < expiredUploadCutoff),s => s.SetProperty(p => p.DeletedAtUtc, (DateTime?)now), cancellationToken);
 
         // Grace period for storage requests completing after cancellation.
         var deletionCutoff = now.AddMinutes(-5);
@@ -149,8 +142,10 @@ public class ProductPhotoService : IProductPhotoService
             try
             {
                 await _storage.DeleteAsync(photo.StorageKey, cancellationToken);
-                await _db.ProductPhotos.Where(p => p.Id == photo.Id && p.DeletedAtUtc != null)
-                    .ExecuteDeleteAsync(cancellationToken);
+                await using var tx=await _db.Database.BeginTransactionAsync(cancellationToken);
+                var removed=await _db.ProductPhotos.Where(p=>p.Id==photo.Id&&p.DeletedAtUtc!=null).ExecuteDeleteAsync(cancellationToken);
+                if(removed>0){var a=_db.CreateAuditEvent("ProductPhoto","Deleted");a.EntityId=photo.Id.ToString();a.ChangesJson=System.Text.Json.JsonSerializer.Serialize(new{photo.ProductId,photo.DeletedAtUtc});_db.AuditEvents.Add(a);_db.NotificationOutbox.Add(new(){AuditEventId=a.Id});await _db.SaveChangesAsync(cancellationToken);}
+                await tx.CommitAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception exception)
@@ -158,5 +153,17 @@ public class ProductPhotoService : IProductPhotoService
                 _logger.LogWarning(exception, "Could not clean product photo {PhotoId}; it will retry.", photo.Id);
             }
         }
+    }
+
+    // Keep bulk SQL changes and evidence in one transaction; preserve conditional publication.
+    private async Task<int> AuditedUpdateAsync(IQueryable<ProductPhoto> query, Action<UpdateSettersBuilder<ProductPhoto>> setters,CancellationToken ct)
+    {
+        await using var tx=await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+        var before=await query.AsNoTracking().Select(p=>new{p.Id,p.ProductId,p.IsReady,p.SortOrder,p.DeletedAtUtc}).ToListAsync(ct);
+        var count=await query.ExecuteUpdateAsync(setters,ct);var ids=before.Select(x=>x.Id).ToList();
+        var after=await _db.ProductPhotos.AsNoTracking().Where(p=>ids.Contains(p.Id)).Select(p=>new{p.Id,p.ProductId,p.IsReady,p.SortOrder,p.DeletedAtUtc}).ToListAsync(ct);
+        foreach(var old in before){var current=after.Single(x=>x.Id==old.Id);if(Equals(old,current))continue;var a=_db.CreateAuditEvent("ProductPhoto","Modified");a.EntityId=old.Id.ToString();a.ChangesJson=System.Text.Json.JsonSerializer.Serialize(new{before=old,after=current});_db.AuditEvents.Add(a);_db.NotificationOutbox.Add(new(){AuditEventId=a.Id});}
+        foreach(var tracked in _db.ChangeTracker.Entries<ProductPhoto>().Where(e=>ids.Contains(e.Entity.Id)).ToArray())await tracked.ReloadAsync(ct);
+        await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return count;
     }
 }

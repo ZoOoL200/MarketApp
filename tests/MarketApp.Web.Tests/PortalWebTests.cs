@@ -67,7 +67,7 @@ public sealed partial class PortalWebTests
     {
         static ClaimsPrincipal User(params string[] roles) => new(new ClaimsIdentity(roles.Select(r => new Claim(ClaimTypes.Role, r)), "Test"));
         Assert.Empty(PortalNavigation.For(User("Seller")));
-        Assert.Equal(new[] { "admin/stakeholders", "account" }, PortalNavigation.For(User("SystemAdmin")).Select(x => x.Url));
+        Assert.Equal(new[] { "admin/stakeholders", "notifications", "account" }, PortalNavigation.For(User("SystemAdmin")).Select(x => x.Url));
         var combined = PortalNavigation.For(User("PurchasingManager", "WarehouseOperator")).Select(x => x.Url).ToArray();
         Assert.Contains("purchase-invoices", combined);
         Assert.Contains("stock-transfers", combined);
@@ -82,6 +82,7 @@ public sealed partial class PortalWebTests
         roles ??= ["Stakeholder", "BranchManager"];
         var collection = new ServiceCollection();
         collection.AddLogging();
+        collection.AddSingleton<Microsoft.JSInterop.IJSRuntime, TestJs>();
         collection.AddMemoryCache();
         collection.AddAuthorizationCore();
         collection.AddCascadingAuthenticationState();
@@ -112,6 +113,11 @@ public sealed partial class PortalWebTests
     private sealed class TestAuthentication(ClaimsPrincipal user) : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(user));
+    }
+    private sealed class TestJs : Microsoft.JSInterop.IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier,object?[]? args)=>ValueTask.FromResult(default(TValue)!);
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier,CancellationToken ct,object?[]? args)=>ValueTask.FromResult(default(TValue)!);
     }
     private sealed class TestNavigation : NavigationManager
     {
