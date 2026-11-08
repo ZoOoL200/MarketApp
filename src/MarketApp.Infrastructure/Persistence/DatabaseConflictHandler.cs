@@ -21,7 +21,7 @@ public sealed class DatabaseConflictHandler : IExceptionHandler
                 break;
             }
         }
-        if (cause?.SqlState is not ("40001" or "40P01" or "23505" or "23503")) return false;
+        if (exception is not Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException && cause?.SqlState is not ("40001" or "40P01" or "23505" or "23503")) return false;
         context.Response.StatusCode = 409;
         await context.Response.WriteAsJsonAsync(new ProblemDetails
         {

@@ -41,7 +41,7 @@ public sealed class BranchExpenseConfiguration : IEntityTypeConfiguration<Branch
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.VoidedByUserId).OnDelete(DeleteBehavior.Restrict);
         b.ToTable("BranchExpenses", t => {
             t.HasCheckConstraint("CK_BranchExpense_Amount", "\"Amount\" > 0");
-            t.HasCheckConstraint("CK_BranchExpense_Category", "\"Category\" IN ('Salary','Other')");
+            t.HasCheckConstraint("CK_BranchExpense_Category", "\"Category\" IN ('Salary','Rent','Other')");
             t.HasCheckConstraint("CK_BranchExpense_Void", """
                 ("VoidedAtUtc" IS NULL AND "VoidedByUserId" IS NULL AND "VoidReason" IS NULL) OR
                 ("VoidedAtUtc" IS NOT NULL AND "VoidedByUserId" IS NOT NULL AND "VoidReason" IS NOT NULL)

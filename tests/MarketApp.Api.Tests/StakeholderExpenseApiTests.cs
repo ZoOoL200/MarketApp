@@ -167,10 +167,11 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync(StakeholderExpensesUrl + query)).StatusCode);
     }
     [Fact]
-    public async Task New_rent_must_not_be_recorded_as_a_branch_profit_expense()
+    public async Task Branch_charged_rent_is_allowed_without_moving_owner_ledger()
     {
         Role(AppRoles.Stakeholder, _owner); var request = Expense(500); request.Category = "Rent"; request.EmployeeUserId = null;
-        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
-        await using var db = NewDb(); Assert.Empty(await db.BranchExpenses.ToListAsync());
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
+        await using var db = NewDb(); Assert.Single(await db.BranchExpenses.ToListAsync());
+        Assert.Empty(await db.StakeholderExpenses.ToListAsync());
     }
 }

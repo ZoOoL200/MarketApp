@@ -1,0 +1,113 @@
+@page "/manager-ledger"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="Stakeholder,FinanceManager,BranchManager")]
+<PageTitle>مستحقات المدير | ماركت</PageTitle>
+<div class="monitor-heading"><div><p class="market-eyebrow">الحساب المالي · جنيه سوداني</p><h1>مستحقات مدير الفرع</h1><p class="market-muted">ثلث الصافي الموجب بعد مصروفات الفرع والخسائر المرحلة. السحوبات تخصم من المستحق ولا تعتبر راتباً.</p></div></div>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+@if(pending is not null)
+{
+    <section class="purchase-panel" role="alert"><h2>نتيجة العملية لم تُحسم بعد</h2><p>أعد إرسال نفس الطلب من هنا. لا تبدأ صرفاً جديداً ولا تغلق الصفحة قبل التأكد من السجل.</p><p>معرّف العملية: <b dir="ltr">@pendingId</b></p><button class="market-button" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الطلب</button></section>
+}
+<fieldset class="purchase-panel" disabled="@(Busy||pending is not null)">
+    <label>الفرع<select @bind="branchId" @bind:after="ChangeBranch"><option value="@Guid.Empty">اختر الفرع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label>
+    @if(branches.Count==0){<p>لا توجد حسابات مالية متاحة لك. يظهر حساب المدير بعد أول اعتماد من المالك أو المالية.</p>}
+</fieldset>
+@if(account is not null)
+{
+    <div class="portal-metrics"><div>المستحق المعتمد<strong>@Money(account.EntitlementSdg)</strong></div><div>صافي المبالغ المستلمة<strong>@Money(account.PaidSdg)</strong></div><div>المتبقي للاستلام<strong>@Money(account.AvailableSdg)</strong></div><div>الخسائر المرحلة<strong>@Money(account.LossCarrySdg)</strong></div></div>
+    @if(account.AvailableSdg<0){<p class="monitor-error">الرصيد سالب بعد تسوية مالية. يُخصم الفرق من الاستحقاقات القادمة؛ الصرف متوقف حتى يصبح الرصيد موجباً.</p>}
+    @if(account.ThroughUtc is DateTime closed){<p class="market-muted">آخر اعتماد حتى @Date(closed) (النهاية غير مشمولة). الرصيد لا يشمل أي أرباح لم تعتمد بعد.</p>}
+    @if(CanManage)
+    {
+        <fieldset class="purchase-panel" disabled="@(Busy||pending is not null||preview is not null)">
+            <legend>اعتماد الأرباح أو تسوية الحساب</legend>
+            <p>يُعاد حساب الصافي منذ بداية الحساب، ويُسجل الفرق عن آخر اعتماد. لا تُمحى الاعتمادات أو عمليات الصرف السابقة.</p>
+            @if(account.ManagerUserId is null){<p class="monitor-error">الاعتماد الأول يثبت مديراً مستفيداً واحداً وبداية الحساب. راجع التاريخ لمنع إعادة احتساب أرباح صُرفت سابقاً خارج هذا السجل. تغيير المستفيد لاحقاً يحتاج إجراء تسليم مالي مستقل.</p>}
+            <div class="portal-form-grid">
+                <label>المدير المستفيد<select @bind="managerId" disabled="@(account.ManagerUserId is not null)"><option value="@Guid.Empty">اختر المدير</option>@foreach(var m in managers){<option value="@m.Id">@m.Name</option>}</select></label>
+                <label>بداية الحساب (UTC)<input type="date" @bind="start" disabled="@(account.StartUtc is not null)"/></label>
+                <label>حتى نهاية يوم (UTC)<input type="date" @bind="throughDay"/></label>
+                <label>سبب الاعتماد أو التسوية<input @bind="reason" maxlength="1000"/></label>
+            </div><p class="market-muted">عند اختيار اليوم الحالي تكون النهاية وقت إنشاء المعاينة. جميع المبالغ ثابتة بالجنيه، بدقة أربع منازل عشرية.</p>
+            <button class="market-button" @onclick="Preview">معاينة الحساب</button>
+        </fieldset>
+        @if(preview is not null)
+        {
+            <section class="purchase-panel"><h2>راجع الحساب قبل الاعتماد</h2>
+                <div class="purchase-table-wrap"><table class="purchase-table"><tbody>
+                    <tr><th>هامش المبيعات منذ البداية</th><td>@Money(preview.SalesMarginSdg)</td></tr>
+                    <tr><th>هامش المرتجعات المعكوس</th><td>@Money(preview.ReturnedMarginSdg)</td></tr>
+                    <tr><th>مصروفات الفرع</th><td>@Money(preview.ExpensesSdg)</td></tr>
+                    <tr><th>الصافي التراكمي</th><td>@Money(preview.CumulativeNetSdg)</td></tr>
+                    <tr><th>ثلث المدير التراكمي</th><td>@Money(preview.ManagerEntitlementSdg)</td></tr>
+                    <tr><th>حصة المالك من صافي الفرع</th><td>@Money(preview.OwnerBranchEntitlementSdg)</td></tr>
+                    <tr><th>التعديل الذي سيُضاف إلى رصيد المدير</th><td>@Money(preview.ChangeSdg)</td></tr>
+                    <tr><th>الرصيد بعد الاعتماد</th><td>@Money(preview.AvailableAfterSdg)</td></tr>
+                </tbody></table></div>
+                <p>حصة المالك هنا تخص صافي الفرع فقط؛ هامشه بين الشراء وسعر الأساس يظهر منفصلاً في المراجعة المالية.</p>
+                <ConfirmButton Disabled="@(Busy||pending is not null)" Title="اعتماد استحقاق المدير" Message="سيُحفظ قيد مالي دائم. تأكد من المستفيد والتاريخ والمبالغ، بما في ذلك أي تصحيح سالب." OnConfirmed="Approve">اعتماد الحساب</ConfirmButton>
+                <button class="market-button market-button-secondary" disabled="@(Busy||pending is not null)" @onclick="()=>preview=null">تعديل المعاينة</button>
+            </section>
+        }
+        <fieldset class="purchase-panel" disabled="@(Busy||pending is not null||account.AvailableSdg<=0||preview is not null)">
+            <legend>تسجيل استلام المدير</legend><p>سجّل هذا القيد عند الاستلام الفعلي. لا ينفذ النظام تحويلاً بنكياً.</p>
+            <div class="portal-form-grid"><label>المبلغ بالجنيه<input type="number" min="0.0001" step="0.0001" @bind="payment"/></label><label>رقم إيصال أو مرجع الاستلام<input @bind="reference" maxlength="150"/></label><label>البيان<input @bind="paymentReason" maxlength="1000"/></label></div>
+            <ConfirmButton Disabled="@(Busy||pending is not null||account.AvailableSdg<=0||preview is not null)" Title="تأكيد استلام المبلغ" Message="سيخصم المبلغ من مستحق المدير. تأكد أنه استلمه فعلياً، ثم أكد." OnConfirmed="Pay">تسجيل الاستلام</ConfirmButton>
+        </fieldset>
+    }
+    <section class="purchase-panel"><h2>كشف الحساب</h2><p>الأرباح المعتمدة والاستلام وعكس الاستلام محفوظة. التقارير التاريخية لا تُحذف بعد الصرف.</p>
+        <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>رقم</th><th>التاريخ UTC</th><th>النوع</th><th>تغير الرصيد</th><th>الرصيد بعد القيد</th><th>السبب / المرجع</th><th>إجراء</th></tr></thead><tbody>
+        @foreach(var e in entries){<tr><td>@e.Sequence</td><td>@Date(e.CreatedAtUtc)</td><td>@Kind(e.Kind)</td><td dir="ltr">@Money(e.ChangeSdg)</td><td dir="ltr">@Money(e.AvailableAfterSdg)</td><td>@e.Reason<br/>@e.Reference</td><td>@if(CanManage&&e.Kind=="Payment"){<button class="market-button market-button-secondary" disabled="@(Busy||pending is not null||preview is not null)" @onclick="()=>reverseId=e.Id">عكس الاستلام</button>}</td></tr>}
+        @if(entries.Count==0){<tr><td colspan="7">لا توجد قيود معتمدة بعد.</td></tr>}
+        </tbody></table></div><PortalPager Page="@(page)" Total="@total" Busy="@(Busy||pending is not null)" Changed="ChangePage"/>
+    </section>
+    @if(reverseId!=Guid.Empty&&CanManage)
+    {
+        <fieldset class="purchase-panel" disabled="@(Busy||pending is not null)"><legend>عكس استلام خاطئ</legend><p>يعيد المبلغ إلى المستحق مع إبقاء القيد الأصلي. لا يستخدم إلا عند إلغاء الاستلام فعلياً أو تصحيح تسجيل خاطئ.</p><label>السبب<input @bind="reverseReason" maxlength="1000"/></label><ConfirmButton Disabled="@(Busy||pending is not null)" Title="عكس الاستلام" Message="هل تأكدت من إلغاء الاستلام فعلياً؟ سيعاد المبلغ إلى المستحق بقيد مقابل، مرة واحدة فقط." OnConfirmed="Reverse">تأكيد العكس</ConfirmButton><button class="market-button market-button-secondary" disabled="@(Busy||pending is not null)" @onclick="()=>reverseId=Guid.Empty">تراجع</button></fieldset>
+    }
+}
+@code {
+    List<FinanceChoice> branches=[],managers=[]; List<ManagerEntryDto> entries=[];
+    Guid branchId,managerId,reverseId,pendingId; ManagerAccountDto? account;
+    DateTime start=DateTime.UtcNow.Date,throughDay=DateTime.UtcNow.Date;
+    string reason="",reference="",paymentReason="",reverseReason=""; decimal payment;
+    int page=1,total; SettlementPreviewDto? preview; SettlementRequest? prepared;
+    object? pending; string? pendingPath;
+    bool CanManage=>HasRole("Stakeholder")||HasRole("FinanceManager");
+    string Path=>$"api/manager-ledger/{branchId}";
+    static string Money(decimal n)=>n.ToString("N4");
+    static string Kind(string k)=>k switch{"Settlement"=>"اعتماد / تسوية","Payment"=>"استلام","Reversal"=>"عكس استلام",_=>k};
+    protected override async Task LoadAsync(){branches=await Api.GetAsync<List<FinanceChoice>>(SessionKey,"api/manager-ledger/branches",Lifetime.Token);if(branches.Count>0){branchId=branches[0].Id;await Read();}}
+    Task ChangeBranch()=>RunAsync(async()=>{preview=null;prepared=null;reverseId=Guid.Empty;page=1;account=null;entries=[];await Read();});
+    async Task Read(){if(branchId==Guid.Empty)return;account=await Api.GetAsync<ManagerAccountDto>(SessionKey,Path,Lifetime.Token);
+        if(CanManage)managers=await Api.GetAsync<List<FinanceChoice>>(SessionKey,Path+"/managers",Lifetime.Token);
+        managerId=account.ManagerUserId??Guid.Empty;start=account.StartUtc??DateTime.UtcNow.Date;
+        var data=await Api.GetAsync<PagedResult<ManagerEntryDto>>(SessionKey,$"{Path}/entries?PageNumber={page}&PageSize=25",Lifetime.Token);entries=data.Items.ToList();total=data.TotalCount;}
+    Task ChangePage(int p)=>RunAsync(async()=>{page=p;await Read();});
+    Task Preview()=>RunAsync(async()=>{
+        if(account is null)return;var now=DateTime.UtcNow;
+        if(throughDay.Date>now.Date){Error="لا يمكن اعتماد أرباح مستقبلية.";return;}
+        prepared=new(){ClientOperationId=Guid.NewGuid(),ManagerUserId=managerId,StartUtc=account.StartUtc??DateTime.SpecifyKind(start.Date,DateTimeKind.Utc),ThroughUtc=throughDay.Date==now.Date?now:DateTime.SpecifyKind(throughDay.Date.AddDays(1),DateTimeKind.Utc),ExpectedVersion=account.Version,Reason=reason};
+        preview=await Api.PostAsync<SettlementPreviewDto>(SessionKey,Path+"/preview",prepared,Lifetime.Token);prepared.PreviewHash=preview?.PreviewHash;
+    });
+    Task Approve()=>RunAsync(async()=>{if(prepared is null||preview is null||pending is not null)return;pending=prepared;pendingId=prepared.ClientOperationId;pendingPath=Path+"/settlements";await Send();});
+    Task Pay()=>RunAsync(async()=>{if(account is null||pending is not null)return;if(payment<=0||payment>account.AvailableSdg||reference.Trim().Length<3||paymentReason.Trim().Length<3){Error="راجع المبلغ والمرجع والبيان قبل تسجيل الاستلام.";return;}
+        var r=new ManagerPaymentRequest{ClientOperationId=Guid.NewGuid(),AmountSdg=payment,ExpectedVersion=account.Version,Reason=paymentReason,Reference=reference};pending=r;pendingId=r.ClientOperationId;pendingPath=Path+"/payments";await Send();});
+    Task Reverse()=>RunAsync(async()=>{if(account is null||reverseId==Guid.Empty||pending is not null)return;if(reverseReason.Trim().Length<3){Error="أدخل سبباً واضحاً للعكس.";return;}
+        var r=new ReversePaymentRequest{ClientOperationId=Guid.NewGuid(),ExpectedVersion=account.Version,Reason=reverseReason};pending=r;pendingId=r.ClientOperationId;pendingPath=$"{Path}/payments/{reverseId}/reverse";await Send();});
+    Task Retry()=>RunAsync(Send);
+    async Task Send(){if(pending is null)return;
+        try{await Api.PostAsync<ManagerEntryDto>(SessionKey,pendingPath!,pending,Lifetime.Token);}
+        catch(PortalApiException e)when((int)e.StatusCode<500){
+            // A concurrent retry can lose its transaction even when the same operation committed elsewhere.
+            var status=await Api.GetAsync<ManagerOperationStatusDto>(SessionKey,$"{Path}/operations/{pendingId}",Lifetime.Token);
+            if(status.Entry is null){pending=null;preview=null;prepared=null;await Read();throw;}
+        }
+        // Clear only after a confirmed result. Network/server failures retain the exact request and identifier.
+        pending=null;preview=null;prepared=null;reverseId=Guid.Empty;payment=0;reference="";paymentReason="";reverseReason="";reason="";page=1;
+        Success="تم تسجيل العملية. يمكنك مراجعتها في كشف الحساب.";await Read();
+    }
+}

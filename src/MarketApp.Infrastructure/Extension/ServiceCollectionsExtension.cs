@@ -193,6 +193,7 @@ public static class ServiceCollectionsExtension
             StakeholderExpenseQueries>();
 
         services.AddScoped<IAccountingQueries, AccountingQueries>();
+        services.AddScoped<ManagerLedgerService>();
 
         services.AddScoped<
             IInventoryOperationsQueries,

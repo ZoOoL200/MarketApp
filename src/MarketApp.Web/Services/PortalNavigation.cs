@@ -13,7 +13,7 @@ new("stock-balances","المخزون","الكميات المتاحة حسب ال
 new("stock-movements","حركة المخزون","سجل حركة المنتجات","Stakeholder,WarehouseOperator,BranchManager"),
 new("pricing","الأسعار","الأساس والحد الأدنى للبيع","Stakeholder,BranchManager"),
 new("sales","المبيعات والمرتجعات","الفواتير والمنتجات المرتجعة","Stakeholder,BranchManager"),
-new("branch-expenses","مصروفات الفروع","الرواتب والمصروفات التشغيلية","Stakeholder,BranchManager"),
+new("branch-expenses","مصروفات الفروع","رواتب البائعين والمصروفات التشغيلية","Stakeholder,FinanceManager,BranchManager"),
 new("stakeholder-expenses","مصروفات المالك","سجل الإيجار ومصروفات المالك المستقلة","Stakeholder"),
 new("reports","الأرباح والتقارير","نتائج المبيعات حسب الفترة والفرع","Stakeholder,BranchManager"),
 new("stock-adjustments","تسويات الجرد","تصحيح فروق الكميات مع السبب","Stakeholder,WarehouseOperator,BranchManager"),
@@ -24,6 +24,7 @@ new("users","المستخدمون","الحسابات والصلاحيات وال
 new("admin/stakeholders","حسابات الملاك","إنشاء حسابات الملاك وإدارة أدوارهم التشغيلية","SystemAdmin"),
 new("notifications","الإشعارات","التنبيهات والمتابعة","SystemAdmin,Stakeholder,PurchasingManager,WarehouseOperator,BranchManager,FinanceManager,SystemAuditor"),
 new("audit","سجل التدقيق","تاريخ العمليات ومراجعتها","Stakeholder,SystemAuditor"),
+new("manager-ledger","مستحقات المدير","اعتماد الثلث وتوثيق الصرف والرصيد المتبقي","Stakeholder,FinanceManager,BranchManager"),
 new("finance-reports","المراجعة المالية","تقارير مالية لجميع الفروع","Stakeholder,FinanceManager"),
 new("account","حسابي","بيانات الحساب وتأكيد البريد","SystemAdmin,Stakeholder,PurchasingManager,WarehouseOperator,BranchManager,FinanceManager,SystemAuditor")];
 public static IEnumerable<Item> For(ClaimsPrincipal user)=>Items.Where(x=>x.Roles.Split(',').Any(user.IsInRole));

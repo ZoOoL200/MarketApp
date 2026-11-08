@@ -11,6 +11,6 @@ public sealed class UserDirectoryController(IPortalQueries queries,IBranchAccess
 {
     [HttpGet("admin/stakeholders"),Authorize(Policy="AuthenticatedUser",Roles=AppRoles.SystemAdmin)]
     public async Task<ActionResult<PagedResult<UserDetailsDto>>> Stakeholders([FromQuery]PageQuery page,CancellationToken ct)=>Ok(await queries.UsersAsync(page,true,ct));
-    [HttpGet("branches/{branchId:guid}/staff"),Authorize(Policy="AuthenticatedUser",Roles=AppRoles.Stakeholder+","+AppRoles.BranchManager)]
-    public async Task<ActionResult<IReadOnlyList<StaffLookupDto>>> Staff(Guid branchId,CancellationToken ct){if(!await access.CanAccessAsync(User,branchId,ct))return Forbid();return Ok(await queries.StaffAsync(branchId,ct));}
+    [HttpGet("branches/{branchId:guid}/staff"),Authorize(Policy="AuthenticatedUser",Roles=AppRoles.Stakeholder+","+AppRoles.FinanceManager+","+AppRoles.BranchManager)]
+    public async Task<ActionResult<IReadOnlyList<StaffLookupDto>>> Staff(Guid branchId,CancellationToken ct){if(!User.IsInRole(AppRoles.FinanceManager)&&!await access.CanAccessAsync(User,branchId,ct))return Forbid();return Ok(await queries.StaffAsync(branchId,ct));}
 }

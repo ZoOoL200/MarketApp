@@ -8,7 +8,7 @@ public static class PortalPresentation
     {
         "products" or "categories" or "suppliers" or "purchase-invoices" => "المنتجات والمشتريات",
         "stock-transfers" or "stock-balances" or "stock-movements" or "stock-adjustments" or "inventory-locations" => "المخزون والتوزيع",
-        "pricing" or "sales" or "branch-expenses" or "stakeholder-expenses" or "reports" or "accounting" => "المبيعات والمالية",
+        "manager-ledger" or "finance-reports" or "pricing" or "sales" or "branch-expenses" or "stakeholder-expenses" or "reports" or "accounting" => "المبيعات والمالية",
         _ => "الإدارة والحساب"
     };
     public static string IconFor(string url) => url switch
@@ -18,7 +18,7 @@ public static class PortalPresentation
         "purchase-invoices" => "receipt", "stock-transfers" => "transfer",
         "stock-balances" or "inventory-locations" => "warehouse",
         "stock-movements" or "stock-adjustments" => "activity", "pricing" => "tag", "sales" => "cart",
-        "branch-expenses" or "stakeholder-expenses" or "accounting" => "wallet",
+        "manager-ledger" or "branch-expenses" or "stakeholder-expenses" or "accounting" => "wallet",
         "audit" => "activity", "notifications" => "activity", "finance-reports" => "wallet", "reports" => "chart", "branches" => "building", "account" => "user", _ => "home"
     };
     public static IEnumerable<string> RolesFor(ClaimsPrincipal user)

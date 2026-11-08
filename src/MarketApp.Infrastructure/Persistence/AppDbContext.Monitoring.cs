@@ -13,7 +13,7 @@ public partial class AppDbContext
  public AuditEvent CreateAuditEvent(string type,string action)=>AuditCapture.New(_http?.HttpContext,type,action);
  private List<object> PrepareAudit(){
   ChangeTracker.DetectChanges();
-  if(ChangeTracker.Entries().Any(e=>e.Entity is AuditEvent or AuditReview&&e.State is EntityState.Modified or EntityState.Deleted))throw new InvalidOperationException("Audit evidence is append-only.");
+  if(ChangeTracker.Entries().Any(e=>e.Entity is AuditEvent or AuditReview or MarketApp.Domain.Entity.Finance.ManagerLedgerEntry&&e.State is EntityState.Modified or EntityState.Deleted))throw new InvalidOperationException("Audit evidence is append-only.");
   var created=new List<object>();
   foreach(var entry in ChangeTracker.Entries().ToArray()){
    var a=AuditCapture.Capture(entry,_http?.HttpContext);if(a is null)continue;a.BranchId??=ResolveBranch(entry);AuditEvents.Add(a);created.Add(a);

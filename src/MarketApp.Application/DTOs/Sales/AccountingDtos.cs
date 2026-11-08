@@ -17,7 +17,7 @@ public sealed class RecordHistoricalCostDto
 public sealed class CreateExpenseDto
 {
     public Guid ClientExpenseId { get; set; }
-    [Required, RegularExpression("^(Salary|Other)$")] public string Category { get; set; } = "Other";
+    [Required, RegularExpression("^(Salary|Rent|Other)$")] public string Category { get; set; } = "Other";
     public Guid? EmployeeUserId { get; set; }
     [Range(typeof(decimal), "0.0001", "1000000000000")] public decimal Amount { get; set; }
     public DateTime OccurredAtUtc { get; set; }

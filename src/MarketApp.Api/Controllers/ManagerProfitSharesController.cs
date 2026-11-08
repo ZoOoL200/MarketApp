@@ -7,5 +7,5 @@ public sealed class ManagerProfitSharesController : ControllerBase
 {
     [HttpGet, HttpPost, ProducesResponseType(typeof(ProblemDetails), 410)]
     public IActionResult Retired() => Problem(statusCode: 410,
-        detail: "Percentage sharing has been retired. Use the branch profit report for selling price minus baseline, and expenses for salaries.");
+        detail: "Custom percentage sharing is retired. Use /api/manager-ledger for the fixed one-third entitlement and manager payments.");
 }
