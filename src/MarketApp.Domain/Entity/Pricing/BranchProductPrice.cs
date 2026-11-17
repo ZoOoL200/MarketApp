@@ -1,9 +1,14 @@
-﻿using MarketApp.Domain.Entity.Main;
+using MarketApp.Domain.Entity.Main;
 
 namespace MarketApp.Domain.Entity.Pricing;
 
 public class BranchProductPrice
 {
+    public decimal? BaselineUsd { get; set; }
+    public decimal? MinimumSellingUsd { get; set; }
+    public Guid? ExchangeRateId { get; set; }
+    public decimal? SdgPerUsd { get; set; }
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public Guid BranchId { get; set; }

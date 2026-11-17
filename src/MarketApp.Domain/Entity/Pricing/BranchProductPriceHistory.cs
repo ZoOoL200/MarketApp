@@ -1,10 +1,15 @@
-﻿using MarketApp.Domain.Entity.Inventory;
+using MarketApp.Domain.Entity.Inventory;
 using MarketApp.Domain.Enums;
 
 namespace MarketApp.Domain.Entity.Pricing;
 
 public class BranchProductPriceHistory
 {
+    public decimal? BaselineUsd { get; set; }
+    public decimal? MinimumSellingUsd { get; set; }
+    public Guid? ExchangeRateId { get; set; }
+    public decimal? SdgPerUsd { get; set; }
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public Guid BranchProductPriceId { get; set; }

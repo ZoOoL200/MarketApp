@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
 using MarketApp.Application.DTOs.Pricing;
@@ -174,6 +174,8 @@ public class BranchProductPriceService : IBranchProductPriceService
                 "Branch, product, and authenticated user IDs are required.");
         }
 
+        await using var transaction=await _unitOfWork.BeginSerializableAsync(cancellationToken);
+        var rate=await UsdPriceMath.ActiveRateAsync(_unitOfWork,cancellationToken);
         var branch = await _unitOfWork.Branches.FindAsync(
             predicate: b => b.Id == branchId,
             cancellationToken: cancellationToken);
@@ -239,6 +241,18 @@ public class BranchProductPriceService : IBranchProductPriceService
             ProductId = productId
         };
 
+        if(rate is not null)
+        {
+            if(isNew)price.Revision=0;
+            var baselineUsd=updateBaseline?UsdPriceMath.ToUsd(request.Price,rate.SdgPerUsd):price.BaselineUsd;
+            var minimumUsd=updateBaseline?price.MinimumSellingUsd:UsdPriceMath.ToUsd(request.Price,rate.SdgPerUsd);
+            var usdHistory=UsdPriceMath.Apply(price,baselineUsd,minimumUsd,rate,actorUserId,request.Reason.Trim(),
+                updateBaseline?BranchPriceChangeType.ManualBaseline:BranchPriceChangeType.ManualMinimumSellingPrice,DateTime.UtcNow,updateBaseline);
+            if(isNew)await _unitOfWork.BranchProductPrices.AddAsync(price,cancellationToken);
+            await _unitOfWork.BranchProductPriceHistories.AddAsync(usdHistory,cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);await transaction.CommitAsync(cancellationToken);
+            return new(BranchPriceResultStatus.Success,ToDto(price));
+        }
         var oldBaseline = price.BaselineUnitPrice;
         var oldMinimum = price.MinimumSellingPrice;
 
@@ -295,6 +309,7 @@ public class BranchProductPriceService : IBranchProductPriceService
 
         // The current price and its history are committed together.
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new(
             BranchPriceResultStatus.Success,

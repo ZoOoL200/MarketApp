@@ -7,6 +7,9 @@ namespace MarketApp.Application.Persistence.Contracts;
 
 public interface IUnitOfWork
 {
+    IGeneralRepository<ExchangeRate> ExchangeRates { get; }
+    IGeneralRepository<ExchangeRateState> ExchangeRateStates { get; }
+    IGeneralRepository<UsdPricingActivation> UsdPricingActivations { get; }
     IGeneralRepository<Category> Categories { get; }
 
     IGeneralRepository<Product> Products { get; }

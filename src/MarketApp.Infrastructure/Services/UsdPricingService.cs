@@ -1,0 +1,120 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text.Json;
+using MarketApp.Application.Common.Exceptions;
+using MarketApp.Application.DTOs.Pricing;
+using MarketApp.Application.Services;
+using MarketApp.Domain.Entity.Pricing;
+using MarketApp.Domain.Enums;
+using MarketApp.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+namespace MarketApp.Infrastructure.Services;
+public sealed class UsdPricingService(AppDbContext db)
+{
+    private const int MaximumRows=5000;
+    private static string Hash(object value)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+    private static UsdActivationDto ToDto(UsdPricingActivation a)=>new(a.ClientOperationId,a.ExchangeRateId,a.ConvertedPrices,a.ActivatedAtUtc);
+    public async Task<UsdActivationStatus> StatusAsync(CancellationToken ct)
+    {
+        var a=await db.UsdPricingActivations.AsNoTracking().SingleOrDefaultAsync(ct);
+        return new(a is not null,a is null?null:ToDto(a));
+    }
+    private async Task<ExchangeRate> RateAsync(CancellationToken ct)
+    {
+        var rate=await(from s in db.ExchangeRateStates.AsNoTracking() join r in db.ExchangeRates.AsNoTracking()
+            on s.CurrentRateId equals r.Id where s.Id==1 select r).SingleOrDefaultAsync(ct);
+        return rate??throw new RequestException(409,"اعتمد سعر صرف أولاً من صفحة سعر الصرف.");
+    }
+    private async Task<List<BranchProductPrice>> PricesAsync(bool tracking,CancellationToken ct)
+    {
+        var q=db.BranchProductPrices.Include(x=>x.Branch).Include(x=>x.Product).ThenInclude(x=>x.Category).AsQueryable();
+        if(!tracking)q=q.AsNoTracking();
+        var list=await q.OrderBy(x=>x.Id).Take(MaximumRows+1).ToListAsync(ct);
+        if(list.Count>MaximumRows)throw new RequestException(409,"عدد أسعار الفروع يتجاوز 5000. يلزم ترحيل مخصص؛ لم تُعدّل أسعار.");
+        return list;
+    }
+    private static UsdPriceRow Row(BranchProductPrice p,ExchangeRate r,bool active)
+    {
+        decimal? baseline=null,minimum=null,localBase=null,localMin=null;string? issue=null;
+        try
+        {
+            baseline=active?p.BaselineUsd:p.BaselineUnitPrice.HasValue?UsdPriceMath.ToUsd(p.BaselineUnitPrice.Value,r.SdgPerUsd):null;
+            minimum=active?p.MinimumSellingUsd:p.MinimumSellingPrice.HasValue?UsdPriceMath.ToUsd(p.MinimumSellingPrice.Value,r.SdgPerUsd):null;
+            localBase=baseline.HasValue?UsdPriceMath.ToSdg(baseline.Value,r.SdgPerUsd):null;
+            localMin=minimum.HasValue?UsdPriceMath.ToSdg(minimum.Value,r.SdgPerUsd):null;
+            if(baseline.HasValue&&minimum.HasValue&&minimum<baseline)issue="الحد الأدنى للبيع أقل من الأساس؛ صحّح السعر قبل التفعيل.";
+            if(p.Revision==int.MaxValue)issue="وصل السعر إلى الحد الأقصى للإصدارات.";
+        }
+        catch(RequestException ex){issue=ex.Message;}
+        return new(p.Id,p.BranchId,p.Branch.Name,p.ProductId,p.Product.Name,p.Product.CategoryId,p.Product.Category.Name,
+            p.Revision,p.BaselineUnitPrice,p.MinimumSellingPrice,baseline,minimum,localBase,localMin,issue);
+    }
+    private static UsdActivationPreview Preview(ExchangeRate rate,List<BranchProductPrice> prices,bool active)
+    {
+        var rows=prices.Select(p=>Row(p,rate,active)).ToList();
+        var hash=Hash(new{rate.Id,rate.Version,rate.SdgPerUsd,active,rows});
+        return new(active,rate.Id,rate.SdgPerUsd,hash,rows,!active&&rows.All(x=>x.Issue is null));
+    }
+    public async Task<UsdActivationPreview> PreviewAsync(CancellationToken ct)
+    {
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        return Preview(await RateAsync(ct),await PricesAsync(false,ct),await db.UsdPricingActivations.AnyAsync(ct));
+    }
+    public async Task<UsdActivationDto> ActivateAsync(Guid actor,ActivateUsdPricingDto request,CancellationToken ct)
+    {
+        if(actor==Guid.Empty||request.ClientOperationId==Guid.Empty||request.ExchangeRateId==Guid.Empty||request.PreviewHash?.Length!=64)
+            throw new RequestException(400,"معرّف العملية ومعاينة الأسعار مطلوبان.");
+        var hash=Hash(new{actor,request});
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var old=await db.UsdPricingActivations.AsNoTracking().SingleOrDefaultAsync(ct);
+        if(old is not null)
+        {
+            if(old.ClientOperationId==request.ClientOperationId&&old.RequestHash==hash)return ToDto(old);
+            throw new RequestException(409,"تم التفعيل مسبقاً؛ لا يمكن تحويل الأسعار مرة ثانية.");
+        }
+        var rate=await RateAsync(ct);var prices=await PricesAsync(true,ct);var preview=Preview(rate,prices,false);
+        if(rate.Id!=request.ExchangeRateId||preview.PreviewHash!=request.PreviewHash)
+            throw new RequestException(409,"تغيّرت الأسعار أو سعر الصرف منذ المعاينة. راجع معاينة جديدة.");
+        if(!preview.CanActivate)throw new RequestException(409,"توجد أسعار تحتاج تصحيحاً. لم يُفعّل التحويل.");
+        var now=DateTime.UtcNow;var rows=preview.Rows.ToDictionary(x=>x.Id);
+        foreach(var p in prices)
+        {
+            var row=rows[p.Id];
+            db.BranchProductPriceHistories.Add(UsdPriceMath.Apply(p,row.BaselineUsd,row.MinimumUsd,rate,actor,
+                "One-time USD pricing activation; existing invoices retained.",BranchPriceChangeType.UsdActivation,now,true));
+        }
+        var activation=new UsdPricingActivation{ClientOperationId=request.ClientOperationId,RequestHash=hash,PreviewHash=request.PreviewHash,
+            ExchangeRateId=rate.Id,ConvertedPrices=prices.Count,ActivatedAtUtc=now,ActivatedByUserId=actor};
+        db.UsdPricingActivations.Add(activation);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return ToDto(activation);
+    }
+    public async Task<UsdPriceRow> EditAsync(Guid id,Guid actor,EditUsdPriceDto request,CancellationToken ct)
+    {
+        if(request.BaselineUsd is null&&request.MinimumUsd is null||string.IsNullOrWhiteSpace(request.Reason)||request.Reason.Trim().Length is <3 or >500
+            ||new[]{request.BaselineUsd,request.MinimumUsd}.Any(x=>x.HasValue&&(x.Value<0||decimal.Round(x.Value,12)!=x.Value)))
+            throw new RequestException(400,"أدخل سعراً موجباً أو صفراً حتى 12 منزلة عشرية وسبب التعديل.");
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        if(!await db.UsdPricingActivations.AnyAsync(ct))throw new RequestException(409,"فعّل التسعير بالدولار أولاً.");
+        var rate=await RateAsync(ct);
+        var p=await db.BranchProductPrices.Include(x=>x.Branch).Include(x=>x.Product).ThenInclude(x=>x.Category).SingleOrDefaultAsync(x=>x.Id==id,ct)
+            ??throw new RequestException(404,"السعر غير موجود.");
+        if(!p.Branch.IsActive||!p.Product.IsActive)throw new RequestException(409,"المنتج أو الفرع غير نشط.");
+        if(p.Revision!=request.ExpectedRevision||rate.Id!=request.ExchangeRateId)throw new RequestException(409,"تغير السعر أو سعر الصرف. حدّث المعاينة.");
+        if(p.BaselineUsd.HasValue&&!request.BaselineUsd.HasValue||p.MinimumSellingUsd.HasValue&&!request.MinimumUsd.HasValue)
+            throw new RequestException(400,"لا يمكن إزالة سعر سبق اعتماده؛ أدخل قيمة جديدة.");
+        if(p.BaselineUsd!=request.BaselineUsd||p.MinimumSellingUsd!=request.MinimumUsd)
+        {
+            db.BranchProductPriceHistories.Add(UsdPriceMath.Apply(p,request.BaselineUsd,request.MinimumUsd,rate,actor,
+                request.Reason.Trim(),BranchPriceChangeType.UsdManual,DateTime.UtcNow,p.BaselineUsd!=request.BaselineUsd));
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);return Row(p,rate,true);
+    }
+    // Shares the exchange-rate approval transaction; no partially repriced catalog.
+    public async Task RepriceAsync(ExchangeRate rate,Guid actor,CancellationToken ct)
+    {
+        if(!await db.UsdPricingActivations.AnyAsync(ct))return;
+        foreach(var p in await PricesAsync(true,ct))
+            db.BranchProductPriceHistories.Add(UsdPriceMath.Apply(p,p.BaselineUsd,p.MinimumSellingUsd,rate,actor,
+                "Approved exchange-rate change.",BranchPriceChangeType.ExchangeRateChange,rate.ApprovedAtUtc,false));
+    }
+}

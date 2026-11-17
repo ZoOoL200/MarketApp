@@ -1,4 +1,4 @@
-﻿using MarketApp.Domain.Entity.Pricing;
+using MarketApp.Domain.Entity.Pricing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -39,7 +39,7 @@ public class BranchProductPriceHistoryConfiguration
             table.HasCheckConstraint(
                 "CK_BranchPriceHistory_Source",
                 "(" +
-                "\"ChangeType\" IN (1, 2) " +
+                "\"ChangeType\" IN (1, 2, 4, 5, 6) " +
                 "AND \"StockTransferLineId\" IS NULL" +
                 ") OR (" +
                 "\"ChangeType\" = 3 " +

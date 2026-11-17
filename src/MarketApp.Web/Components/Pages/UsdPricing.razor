@@ -1,0 +1,84 @@
+@page "/usd-pricing"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Pricing
+@attribute [Authorize(Roles="Stakeholder,FinanceManager")]
+<PageTitle>الأسعار بالدولار | ماركت</PageTitle>
+<div class="monitor-heading"><div><p class="market-eyebrow">التسعير · USD / SDG</p><h1>مرجع الأسعار بالدولار</h1><p class="market-muted">أسعار الأساس والبيع للمستقبل. تظل الفواتير السابقة ومستحقات المدير بقيمها المسجلة بالجنيه.</p></div><a class="market-button market-button-secondary" href="/exchange-rates">سعر الصرف</a></div>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+@if(status?.IsActive==true)
+{
+    <section class="purchase-panel"><strong>التسعير بالدولار مفعّل</strong><p>اعتماد سعر صرف جديد يحدّث أسعار الأساس والبيع بالجنيه لجميع الفروع. يرى المدير والبائع الأسعار بالجنيه وفق صلاحياتهما.</p></section>
+}
+else if(status is not null)
+{
+    <section class="purchase-panel"><h2>معاينة التحويل قبل التفعيل</h2><p>نقسم السعر الحالي بالجنيه على سعر الصرف المعتمد مرة واحدة. راجع أسعار كل الفروع قبل التفعيل؛ البحث والتصفية أدناه لا يحددان نطاق التحويل.</p><p>لا تعيد هذه الخطوة تقييم تكلفة شراء المخزون، ولا تحوّل فاتورة شراء قديمة بسعر صرف مفترض.</p></section>
+}
+<button class="market-button market-button-secondary" disabled="@(Busy||pending is not null)" @onclick="Refresh">تحديث المعاينة والأسعار</button>
+@if(preview is not null)
+{
+    <div class="portal-metrics"><div>جنيه لكل دولار<strong>@preview.SdgPerUsd.ToString("N6")</strong></div><div>عدد أسعار الفروع الكلي<strong>@preview.Rows.Count</strong></div><div>أسعار تحتاج مراجعة<strong>@preview.Rows.Count(x=>x.Issue is not null)</strong></div></div>
+    @if(!preview.IsActive)
+    {
+        <section class="purchase-panel"><ConfirmButton Disabled="@(Busy||pending is not null||!preview.CanActivate)" Title="تفعيل أسعار الدولار" Message="@ActivationMessage" AcceptLabel="تفعيل لجميع الفروع" OnConfirmed="Activate">اعتماد التحويل مرة واحدة</ConfirmButton>
+        @if(!preview.CanActivate){<p class="monitor-error">صحّح الأسعار المشار إليها ثم حدّث المعاينة. لا يتم تفعيل جزء من الأسعار.</p>}
+        </section>
+    }
+    <fieldset class="purchase-panel" disabled="@(Busy||pending is not null)"><legend>استعراض الأسعار</legend><div class="portal-form-grid">
+        <label>بحث بالمنتج أو الفرع<input @bind="search" @bind:event="oninput" @bind:after="ResetPage"/></label>
+        <label>الفرع<select @bind="branch" @bind:after="ResetPage"><option value="@Guid.Empty">جميع الفروع</option>@foreach(var b in preview.Rows.DistinctBy(x=>x.BranchId).OrderBy(x=>x.BranchName)){<option value="@b.BranchId">@b.BranchName</option>}</select></label>
+        <label>التصنيف<select @bind="category" @bind:after="ResetPage"><option value="@Guid.Empty">جميع التصنيفات</option>@foreach(var c in preview.Rows.DistinctBy(x=>x.CategoryId).OrderBy(x=>x.CategoryName)){<option value="@c.CategoryId">@c.CategoryName</option>}</select></label>
+    </div></fieldset>
+    <section class="purchase-panel"><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج / الفرع</th><th>الأساس الحالي ج.س</th><th>البيع الحالي ج.س</th><th>مرجع الأساس USD</th><th>مرجع البيع USD</th><th>الأساس / البيع بعد التحويل ج.س</th><th>المراجعة</th></tr></thead><tbody>
+    @foreach(var row in Filtered.Skip((page-1)*25).Take(25))
+    {
+        <tr><td><strong>@row.ProductName</strong><br/>@row.BranchName</td><td>@Sdg(row.BaselineSdg)</td><td>@Sdg(row.MinimumSdg)</td><td dir="ltr">@Usd(row.BaselineUsd)</td><td dir="ltr">@Usd(row.MinimumUsd)</td><td>@Sdg(row.ConvertedBaselineSdg) / @Sdg(row.ConvertedMinimumSdg)</td><td>@if(row.Issue is not null){<span class="monitor-error">@row.Issue</span>}else if(preview.IsActive){<button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Select(row)">تعديل</button>}else{<span>جاهز</span>}</td></tr>
+    }
+    @if(!Filtered.Any()){<tr><td colspan="7">لا توجد أسعار مطابقة.</td></tr>}
+    </tbody></table></div><PortalPager Page="@(page)" Total="@Filtered.Count()" Busy="@Busy" Changed="ChangePage"/></section>
+}
+@if(selected is not null)
+{
+    <fieldset class="purchase-panel" disabled="@Busy"><legend>تعديل @selected.ProductName — @selected.BranchName</legend><p>تُحفظ المراجع بالدولار ويظهر مقابلها بالجنيه. لا يسمح بحد أدنى للبيع دون سعر الأساس.</p><div class="portal-form-grid">
+        <label>سعر الأساس USD<input type="number" min="0" step="0.000000000001" @bind="edit.BaselineUsd"/></label><label>الحد الأدنى للبيع USD<input type="number" min="0" step="0.000000000001" @bind="edit.MinimumUsd"/></label><label>سبب التعديل<input @bind="edit.Reason" maxlength="500"/></label>
+    </div><p>راجع المقابل بالجنيه: الأساس @Local(edit.BaselineUsd) · البيع @Local(edit.MinimumUsd)</p><ConfirmButton Disabled="@Busy" Title="اعتماد مرجع السعر" Message="@EditMessage" AcceptLabel="حفظ السعر" OnConfirmed="Save">حفظ التعديل</ConfirmButton><button class="market-button market-button-secondary" @onclick="()=>selected=null">إغلاق</button></fieldset>
+}
+@if(pending is not null)
+{
+    <section class="purchase-panel" role="alert"><strong>لم تتأكد نتيجة التفعيل</strong><p>لا تنشئ طلباً جديداً. أعد إرسال الطلب نفسه أو حدّث حالة العملية.</p><button class="market-button" disabled="@Busy" @onclick="Retry">التحقق وإعادة الإرسال</button></section>
+}
+@code {
+    const string Path="api/finance/usd-pricing";
+    UsdActivationStatus? status;UsdActivationPreview? preview;ActivateUsdPricingDto? pending;
+    UsdPriceRow? selected;EditUsdPriceDto edit=new();string search="";Guid branch,category;int page=1;
+    IEnumerable<UsdPriceRow> Filtered=>(preview?.Rows??[]).Where(x=>(branch==Guid.Empty||x.BranchId==branch)&&(category==Guid.Empty||x.CategoryId==category)&&(string.IsNullOrWhiteSpace(search)||(x.ProductName+" "+x.BranchName).Contains(search.Trim(),StringComparison.OrdinalIgnoreCase)));
+    string ActivationMessage=>$"سيُحوّل مرجع {preview?.Rows.Count} سعر فرع بسعر صرف {preview?.SdgPerUsd:N6} جنيه لكل دولار. بعدها يغيّر اعتماد سعر الصرف أسعار البيع المستقبلية. هل راجعت جميع الأسعار؟";
+    string EditMessage=>$"اعتماد الأساس {Usd(edit.BaselineUsd)} USD والبيع {Usd(edit.MinimumUsd)} USD للمنتج {selected?.ProductName}؟";
+    static string Sdg(decimal? x)=>x?.ToString("N4")??"غير محدد";
+    static string Usd(decimal? x)=>x?.ToString("0.############")??"غير محدد";
+    string Local(decimal? x){if(x is null||preview is null)return "غير محدد";if(x<0||x>1000000000m/preview.SdgPerUsd)return "خارج النطاق";return Sdg(decimal.Round(x.Value*preview.SdgPerUsd,4,MidpointRounding.AwayFromZero));}
+    protected override Task LoadAsync()=>Read();
+    async Task Read(){status=await Api.GetAsync<UsdActivationStatus>(SessionKey,Path+"/status",Lifetime.Token);preview=await Api.GetAsync<UsdActivationPreview>(SessionKey,Path+"/preview",Lifetime.Token);selected=null;page=1;}
+    Task Refresh()=>RunAsync(Read);void ResetPage()=>page=1;Task ChangePage(int p){page=p;return Task.CompletedTask;}
+    void Select(UsdPriceRow row){selected=row;edit=new(){ExpectedRevision=row.Revision,ExchangeRateId=preview!.ExchangeRateId,BaselineUsd=row.BaselineUsd,MinimumUsd=row.MinimumUsd};}
+    Task Activate()=>RunAsync(async()=>{if(preview?.CanActivate!=true||pending is not null)return;pending=new(){ClientOperationId=Guid.NewGuid(),ExchangeRateId=preview.ExchangeRateId,PreviewHash=preview.PreviewHash};await Send();});
+    Task Retry()=>RunAsync(Send);
+    async Task Send()
+    {
+        if(pending is null)return;
+        try{await Api.PostAsync<UsdActivationDto>(SessionKey,Path+"/activate",pending,Lifetime.Token);}
+        catch(PortalApiException ex)when((int)ex.StatusCode<500)
+        {
+            var outcome=await Api.GetAsync<UsdActivationStatus>(SessionKey,Path+"/status",Lifetime.Token);
+            if(outcome.Activation?.ClientOperationId!=pending.ClientOperationId){pending=null;await Read();throw;}
+        }
+        pending=null;await Read();Success="تم تفعيل مرجع الأسعار بالدولار. الفواتير السابقة محفوظة كما هي.";
+    }
+    Task Save()=>RunAsync(async()=>
+    {
+        if(selected is null)return;
+        if(string.IsNullOrWhiteSpace(edit.Reason)||edit.Reason.Trim().Length<3){Error="أدخل سبباً واضحاً للتعديل.";return;}
+        await Api.PutAsync<UsdPriceRow>(SessionKey,$"{Path}/prices/{selected.Id}",edit,Lifetime.Token);
+        await Read();Success="تم تحديث مرجع السعر ومقابله بالجنيه.";
+    });
+}

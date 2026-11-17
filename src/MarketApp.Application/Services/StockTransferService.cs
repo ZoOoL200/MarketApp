@@ -41,6 +41,8 @@ public class StockTransferService : IStockTransferService
                 validationError);
         }
 
+        await using var transaction=await _unitOfWork.BeginSerializableAsync(cancellationToken);
+        var rate=await UsdPriceMath.ActiveRateAsync(_unitOfWork,cancellationToken);
         var now = DateTime.UtcNow;
         var id = Guid.NewGuid();
 
@@ -107,11 +109,14 @@ public class StockTransferService : IStockTransferService
                 line.BaselineRevisionAtCreation = null; // Internal/return transfers never revise branch baseline.
             }
         }
+        if(rate is not null)
+            foreach(var line in transfer.Lines){line.BaselineUsd=UsdPriceMath.ToUsd(line.BaselineUnitPrice,rate.SdgPerUsd);line.ExchangeRateId=rate.Id;}
         await _unitOfWork.StockTransfers.AddAsync(
             transfer,
             cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Success(transfer);
     }
@@ -164,6 +169,8 @@ public class StockTransferService : IStockTransferService
         Guid? actorUserId,
         CancellationToken cancellationToken)
     {
+        await using var transaction=await _unitOfWork.BeginSerializableAsync(cancellationToken);
+        var rate=await UsdPriceMath.ActiveRateAsync(_unitOfWork,cancellationToken);
         var transfer = await _unitOfWork.StockTransfers.FindAsync(
             predicate: t => t.Id == id,
             includes: [t => t.Lines],
@@ -285,6 +292,13 @@ public class StockTransferService : IStockTransferService
             }
 
             priceChanges = prepared.Changes;
+            if(rate is not null)
+            {
+                priceChanges=priceChanges.Where(c=>c.Line.BaselineUsd.HasValue).ToList();
+                foreach(var c in priceChanges)
+                    if(c.Price.MinimumSellingUsd is decimal min&&min<c.Line.BaselineUsd)
+                        throw new MarketApp.Application.Common.Exceptions.PriceFloorException(c.Price.BranchId,c.Price.ProductId);
+            }
         }
 
         var runningQuantities = changes.ToDictionary(c => c.Balance.ProductId, c => c.Balance.Quantity);
@@ -331,6 +345,15 @@ public class StockTransferService : IStockTransferService
         foreach (var change in priceChanges)
         {
             var price = change.Price;
+            if(rate is not null)
+            {
+                if(change.IsNew)price.Revision=0;
+                var history=UsdPriceMath.Apply(price,change.Line.BaselineUsd,price.MinimumSellingUsd,rate,actorUserId,
+                    $"Received transfer {transfer.Number}.",BranchPriceChangeType.TransferReceipt,now,true);
+                history.StockTransferLineId=change.Line.Id;
+                if(change.IsNew)await _unitOfWork.BranchProductPrices.AddAsync(price,cancellationToken);
+                await _unitOfWork.BranchProductPriceHistories.AddAsync(history,cancellationToken);continue;
+            }
             var oldBaseline = price.BaselineUnitPrice;
             price.BaselineUnitPrice = change.Line.BaselineUnitPrice;
             price.Revision++;
@@ -398,6 +421,7 @@ public class StockTransferService : IStockTransferService
 
         // Status, movements, balances, pricing, and history share one transaction.
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Success(transfer);
     }
@@ -453,7 +477,7 @@ public class StockTransferService : IStockTransferService
             }
 
             // No value change means no additional revision or history entry.
-            if (price?.BaselineUnitPrice == line.BaselineUnitPrice)
+            if (line.BaselineUsd.HasValue ? price?.BaselineUsd == line.BaselineUsd : price?.BaselineUnitPrice == line.BaselineUnitPrice)
             {
                 continue;
             }

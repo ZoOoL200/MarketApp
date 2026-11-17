@@ -4,6 +4,10 @@ namespace MarketApp.Domain.Entity.Sales;
 
 public class SalesInvoiceLine
 {
+    public decimal? BaselineUsdSnapshot { get; set; }
+    public decimal? MinimumSellingUsdSnapshot { get; set; }
+    public Guid? ExchangeRateIdSnapshot { get; set; }
+    public decimal? SdgPerUsdSnapshot { get; set; }
     public decimal? PurchaseUnitCostSnapshot { get; set; }
     public Guid? PurchaseCostRecordedByUserId { get; set; }
     public DateTime? PurchaseCostRecordedAtUtc { get; set; }

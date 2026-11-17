@@ -16,7 +16,7 @@ public sealed class ExchangeRateService(AppDbContext db)
         // One query keeps the pointer and version consistent.
         var state=await db.ExchangeRateStates.AsNoTracking().Where(s=>s.Id==1)
             .Select(s=>new { s.Version, Rate=db.ExchangeRates.FirstOrDefault(r=>r.Id==s.CurrentRateId) }).SingleAsync(ct);
-        return new(state.Version,state.Rate is null?null:ToDto(state.Rate));
+        return new(state.Version,state.Rate is null?null:ToDto(state.Rate),await db.UsdPricingActivations.AnyAsync(ct));
     }
 
     public async Task<ExchangeRateDto> ApproveAsync(Guid actor,ApproveExchangeRateDto request,CancellationToken ct)
@@ -45,6 +45,7 @@ public sealed class ExchangeRateService(AppDbContext db)
             SdgPerUsd=request.SdgPerUsd,ApprovedByUserId=actor,ApprovedByName=actorName,ApprovedAtUtc=DateTime.UtcNow,Reason=request.Reason.Trim()
         };
         db.ExchangeRates.Add(rate);
+        await new UsdPricingService(db).RepriceAsync(rate,actor,ct);
         state.CurrentRateId=rate.Id;
         state.Version=rate.Version;
         // Approval, pointer, audit and outbox commit atomically.

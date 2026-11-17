@@ -27,7 +27,7 @@ public static class AuditCapture
   var type=entry.Metadata.ClrType.Name.Split('`')[0];var a=New(http,type,entry.State.ToString());
   a.EntityId=string.Join("/",entry.Properties.Where(p=>p.Metadata.IsPrimaryKey()).Select(p=>p.CurrentValue?.ToString()));
   a.BranchId=entry.Properties.FirstOrDefault(p=>p.Metadata.Name=="BranchId")?.CurrentValue as Guid?;a.ChangesJson=JsonSerializer.Serialize(changes);
-  a.Severity=type is "ApplicationUser" or "IdentityUserRole" or "IdentityRole" or "BranchProductPrice" or "ManagerProfitShare" or "ManagerLedgerEntry" or "ExchangeRate"?"Warning":"Information";return a;
+  a.Severity=type is "ApplicationUser" or "IdentityUserRole" or "IdentityRole" or "BranchProductPrice" or "ManagerProfitShare" or "ManagerLedgerEntry" or "UsdPricingActivation" or "ExchangeRate"?"Warning":"Information";return a;
  }
  public static AuditEvent New(HttpContext? http,string type,string action)=>new(){ActorId=Guid.TryParse(http?.User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:null,ActorName=http?.User.Identity?.Name??(http is null?"System":"Anonymous"),CorrelationId=http?.TraceIdentifier??Guid.NewGuid().ToString("N"),EntityType=type,Action=action};
 }

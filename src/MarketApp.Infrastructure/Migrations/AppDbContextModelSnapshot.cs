@@ -501,6 +501,13 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal?>("BaselineUsd")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<Guid?>("ExchangeRateId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer");
 
@@ -519,6 +526,8 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExchangeRateId");
 
                     b.HasIndex("ProductId");
 
@@ -950,18 +959,33 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal?>("BaselineUsd")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
                     b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ExchangeRateId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal?>("MinimumSellingPrice")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal?>("MinimumSellingUsd")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Revision")
                         .HasColumnType("integer");
+
+                    b.Property<decimal?>("SdgPerUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -973,6 +997,8 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExchangeRateId");
 
                     b.HasIndex("ProductId");
 
@@ -991,6 +1017,8 @@ namespace MarketApp.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_BranchProductPrices_Minimum", "\"MinimumSellingPrice\" IS NULL OR \"MinimumSellingPrice\" >= 0");
 
                             t.HasCheckConstraint("CK_BranchProductPrices_Revision", "\"Revision\" > 0");
+
+                            t.HasCheckConstraint("CK_UsdPrice_Values", "(\"BaselineUsd\" IS NULL OR \"BaselineUsd\" >= 0) AND (\"MinimumSellingUsd\" IS NULL OR \"MinimumSellingUsd\" >= 0) AND (\"BaselineUsd\" IS NULL OR \"MinimumSellingUsd\" IS NULL OR \"MinimumSellingUsd\" >= \"BaselineUsd\") AND (\"ExchangeRateId\" IS NULL OR \"SdgPerUsd\" > 0)");
                         });
                 });
 
@@ -999,6 +1027,10 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<decimal?>("BaselineUsd")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
 
                     b.Property<Guid>("BranchProductPriceId")
                         .HasColumnType("uuid");
@@ -1011,6 +1043,13 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<Guid?>("ChangedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ExchangeRateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("MinimumSellingUsd")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
 
                     b.Property<decimal?>("NewBaselineUnitPrice")
                         .HasPrecision(18, 4)
@@ -1036,10 +1075,16 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<int>("Revision")
                         .HasColumnType("integer");
 
+                    b.Property<decimal?>("SdgPerUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
                     b.Property<Guid?>("StockTransferLineId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExchangeRateId");
 
                     b.HasIndex("StockTransferLineId");
 
@@ -1057,7 +1102,7 @@ namespace MarketApp.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_BranchPriceHistory_Revision", "\"Revision\" > 0");
 
-                            t.HasCheckConstraint("CK_BranchPriceHistory_Source", "(\"ChangeType\" IN (1, 2) AND \"StockTransferLineId\" IS NULL) OR (\"ChangeType\" = 3 AND \"StockTransferLineId\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_BranchPriceHistory_Source", "(\"ChangeType\" IN (1, 2, 4, 5, 6) AND \"StockTransferLineId\" IS NULL) OR (\"ChangeType\" = 3 AND \"StockTransferLineId\" IS NOT NULL)");
                         });
                 });
 
@@ -1140,6 +1185,49 @@ namespace MarketApp.Infrastructure.Migrations
                         {
                             Id = 1,
                             Version = 0
+                        });
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Pricing.UsdPricingActivation", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ActivatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ActivatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientOperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ConvertedPrices")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ExchangeRateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PreviewHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientOperationId")
+                        .IsUnique();
+
+                    b.HasIndex("ExchangeRateId");
+
+                    b.ToTable("UsdPricingActivations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UsdActivation_Singleton", "\"Id\" = 1");
                         });
                 });
 
@@ -1480,12 +1568,23 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal?>("BaselineUsdSnapshot")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<Guid?>("ExchangeRateIdSnapshot")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer");
 
                     b.Property<decimal>("MinimumSellingPriceSnapshot")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("MinimumSellingUsdSnapshot")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
 
                     b.Property<int>("PriceRevisionSnapshot")
                         .HasColumnType("integer");
@@ -1532,6 +1631,10 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid>("SalesInvoiceId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("SdgPerUsdSnapshot")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
                     b.Property<decimal>("SellingUnitPrice")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -1543,6 +1646,8 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExchangeRateIdSnapshot");
 
                     b.HasIndex("ProductId");
 
@@ -2207,6 +2312,11 @@ namespace MarketApp.Infrastructure.Migrations
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.StockTransferLine", b =>
                 {
+                    b.HasOne("MarketApp.Domain.Entity.Pricing.ExchangeRate", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MarketApp.Domain.Entity.Main.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
@@ -2291,6 +2401,11 @@ namespace MarketApp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("MarketApp.Domain.Entity.Pricing.ExchangeRate", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MarketApp.Domain.Entity.Main.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
@@ -2310,6 +2425,11 @@ namespace MarketApp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("MarketApp.Domain.Entity.Pricing.ExchangeRate", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MarketApp.Domain.Entity.Inventory.StockTransferLine", "StockTransferLine")
                         .WithMany()
                         .HasForeignKey("StockTransferLineId")
@@ -2326,6 +2446,15 @@ namespace MarketApp.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("CurrentRateId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Pricing.UsdPricingActivation", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Pricing.ExchangeRate", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeRateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", b =>
@@ -2453,6 +2582,11 @@ namespace MarketApp.Infrastructure.Migrations
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Sales.SalesInvoiceLine", b =>
                 {
+                    b.HasOne("MarketApp.Domain.Entity.Pricing.ExchangeRate", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeRateIdSnapshot")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MarketApp.Domain.Entity.Main.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")

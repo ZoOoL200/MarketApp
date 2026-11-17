@@ -9,8 +9,13 @@
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(current is not null&&!current.ProductPricingConnected)
 {
-    <section class="purchase-panel" role="status"><strong>مرحلة تجهيز التسعير بالدولار</strong><p>اعتماد السعر هنا يحفظ سجل الصرف فقط. لم يُربط بعد بأسعار المنتجات أو الشراء أو البيع؛ هذه العمليات تستمر بأسعارها الحالية حتى تطبيق حزمة الربط التالية.</p></section>
+    <section class="purchase-panel" role="status"><strong>مرحلة تجهيز التسعير بالدولار</strong><p>اعتماد السعر هنا يحفظ سجل الصرف فقط. لم يُربط بعد بأسعار المنتجات. افتح صفحة الأسعار بالدولار وراجع المعاينة ثم فعّل الربط؛ قبل التفعيل تستمر الأسعار الحالية.</p></section>
 }
+@if(current?.ProductPricingConnected==true)
+{
+    <section class="purchase-panel" role="status"><strong>سعر الصرف مرتبط بأسعار الأساس والبيع</strong><p>اعتماد سعر جديد يحدّث أسعار جميع الفروع بالجنيه. نسّق تحديث أجهزة البيع قبل استئناف البيع. لا تتغير الفواتير السابقة أو مستحقات المدير.</p><a href="/usd-pricing">مراجعة الأسعار بالدولار</a></section>
+}
+else{<p><a href="/usd-pricing">معاينة وتفعيل الأسعار بالدولار</a></p>}
 @if(current?.Rate is ExchangeRateDto rate)
 {
     <div class="portal-metrics"><div>جنيه لكل دولار<strong>@rate.SdgPerUsd.ToString("N6")</strong></div><div>الإصدار<strong>@rate.Version</strong></div><div>آخر اعتماد UTC<strong>@Date(rate.ApprovedAtUtc)</strong></div></div>
@@ -44,7 +49,7 @@ else if(current is not null){<section class="purchase-panel"><h2>لم يُعتم
     string reason="";
     int page=1,total;
     const string Path="api/finance/exchange-rates";
-    string Confirmation=>$"هل تعتمد 1 دولار = {newRate:N6} جنيه سوداني؟ سيُحفظ الاعتماد دائماً. هذه المرحلة لا تغيّر أسعار المنتجات.";
+    string Confirmation=>$"هل تعتمد 1 دولار = {newRate:N6} جنيه سوداني؟ سيُحفظ الاعتماد دائماً. {(current?.ProductPricingConnected==true?"سيُحدّث أسعار الأساس والبيع لجميع الفروع بالجنيه.":"قبل تفعيل الربط لا تتغير أسعار المنتجات.")}";
     protected override Task LoadAsync()=>Read();
     async Task Read()
     {
@@ -73,7 +78,7 @@ else if(current is not null){<section class="purchase-panel"><h2>لم يُعتم
             if(outcome.Rate is null){pending=null;await Read();throw;}
         }
         pending=null;reason="";newRate=0;page=1;
-        Success="تم حفظ اعتماد سعر الصرف. أسعار المنتجات الحالية لم تتغير.";
+        Success=current?.ProductPricingConnected==true?"تم اعتماد سعر الصرف وتحديث أسعار الفروع بالجنيه.":"تم حفظ اعتماد سعر الصرف؛ لم يُفعّل ربط الأسعار بعد.";
         await Read();
     }
 }

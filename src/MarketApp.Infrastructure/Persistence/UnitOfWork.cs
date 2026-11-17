@@ -13,6 +13,9 @@ public class UnitOfWork : IUnitOfWork
 {
     private readonly AppDbContext _context;
 
+    public IGeneralRepository<ExchangeRate> ExchangeRates => new MarketApp.Infrastructure.Repositories.GeneralRepository<ExchangeRate>(_context);
+    public IGeneralRepository<ExchangeRateState> ExchangeRateStates => new MarketApp.Infrastructure.Repositories.GeneralRepository<ExchangeRateState>(_context);
+    public IGeneralRepository<UsdPricingActivation> UsdPricingActivations => new MarketApp.Infrastructure.Repositories.GeneralRepository<UsdPricingActivation>(_context);
     public IGeneralRepository<Category> Categories { get; }
 
     public IGeneralRepository<Product> Products { get; }

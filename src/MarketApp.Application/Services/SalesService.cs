@@ -93,6 +93,7 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
                     ? "Pricing changed. Keep this offline sale unchanged for stakeholder reconciliation."
                     : "Pricing changed. Refresh the catalog and review the selling price before submitting a new sale.");
             decimal baseline, minimum;
+            decimal? baselineUsd=null,minimumUsd=null,sdgPerUsd=null;Guid? exchangeRateId=null;
             if (reportedSoldAtUtc is DateTime soldAt)
             {
                 var history = await work.BranchProductPriceHistories.FindAsync(h => h.BranchProductPriceId == price.Id && h.Revision == line.PriceRevision,
@@ -100,14 +101,17 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
                 if (history.ChangedAtUtc > soldAt || await work.BranchProductPriceHistories.AnyAsync(
                     h => h.BranchProductPriceId == price.Id && h.Revision > line.PriceRevision && h.ChangedAtUtc <= soldAt, ct))
                     throw Conflict("This pricing revision was not effective at the reported sale time.");
+                baselineUsd=history.BaselineUsd;minimumUsd=history.MinimumSellingUsd;sdgPerUsd=history.SdgPerUsd;exchangeRateId=history.ExchangeRateId;
                 baseline = history.NewBaselineUnitPrice ?? throw Conflict("Baseline pricing is not configured.");
                 minimum = history.NewMinimumSellingPrice ?? throw Conflict("Minimum selling price is not configured.");
             }
             else
             {
+                baselineUsd=price.BaselineUsd;minimumUsd=price.MinimumSellingUsd;sdgPerUsd=price.SdgPerUsd;exchangeRateId=price.ExchangeRateId;
                 baseline = price.BaselineUnitPrice ?? throw Conflict("Baseline pricing is not configured.");
                 minimum = price.MinimumSellingPrice ?? throw Conflict("Minimum selling price is not configured.");
             }
+            if(exchangeRateId.HasValue&&line.SellingUnitPrice<Math.Max(baseline,minimum))throw new PriceFloorException(branchId,product.Id);
             if (line.SellingUnitPrice < minimum) throw Conflict("Selling price cannot be below the minimum for this revision.");
             var balance = await work.StockBalances.FindAsync(b => b.ProductId == product.Id && b.InventoryLocationId == invoice.InventoryLocationId,
                 trackChanges: true, cancellationToken: ct);
@@ -133,6 +137,7 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
                 SalesInvoiceId = invoice.Id, LineNumber = request.Lines.IndexOf(line) + 1, ProductId = product.Id,
                 ProductNameSnapshot = product.Name, ProductSkuSnapshot = product.Sku, Quantity = line.Quantity,
                 PurchaseUnitCostSnapshot = purchaseCost,
+                BaselineUsdSnapshot=baselineUsd,MinimumSellingUsdSnapshot=minimumUsd,SdgPerUsdSnapshot=sdgPerUsd,ExchangeRateIdSnapshot=exchangeRateId,
                 BaselineUnitPriceSnapshot = baseline, MinimumSellingPriceSnapshot = minimum,
                 SellingUnitPrice = line.SellingUnitPrice, PriceRevisionSnapshot = line.PriceRevision
             };

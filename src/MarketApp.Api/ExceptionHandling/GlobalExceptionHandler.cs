@@ -23,7 +23,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         var traceId = Activity.Current?.Id
             ?? httpContext.TraceIdentifier;
 
-        var isConflict = exception is ConflictException;
+        var isConflict = exception is ConflictException or PriceFloorException;
+        if(exception is PriceFloorException floor)
+        {
+            var db=httpContext.RequestServices.GetRequiredService<MarketApp.Infrastructure.Persistence.AppDbContext>();
+            // Failed business transaction has been disposed; never save pending business changes.
+            db.ChangeTracker.Clear();
+            var audit=db.CreateAuditEvent("PriceProtection","RejectedBelowFloor");
+            audit.BranchId=floor.BranchId;audit.EntityId=floor.ProductId.ToString();audit.Severity="Warning";
+            audit.ChangesJson="{\"RejectedBelowFloor\":true}";
+            db.AuditEvents.Add(audit);db.NotificationOutbox.Add(new(){AuditEventId=audit.Id});
+            await db.SaveChangesAsync(cancellationToken);
+        }
 
         var statusCode = exception is RequestException request ? request.StatusCode : isConflict
             ? StatusCodes.Status409Conflict

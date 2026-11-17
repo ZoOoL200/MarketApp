@@ -27,6 +27,9 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
         return (FakeRepository<T>)repository;
     }
 
+    public IGeneralRepository<ExchangeRate> ExchangeRates => Repo<ExchangeRate>();
+    public IGeneralRepository<ExchangeRateState> ExchangeRateStates => Repo<ExchangeRateState>();
+    public IGeneralRepository<UsdPricingActivation> UsdPricingActivations => Repo<UsdPricingActivation>();
     public IGeneralRepository<Category> Categories => Repo<Category>();
     public IGeneralRepository<Product> Products => Repo<Product>();
     public IGeneralRepository<Branch> Branches => Repo<Branch>();
@@ -44,7 +47,13 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.ManagerProfitShare> ManagerProfitShares => Repo<MarketApp.Domain.Entity.Sales.ManagerProfitShare>();
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.SalesInvoice> SalesInvoices => Repo<MarketApp.Domain.Entity.Sales.SalesInvoice>();
     public Task<IUnitOfWorkTransaction> BeginSerializableAsync(CancellationToken ct = default)
-        => throw new NotSupportedException("Use integration tests for commerce transactions.");
+        => Task.FromResult<IUnitOfWorkTransaction>(new FakeTransaction());
+    // Decision-only fake. PostgreSQL integration tests cover real transactions.
+    private sealed class FakeTransaction : IUnitOfWorkTransaction
+    {
+        public Task CommitAsync(CancellationToken ct=default)=>Task.CompletedTask;
+        public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+    }
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         SaveCount++;
