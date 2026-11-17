@@ -1,0 +1,79 @@
+@page "/exchange-rates"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Pricing
+@attribute [Authorize(Roles="Stakeholder,FinanceManager")]
+<PageTitle>سعر الصرف | ماركت</PageTitle>
+<div class="monitor-heading"><div><p class="market-eyebrow">المالية · USD / SDG</p><h1>سعر الصرف المعتمد</h1><p class="market-muted">عدد الجنيهات السودانية المقابلة لدولار أمريكي واحد. السجل متاح للمالك ومسؤول المالية.</p></div></div>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+@if(current is not null&&!current.ProductPricingConnected)
+{
+    <section class="purchase-panel" role="status"><strong>مرحلة تجهيز التسعير بالدولار</strong><p>اعتماد السعر هنا يحفظ سجل الصرف فقط. لم يُربط بعد بأسعار المنتجات أو الشراء أو البيع؛ هذه العمليات تستمر بأسعارها الحالية حتى تطبيق حزمة الربط التالية.</p></section>
+}
+@if(current?.Rate is ExchangeRateDto rate)
+{
+    <div class="portal-metrics"><div>جنيه لكل دولار<strong>@rate.SdgPerUsd.ToString("N6")</strong></div><div>الإصدار<strong>@rate.Version</strong></div><div>آخر اعتماد UTC<strong>@Date(rate.ApprovedAtUtc)</strong></div></div>
+    <p class="market-muted">@rate.Reason</p>
+    @if(rate.ApprovedAtUtc.Date<DateTime.UtcNow.Date){<p class="monitor-error">آخر سعر معتمد من يوم سابق. راجع سعر اليوم؛ لا يستبدله النظام تلقائياً.</p>}
+}
+else if(current is not null){<section class="purchase-panel"><h2>لم يُعتمد سعر بعد</h2><p>لا يوجد سعر افتراضي أو سعر يتم جلبه تلقائياً من الإنترنت.</p></section>}
+<fieldset class="purchase-panel" disabled="@(Busy||pending is not null||current is null)">
+    <legend>اعتماد سعر جديد</legend><p>كل اعتماد محفوظ باسم صاحبه وتاريخه وسببه. لتصحيح خطأ، اعتمد سعراً جديداً؛ السجل السابق يبقى كما هو.</p>
+    <div class="portal-form-grid"><label>1 دولار = كم جنيه سوداني؟<input type="number" @bind="newRate" min="0.000001" max="1000000000" step="0.000001"/></label><label>سبب الاعتماد / مرجع السعر<input @bind="reason" maxlength="1000"/></label></div>
+    @if(newRate>0){<p>ستعتمد: <strong dir="ltr">1 USD = @newRate.ToString("N6") SDG</strong></p>}
+    <ConfirmButton Disabled="@(Busy||pending is not null||current is null)" Title="تأكيد سعر الصرف" Message="@Confirmation" AcceptLabel="اعتماد السعر" OnConfirmed="Approve">اعتماد السعر</ConfirmButton>
+    <button class="market-button market-button-secondary" disabled="@(Busy||pending is not null)" @onclick="Refresh">تحديث السجل</button>
+</fieldset>
+@if(pending is not null)
+{
+    <section class="purchase-panel" role="alert"><h2>لم تتأكد نتيجة الاعتماد</h2><p>أعد إرسال نفس الطلب لتجنب التكرار. لا تنشئ اعتماداً جديداً قبل التأكد من النتيجة.</p><p dir="ltr">@pending.ClientOperationId</p><button class="market-button" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الاعتماد</button></section>
+}
+<section class="purchase-panel"><h2>حاسبة توضيحية</h2><p>للمراجعة فقط؛ لا تحفظ سعر منتج ولا تغيّر فاتورة.</p><label>مبلغ بالدولار<input type="number" min="0" max="1000000000" step="0.000001" @bind="exampleUsd"/></label>
+@if(current?.Rate is not null&&exampleUsd>=0&&exampleUsd<=1000000000m){<p><strong>@decimal.Round(exampleUsd*current.Rate.SdgPerUsd,4,MidpointRounding.AwayFromZero).ToString("N4") جنيه سوداني</strong></p>}
+</section>
+<section class="purchase-panel"><h2>سجل الاعتمادات</h2><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الإصدار</th><th>الجنيه لكل دولار</th><th>وقت الاعتماد UTC</th><th>السبب</th><th>اعتمد بواسطة</th></tr></thead><tbody>
+@foreach(var item in history){<tr><td>@item.Version</td><td dir="ltr">@item.SdgPerUsd.ToString("N6")</td><td>@Date(item.ApprovedAtUtc)</td><td>@item.Reason</td><td>@item.ApprovedByName</td></tr>}
+@if(history.Count==0){<tr><td colspan="5">لا توجد اعتمادات مسجلة.</td></tr>}
+</tbody></table></div><PortalPager Page="@(page)" Total="@total" Busy="@(Busy||pending is not null)" Changed="ChangePage"/></section>
+@code {
+    CurrentExchangeRateDto? current;
+    List<ExchangeRateDto> history=[];
+    ApproveExchangeRateDto? pending;
+    decimal newRate,exampleUsd=1;
+    string reason="";
+    int page=1,total;
+    const string Path="api/finance/exchange-rates";
+    string Confirmation=>$"هل تعتمد 1 دولار = {newRate:N6} جنيه سوداني؟ سيُحفظ الاعتماد دائماً. هذه المرحلة لا تغيّر أسعار المنتجات.";
+    protected override Task LoadAsync()=>Read();
+    async Task Read()
+    {
+        current=await Api.GetAsync<CurrentExchangeRateDto>(SessionKey,Path+"/current",Lifetime.Token);
+        var data=await Api.GetAsync<PagedResult<ExchangeRateDto>>(SessionKey,$"{Path}?PageNumber={page}&PageSize=25",Lifetime.Token);
+        history=data.Items.ToList();total=data.TotalCount;
+    }
+    Task Refresh()=>RunAsync(Read);
+    Task ChangePage(int value)=>RunAsync(async()=>{page=value;await Read();});
+    Task Approve()=>RunAsync(async()=>
+    {
+        if(current is null||pending is not null)return;
+        if(newRate<=0||newRate>1000000000m||decimal.Round(newRate,6)!=newRate||reason.Trim().Length<3)
+        {Error="راجع السعر الموجب (حتى ست منازل عشرية) وأدخل سبباً واضحاً.";return;}
+        pending=new(){ClientOperationId=Guid.NewGuid(),ExpectedVersion=current.Version,SdgPerUsd=newRate,Reason=reason};
+        await Send();
+    });
+    Task Retry()=>RunAsync(Send);
+    async Task Send()
+    {
+        if(pending is null)return;
+        try {await Api.PostAsync<ExchangeRateDto>(SessionKey,Path,pending,Lifetime.Token);}
+        catch(PortalApiException ex)when((int)ex.StatusCode<500)
+        {
+            var outcome=await Api.GetAsync<ExchangeRateOperationDto>(SessionKey,$"{Path}/operations/{pending.ClientOperationId}",Lifetime.Token);
+            if(outcome.Rate is null){pending=null;await Read();throw;}
+        }
+        pending=null;reason="";newRate=0;page=1;
+        Success="تم حفظ اعتماد سعر الصرف. أسعار المنتجات الحالية لم تتغير.";
+        await Read();
+    }
+}

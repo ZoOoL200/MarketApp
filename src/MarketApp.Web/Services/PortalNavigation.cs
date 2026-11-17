@@ -25,6 +25,7 @@ new("admin/stakeholders","حسابات الملاك","إنشاء حسابات ا
 new("notifications","الإشعارات","التنبيهات والمتابعة","SystemAdmin,Stakeholder,PurchasingManager,WarehouseOperator,BranchManager,FinanceManager,SystemAuditor"),
 new("audit","سجل التدقيق","تاريخ العمليات ومراجعتها","Stakeholder,SystemAuditor"),
 new("manager-ledger","مستحقات المدير","اعتماد الثلث وتوثيق الصرف والرصيد المتبقي","Stakeholder,FinanceManager,BranchManager"),
+new("exchange-rates","سعر الصرف","اعتماد الدولار بالجنيه وسجل التغييرات","Stakeholder,FinanceManager"),
 new("finance-reports","المراجعة المالية","تقارير مالية لجميع الفروع","Stakeholder,FinanceManager"),
 new("account","حسابي","بيانات الحساب وتأكيد البريد","SystemAdmin,Stakeholder,PurchasingManager,WarehouseOperator,BranchManager,FinanceManager,SystemAuditor")];
 public static IEnumerable<Item> For(ClaimsPrincipal user)=>Items.Where(x=>x.Roles.Split(',').Any(user.IsInRole));

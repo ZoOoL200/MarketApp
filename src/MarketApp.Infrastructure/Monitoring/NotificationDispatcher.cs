@@ -25,7 +25,11 @@ public sealed class NotificationDispatcher(IServiceScopeFactory scopes,ILogger<N
   var item=await db.NotificationOutbox.SingleAsync(x=>x.Id==id,ct);if(item.CompletedAtUtc.HasValue)return;
   var a=await db.AuditEvents.SingleAsync(x=>x.Id==item.AuditEventId,ct);var users=await NotificationRouting.Recipients(db,a,ct);
   var existing=await db.UserNotifications.Where(x=>x.AuditEventId==a.Id).Select(x=>x.UserId).ToListAsync(ct);
-  foreach(var user in users.Except(existing))db.UserNotifications.Add(new(){UserId=user,AuditEventId=a.Id,Title=NotificationRouting.Title(a),Severity=a.Severity,Link=NotificationRouting.Link(a),CreatedAtUtc=a.OccurredAtUtc});
+  var financialReaders = a.EntityType == "ExchangeRate"
+    ? await (from ur in db.UserRoles join role in db.Roles on ur.RoleId equals role.Id
+        where role.Name == MarketApp.Application.Common.Security.AppRoles.Stakeholder || role.Name == MarketApp.Application.Common.Security.AppRoles.FinanceManager
+        select ur.UserId).Distinct().ToListAsync(ct) : [];
+  foreach(var user in users.Except(existing))db.UserNotifications.Add(new(){UserId=user,AuditEventId=a.Id,Title=NotificationRouting.Title(a),Severity=a.Severity,Link=a.EntityType=="ExchangeRate"&&!financialReaders.Contains(user)?"/audit":NotificationRouting.Link(a),CreatedAtUtc=a.OccurredAtUtc});
   item.CompletedAtUtc=DateTime.UtcNow;item.LastErrorCode=null;await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
  }
 }

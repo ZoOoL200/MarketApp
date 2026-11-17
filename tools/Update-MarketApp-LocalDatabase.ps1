@@ -111,7 +111,7 @@ try {
         throw 'Build failed. No migration was run.'
     }
 
-    & dotnet ef database update AddManagerEntitlementLedger `
+    & dotnet ef database update AddExchangeRateApprovals `
         --project src/MarketApp.Infrastructure `
         --startup-project src/MarketApp.Api `
         --configuration Release `
