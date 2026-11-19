@@ -36,6 +36,8 @@ public class PurchaseInvoice
     public Guid? ReceivedByUserId { get; set; }
     public DateTime? PostedAtUtc { get; set; }
 
+    public bool RequiresCurrencySnapshot { get; set; }
+    public PurchaseCurrencySnapshot? CurrencySnapshot { get; set; }
     public uint Version { get; set; }
 
     // Navigation property to the collection of PurchaseInvoiceLine entities

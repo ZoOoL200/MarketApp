@@ -21,7 +21,11 @@
     </section>
     <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>تكلفة الوحدة</th><th>الإجمالي</th></tr></thead>
     <tbody>@foreach(var line in invoice.Lines){<tr><td>@(line.ProductName ?? ProductName(line.ProductId))</td><td>@line.Quantity</td><td>@line.UnitCost.ToString("N4")</td><td>@Amount(line.LineAmount)</td></tr>}</tbody></table></div>
-    @if(invoice.Status == "Draft" && HasRole("PurchasingManager"))
+    @if(invoice.CurrencyStatus == "PendingApproval")
+    {<section class="purchase-panel" role="status"><strong>بانتظار اعتماد سعر الصرف</strong><p>هذه فاتورة بتاريخ سابق. يعتمد المالك أو مسؤول المالية الصرف الفعلي وقت الشراء أولاً، ثم تستطيع المشتريات ترحيلها.</p></section>}
+    @if(HasRole("Stakeholder") || HasRole("FinanceManager"))
+    {<a class="market-button market-button-secondary" href="@($"/purchase-costs/{InvoiceId}")">المراجعة المالية للفاتورة</a>}
+    @if(invoice.Status == "Draft" && invoice.CurrencyStatus != "PendingApproval" && HasRole("PurchasingManager"))
     {
         <section class="purchase-panel"><p>الترحيل يرسل الفاتورة لمسؤول المخزن المركزي. لا يزيد الرصيد حتى تأكيد الاستلام الفعلي.</p>
         <label><input type="checkbox" @bind="confirmed" disabled="@Busy" /> راجعت الفاتورة وأوافق على ترحيلها</label>

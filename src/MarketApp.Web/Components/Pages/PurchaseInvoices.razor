@@ -177,6 +177,7 @@
                                 <td>
                                     <span class="purchase-status @StatusClass(invoice.Status)">
                                         @StatusText(invoice.Status)
+                                        @if(invoice.CurrencyStatus == "PendingApproval"){<span> · بانتظار اعتماد الصرف</span>}
                                     </span>
                                 </td>
                                 <td class="purchase-numeric">

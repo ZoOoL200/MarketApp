@@ -27,6 +27,7 @@ public record PurchaseInvoiceDto(
     decimal TotalAmount,
     IReadOnlyList<PurchaseInvoiceLineDto> Lines)
 {
+    public string CurrencyStatus { get; init; } = "LegacySdg";
     public DateTime? ReceivedAtUtc { get; init; }
     public Guid? ReceivedByUserId { get; init; }
     public string? SupplierName { get; init; }

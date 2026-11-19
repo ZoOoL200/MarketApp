@@ -29,6 +29,7 @@ public sealed record PurchaseInvoiceItem(
     decimal TotalAmount,
     IReadOnlyList<PurchaseInvoiceLineItem> Lines)
 {
+    public string CurrencyStatus { get; init; } = "LegacySdg";
     public DateTime? ReceivedAtUtc { get; init; }
     public Guid? ReceivedByUserId { get; init; }
     public string? SupplierName { get; init; }

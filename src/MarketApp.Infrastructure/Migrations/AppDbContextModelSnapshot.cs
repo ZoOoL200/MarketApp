@@ -1231,6 +1231,90 @@ namespace MarketApp.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCurrencyLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseCurrencySnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseInvoiceLineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<decimal>("UnitCostSdg")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("UnitCostUsd")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PurchaseCurrencySnapshotId");
+
+                    b.HasIndex("PurchaseInvoiceLineId")
+                        .IsUnique();
+
+                    b.ToTable("PurchaseCurrencyLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseCurrencyLine_Values", "\"Quantity\" > 0 AND \"UnitCostSdg\" >= 0 AND \"UnitCostUsd\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCurrencySnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CapturedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ClientOperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ExchangeRateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("RequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<decimal>("SdgPerUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientOperationId")
+                        .IsUnique();
+
+                    b.HasIndex("ExchangeRateId");
+
+                    b.ToTable("PurchaseCurrencySnapshots", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseCurrency_Rate", "\"SdgPerUsd\" > 0 AND \"SdgPerUsd\" <= 1000000000");
+
+                            t.HasCheckConstraint("CK_PurchaseCurrency_Source", "(\"Source\" = 1 AND \"ExchangeRateId\" IS NOT NULL) OR (\"Source\" = 2 AND \"ApprovedByUserId\" IS NOT NULL AND \"Reason\" IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1263,6 +1347,9 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<Guid?>("ReceivedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("RequiresCurrencySnapshot")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -2457,6 +2544,35 @@ namespace MarketApp.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCurrencyLine", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseCurrencySnapshot", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("PurchaseCurrencySnapshotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseInvoiceLine", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseInvoiceLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCurrencySnapshot", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Pricing.ExchangeRate", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", null)
+                        .WithOne("CurrencySnapshot")
+                        .HasForeignKey("MarketApp.Domain.Entity.Purchasing.PurchaseCurrencySnapshot", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", b =>
                 {
                     b.HasOne("MarketApp.Domain.Entity.Main.InventoryLocation", "InventoryLocation")
@@ -2785,8 +2901,15 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Navigation("Photos");
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCurrencySnapshot", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", b =>
                 {
+                    b.Navigation("CurrencySnapshot");
+
                     b.Navigation("Lines");
                 });
 

@@ -54,6 +54,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                         i.Supplier.Name.ToLower().Contains(search))),
             includes:
             [
+                i => i.CurrencySnapshot!,
                 i => i.Lines,
             i => i.Supplier,
             i => i.InventoryLocation
@@ -82,7 +83,11 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 validationError);
         }
 
+        await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var now = DateTime.UtcNow;
+        var rate = await UsdPriceMath.ActiveRateAsync(_unitOfWork, cancellationToken);
+        if (rate is not null && request.InvoiceDate > DateOnly.FromDateTime(now))
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً (UTC).");
         var id = Guid.NewGuid();
 
         var invoice = new PurchaseInvoice
@@ -95,6 +100,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             SupplierInvoiceNumber =
                 NormalizeOptional(request.SupplierInvoiceNumber),
             Notes = NormalizeOptional(request.Notes),
+            RequiresCurrencySnapshot = rate is not null,
             Status = PurchaseInvoiceStatus.Draft,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -123,11 +129,16 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             return referenceError;
         }
 
+        if (rate is not null && invoice.InvoiceDate == DateOnly.FromDateTime(now))
+            invoice.CurrencySnapshot = PurchaseCurrencyCapture.Create(invoice, rate.SdgPerUsd,
+                PurchaseRateSource.CurrentApproved, now, exchangeRateId: rate.Id);
+
         await _unitOfWork.PurchaseInvoices.AddAsync(
             invoice,
             cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new(
             PurchaseInvoiceResultStatus.Success,
@@ -142,6 +153,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             predicate: i => i.Id == id,
             includes:
             [
+                i => i.CurrencySnapshot!,
                 i => i.Lines,
             i => i.Supplier,
             i => i.InventoryLocation
@@ -162,16 +174,20 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
     public async Task<PurchaseInvoiceResult> PostAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(i => i.Id == id, includes: [i => i.Lines], trackChanges: true, cancellationToken: cancellationToken);
+        await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
+        var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(i => i.Id == id, includes: [i => i.Lines, i => i.CurrencySnapshot!], trackChanges: true, cancellationToken: cancellationToken);
         if (invoice is null) return Failure(PurchaseInvoiceResultStatus.NotFound, "Purchase invoice was not found.");
         if (invoice.Status is PurchaseInvoiceStatus.Posted or PurchaseInvoiceStatus.Received) return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
         if (invoice.Status != PurchaseInvoiceStatus.Draft || invoice.Lines.Count == 0) return Failure(PurchaseInvoiceResultStatus.Conflict, "Only nonempty drafts may be submitted.");
+        if (invoice.RequiresCurrencySnapshot && invoice.CurrencySnapshot is null)
+            return Failure(PurchaseInvoiceResultStatus.Conflict, "الفاتورة السابقة تنتظر اعتماد سعر الصرف الفعلي من المالك أو مسؤول المالية.");
         var error = await ValidateReferencesAsync(invoice, cancellationToken);
         if (error is not null) return error;
         invoice.Status = PurchaseInvoiceStatus.Posted;
         invoice.PostedAtUtc = DateTime.UtcNow;
         invoice.UpdatedAtUtc = invoice.PostedAtUtc.Value;
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
     }
 
@@ -179,9 +195,10 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         Guid id, Guid actorUserId,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(
             predicate: i => i.Id == id,
-            includes: [i => i.Lines],
+            includes: [i => i.Lines, i => i.CurrencySnapshot!],
             trackChanges: true,
             cancellationToken: cancellationToken);
 
@@ -207,6 +224,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 "Only submitted purchase invoices can be received.");
         }
 
+        if (invoice.RequiresCurrencySnapshot && invoice.CurrencySnapshot is null)
+            return Failure(PurchaseInvoiceResultStatus.Conflict, "لم يعتمد سعر صرف الفاتورة بعد.");
         if (invoice.Lines.Count == 0)
         {
             return Failure(
@@ -297,6 +316,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
         // Save the invoice, balances, and movements together.
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new(
             PurchaseInvoiceResultStatus.Success,
@@ -436,7 +456,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             invoice.CreatedAtUtc,
             invoice.PostedAtUtc,
             lines.Sum(l => l.LineAmount),
-            lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId };
+            lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId,
+            CurrencyStatus = !invoice.RequiresCurrencySnapshot ? "LegacySdg" : invoice.CurrencySnapshot is null ? "PendingApproval" : "Captured" };
     }
 
     private static PurchaseInvoiceResult Failure(
