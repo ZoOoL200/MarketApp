@@ -13,13 +13,13 @@ try {
         Write-Host 'Running PostgreSQL tests against the explicitly configured TEST database.'
     } else {
         [Environment]::SetEnvironmentVariable('MARKETAPP_TEST_POSTGRES', $null, 'Process')
-        Write-Host 'Using isolated SQLite. Nine PostgreSQL tests will be skipped.'
+        Write-Host 'Using isolated SQLite. Ten PostgreSQL tests will be skipped.'
     }
     & dotnet build MarketApp.slnx --configuration Release -m:1 --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Build failed. Review the output above.' }
     & dotnet test MarketApp.slnx --configuration Release --no-build -m:1 --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed. Review the output above.' }
-    Write-Host 'Build and selected tests succeeded. Complete docs/purchase-currency/ACCEPTANCE-AR.md before deployment.'
+    Write-Host 'Build and selected tests succeeded. Complete docs/bulk-pricing/ACCEPTANCE-AR.md before deployment.'
 } finally {
     [Environment]::SetEnvironmentVariable('MARKETAPP_TEST_POSTGRES', $previousDatabase, 'Process')
     Pop-Location

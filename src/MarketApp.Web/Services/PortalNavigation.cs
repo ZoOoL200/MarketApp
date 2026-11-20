@@ -26,6 +26,7 @@ new("notifications","الإشعارات","التنبيهات والمتابعة"
 new("audit","سجل التدقيق","تاريخ العمليات ومراجعتها","Stakeholder,SystemAuditor"),
 new("manager-ledger","مستحقات المدير","اعتماد الثلث وتوثيق الصرف والرصيد المتبقي","Stakeholder,FinanceManager,BranchManager"),
 new("purchase-costs","عملة المشتريات","تكلفة الشراء واعتماد الصرف للفواتير السابقة","Stakeholder,FinanceManager"),
+new("bulk-pricing","التسعير الجماعي","معاينة واعتماد أسعار تصنيف أو جميع المنتجات","Stakeholder,FinanceManager"),
 new("usd-pricing","الأسعار بالدولار","معاينة التفعيل وإدارة مراجع الأسعار","Stakeholder,FinanceManager"),
 new("exchange-rates","سعر الصرف","اعتماد الدولار بالجنيه وسجل التغييرات","Stakeholder,FinanceManager"),
 new("finance-reports","المراجعة المالية","تقارير مالية لجميع الفروع","Stakeholder,FinanceManager"),

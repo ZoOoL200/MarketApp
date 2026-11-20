@@ -25,7 +25,7 @@ public sealed class NotificationDispatcher(IServiceScopeFactory scopes,ILogger<N
   var item=await db.NotificationOutbox.SingleAsync(x=>x.Id==id,ct);if(item.CompletedAtUtc.HasValue)return;
   var a=await db.AuditEvents.SingleAsync(x=>x.Id==item.AuditEventId,ct);var users=await NotificationRouting.Recipients(db,a,ct);
   var existing=await db.UserNotifications.Where(x=>x.AuditEventId==a.Id).Select(x=>x.UserId).ToListAsync(ct);
-  var financialReaders = a.EntityType is "PurchaseInvoice" or "PurchaseCurrencySnapshot" or "ExchangeRate" or "UsdPricingActivation" or "PriceProtection"
+  var financialReaders = a.EntityType is "BulkPriceChange" or "PurchaseInvoice" or "PurchaseCurrencySnapshot" or "ExchangeRate" or "UsdPricingActivation" or "PriceProtection"
     ? await (from ur in db.UserRoles join role in db.Roles on ur.RoleId equals role.Id
         where role.Name == MarketApp.Application.Common.Security.AppRoles.Stakeholder || role.Name == MarketApp.Application.Common.Security.AppRoles.FinanceManager
         select ur.UserId).Distinct().ToListAsync(ct) : [];
@@ -37,7 +37,7 @@ public sealed class NotificationDispatcher(IServiceScopeFactory scopes,ILogger<N
     ? financialReaders.Contains(user) ? "/purchase-costs/" + a.EntityId : auditors.Contains(user) ? "/audit" : "/purchase-invoices/" + a.EntityId
     : a.EntityType == "PriceProtection"
     ? financialReaders.Contains(user) ? "/usd-pricing" : auditors.Contains(user) ? "/audit" : "/pricing"
-    : (a.EntityType is "ExchangeRate" or "UsdPricingActivation") && !financialReaders.Contains(user) ? "/audit" : NotificationRouting.Link(a);
+    : (a.EntityType is "BulkPriceChange" or "ExchangeRate" or "UsdPricingActivation") && !financialReaders.Contains(user) ? "/audit" : NotificationRouting.Link(a);
   foreach(var user in users.Except(existing))db.UserNotifications.Add(new(){UserId=user,AuditEventId=a.Id,Title=NotificationRouting.Title(a),Severity=a.Severity,Link=TargetLink(user),CreatedAtUtc=a.OccurredAtUtc});
   item.CompletedAtUtc=DateTime.UtcNow;item.LastErrorCode=null;await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
  }

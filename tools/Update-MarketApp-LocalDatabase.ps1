@@ -111,7 +111,7 @@ try {
         throw 'Build failed. No migration was run.'
     }
 
-    & dotnet ef database update AddPurchaseCurrencySnapshots `
+    & dotnet ef database update AddBulkPriceChanges `
         --project src/MarketApp.Infrastructure `
         --startup-project src/MarketApp.Api `
         --configuration Release `

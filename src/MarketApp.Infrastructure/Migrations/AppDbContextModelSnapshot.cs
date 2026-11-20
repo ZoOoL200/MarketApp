@@ -1106,6 +1106,57 @@ namespace MarketApp.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Pricing.BulkPriceChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AppliedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("AppliedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ChangedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ExchangeRateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("MatchedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PreviewHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppliedAtUtc");
+
+                    b.HasIndex("ExchangeRateId");
+
+                    b.ToTable("BulkPriceChanges", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BulkPriceChange_Counts", "\"ChangedCount\" > 0 AND \"MatchedCount\" >= \"ChangedCount\" AND \"MatchedCount\" <= 5000");
+                        });
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Pricing.ExchangeRate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2525,6 +2576,15 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Navigation("BranchProductPrice");
 
                     b.Navigation("StockTransferLine");
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Pricing.BulkPriceChange", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Pricing.ExchangeRate", null)
+                        .WithMany()
+                        .HasForeignKey("ExchangeRateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Pricing.ExchangeRateState", b =>

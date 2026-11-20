@@ -1,0 +1,73 @@
+@page "/bulk-pricing"
+@page "/bulk-pricing/{OperationId:guid}"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Pricing
+@using Microsoft.Extensions.Caching.Memory
+@inject IMemoryCache Cache
+@attribute [Authorize(Roles="Stakeholder,FinanceManager")]
+<PageTitle>التسعير الجماعي | ماركت</PageTitle>
+<div class="monitor-heading"><div><p class="market-eyebrow">الأسعار · معاينة ثم اعتماد</p><h1>التسعير الجماعي</h1><p class="market-muted">تحديث سعر البيع المعتمد للتصنيف أو لجميع المنتجات. يستطيع البائع البيع بسعر أعلى منه.</p></div><a class="market-button market-button-secondary" href="/usd-pricing">الأسعار الفردية</a></div>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+<section class="purchase-panel"><p>يشمل التعديل سجلات أسعار المنتجات والفروع النشطة الموجودة فقط؛ لا ينشئ أسعاراً للفروع التي ليس لديها سجل سعر للمنتج. سعر الأساس وتكلفة المخزون والفواتير السابقة ومستحقات المدير تبقى كما هي.</p></section>
+<fieldset class="purchase-panel" disabled="@(Busy || pending is not null)"><legend>نطاق التعديل</legend><div class="portal-form-grid">
+<label>التصنيف<select @bind="selection.CategoryId" @bind:after="ClearPreview"><option value="">جميع التصنيفات</option>@foreach(var c in options?.Categories??[]){<option value="@c.Id">@c.Name</option>}</select></label>
+<label>الفرع<select @bind="selection.BranchId" @bind:after="ClearPreview"><option value="">جميع الفروع النشطة</option>@foreach(var b in options?.Branches??[]){<option value="@b.Id">@b.Name</option>}</select></label>
+<label>طريقة التعديل<select @bind="selection.Mode" @bind:after="ClearPreview"><option value="Percentage">زيادة أو تخفيض بالنسبة المئوية</option><option value="FixedUsd">سعر بيع موحّد بالدولار</option></select></label>
+<label>@(selection.Mode=="Percentage"?"النسبة % — السالب للتخفيض":"سعر الوحدة USD")<input type="number" step="@(selection.Mode=="Percentage"?"0.0001":"0.000000000001")" @bind="selection.Value" @bind:after="ClearPreview"/></label>
+</div><p>@(selection.Mode=="Percentage"?"مثال: 10 تعني زيادة 10%، و-5 تعني تخفيض 5% لكل سعر موجود.":"نفس السعر الجديد لكل المنتجات ضمن النطاق؛ راجع الاختلافات بعناية.")</p><button class="market-button" @onclick="Preview">معاينة الأسعار دون حفظ</button></fieldset>
+@if(preview is not null)
+{
+<section class="purchase-panel"><h2>المعاينة — @ScopeLabel(previewSelection!)</h2><p>@ModeLabel(previewSelection!) · سعر الصرف: @preview.SdgPerUsd.ToString("N6") جنيه لكل دولار</p>
+<div class="portal-metrics"><div>أسعار مطابقة<strong>@preview.Rows.Count</strong></div><div>ستتغير<strong>@preview.ChangedCount</strong></div><div>تحتاج مراجعة<strong>@preview.Rows.Count(x=>x.Issue is not null)</strong></div></div>
+<p>التأكيد يشمل كل النتائج في جميع الصفحات. إذا تغيّر السعر أو الصرف أو نطاق المنتجات، يلزم إنشاء معاينة جديدة.</p>
+<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج / الفرع</th><th>الأساس USD</th><th>البيع السابق USD / ج.س</th><th>البيع المقترح USD / ج.س</th><th>النتيجة</th></tr></thead><tbody>
+@foreach(var row in preview.Rows.Skip((previewPage-1)*25).Take(25)){
+<tr><td>@row.ProductName<br/>@row.BranchName<br/>@row.CategoryName</td><td dir="ltr">@Usd(row.BaselineUsd)</td><td><bdi>@Usd(row.OldMinimumUsd) USD</bdi><br/>@Sdg(row.OldMinimumSdg) ج.س</td><td><bdi>@Usd(row.NewMinimumUsd) USD</bdi><br/>@Sdg(row.NewMinimumSdg) ج.س</td><td>@if(row.Issue is not null){<span class="monitor-error">@row.Issue</span>}else{<span>@(row.Changed?"سيتغير":"دون تغيير")</span>}</td></tr>}
+@if(preview.Rows.Count==0){<tr><td colspan="5">لا توجد أسعار ضمن النطاق.</td></tr>}
+</tbody></table></div><PortalPager Page="@previewPage" Total="@preview.Rows.Count" Busy="@Busy" Changed="PreviewPage"/>
+<label>سبب التعديل<input @bind="reason" maxlength="400" disabled="@(Busy || pending is not null)"/></label>
+@if(!preview.CanApply){<p class="monitor-error">لا يمكن الاعتماد: لا توجد تغييرات أو توجد أسعار تحتاج مراجعة. لا تُعتمد مجموعة جزئية.</p>}
+<ConfirmButton Disabled="@(Busy || pending is not null || !preview.CanApply || reason.Trim().Length<3)" Title="اعتماد جميع الأسعار المعروضة" Message="@ConfirmMessage" AcceptLabel="اعتماد التعديل الجماعي" OnConfirmed="Apply">اعتماد @preview.ChangedCount سعر</ConfirmButton>
+</section>
+}
+@if(pending is not null){<section class="purchase-panel" role="alert"><h2>نتيجة العملية لم تتأكد بعد</h2><p>معرّف العملية: <bdi>@pending.ClientOperationId</bdi></p><p>لا تبدأ تعديلاً جديداً؛ تحقق من السجل أو أعد إرسال الطلب نفسه. احتفظ بالمعرّف إذا أغلقت الصفحة.</p><button class="market-button" disabled="@Busy" @onclick="Check">التحقق من النتيجة</button><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الطلب</button></section>}
+<section class="purchase-panel"><h2>سجل التعديلات الجماعية</h2><button class="market-button market-button-secondary" disabled="@Busy" @onclick="RefreshHistory">تحديث السجل</button><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>وقت الاعتماد UTC</th><th>عدد الأسعار المعدّلة</th><th>السبب</th><th>التفاصيل</th></tr></thead><tbody>
+@foreach(var entry in history?.Items??[]){<tr><td>@Date(entry.AppliedAtUtc)</td><td>@entry.ChangedCount</td><td>@entry.Reason</td><td><button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>View(entry.ClientOperationId)">عرض السجل</button></td></tr>}
+@if(history?.TotalCount==0){<tr><td colspan="4">لا توجد تعديلات جماعية معتمدة.</td></tr>}
+</tbody></table></div><PortalPager Page="@historyPage" Total="@(history?.TotalCount??0)" Busy="@Busy" Changed="HistoryPage"/>
+<label>التحقق بمعرّف العملية<input @bind="lookup" placeholder="ClientOperationId" dir="ltr"/></label><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Lookup">بحث عن العملية</button></section>
+@if(receipt is not null){<section class="purchase-panel"><h2>سجل اعتماد محفوظ</h2><p><bdi>@receipt.ClientOperationId</bdi> · @Date(receipt.AppliedAtUtc)</p><p>@ScopeLabel(receipt.Selection) · @ModeLabel(receipt.Selection) · @receipt.ChangedCount سعر معدّل</p><p>جنيه لكل دولار وقت الاعتماد: @receipt.SdgPerUsd.ToString("N6") · @receipt.Reason</p><p>هذه الأسعار وقت الاعتماد، وليست بالضرورة الأسعار الحالية.</p><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج / الفرع</th><th>قبل USD / ج.س</th><th>بعد USD / ج.س</th><th>التغيير</th></tr></thead><tbody>@foreach(var row in receipt.Rows.Skip((receiptPage-1)*25).Take(25)){<tr><td>@row.ProductName<br/>@row.BranchName</td><td><bdi>@Usd(row.OldMinimumUsd) USD</bdi><br/>@Sdg(row.OldMinimumSdg) ج.س</td><td><bdi>@Usd(row.NewMinimumUsd) USD</bdi><br/>@Sdg(row.NewMinimumSdg) ج.س</td><td>@(row.Changed?"تم التعديل":"دون تغيير")</td></tr>}</tbody></table></div><PortalPager Page="@receiptPage" Total="@receipt.Rows.Count" Busy="@Busy" Changed="ReceiptPage"/></section>}
+@code {
+    [Parameter]public Guid? OperationId{get;set;}
+    const string Path="api/finance/bulk-pricing";
+    BulkPriceOptions? options;BulkPriceSelection selection=new(){Value=10};BulkPriceSelection? previewSelection;
+    BulkPricePreview? preview;ApplyBulkPricesDto? pending;BulkPriceReceipt? receipt;PagedResult<BulkPriceSummary>? history;
+    int previewPage=1,historyPage=1,receiptPage=1;string reason="",lookup="";Guid? loadedRoute;
+    string PendingKey=>"market-bulk-pending:"+SessionKey;
+    protected override async Task LoadAsync(){pending=Cache.Get<ApplyBulkPricesDto>(PendingKey);options=await Api.GetAsync<BulkPriceOptions>(SessionKey,Path+"/options",Lifetime.Token);await ReadHistory();if(OperationId.HasValue){await ReadReceipt(OperationId.Value);loadedRoute=OperationId;}}
+    protected override async Task OnParametersSetAsync(){if(SessionKey is not null&&OperationId.HasValue&&loadedRoute!=OperationId){await View(OperationId.Value);loadedRoute=OperationId;}}
+    static BulkPriceSelection Copy(BulkPriceSelection s)=>new(){CategoryId=s.CategoryId,BranchId=s.BranchId,Mode=s.Mode,Value=s.Value};
+    void ClearPreview(){preview=null;previewSelection=null;}
+    string ScopeLabel(BulkPriceSelection s)=>(s.CategoryId.HasValue?"التصنيف: "+(options?.Categories.FirstOrDefault(x=>x.Id==s.CategoryId)?.Name??s.CategoryId.ToString()):"جميع التصنيفات")+" · "+(s.BranchId.HasValue?"الفرع: "+(options?.Branches.FirstOrDefault(x=>x.Id==s.BranchId)?.Name??s.BranchId.ToString()):"جميع الفروع النشطة");
+    static string ModeLabel(BulkPriceSelection s)=>s.Mode=="Percentage"?$"تغيير بنسبة {s.Value}%":$"سعر موحّد {Usd(s.Value)} USD";
+    string ConfirmMessage=>$"{ScopeLabel(previewSelection!)}. {ModeLabel(previewSelection!)}. سيتم تعديل {preview?.ChangedCount} سعر في جميع صفحات المعاينة بسعر صرف {preview?.SdgPerUsd:N6} جنيه. السبب: {reason}. هل تؤكد؟";
+    static string Usd(decimal? n)=>n?.ToString("0.############")??"غير محدد";static string Sdg(decimal? n)=>n?.ToString("N4")??"غير محدد";
+    Task Preview()=>RunAsync(async()=>{if(pending is not null)return;ClearPreview();var s=Copy(selection);preview=await Api.PostAsync<BulkPricePreview>(SessionKey,Path+"/preview",s,Lifetime.Token);previewSelection=s;previewPage=1;});
+    Task Apply()=>RunAsync(async()=>{if(preview?.CanApply!=true||previewSelection is null||pending is not null)return;pending=new(){ClientOperationId=Guid.NewGuid(),ExchangeRateId=preview.ExchangeRateId,PreviewHash=preview.PreviewHash,Selection=Copy(previewSelection),Reason=reason};Cache.Set(PendingKey,pending,TimeSpan.FromHours(24));await Send();});
+    void Confirmed(BulkPriceReceipt result){receipt=result;receiptPage=1;pending=null;Cache.Remove(PendingKey);ClearPreview();Success=$"تم اعتماد {result.ChangedCount} سعر. معرّف العملية: {result.ClientOperationId}";}
+    async Task Send(){if(pending is null)return;try{var result=await Api.PostAsync<BulkPriceReceipt>(SessionKey,Path+"/apply",pending,Lifetime.Token);Confirmed(result ?? throw new System.Text.Json.JsonException("Empty operation receipt."));}catch(PortalApiException ex)when(ex.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Conflict){
+        // A retry may follow a committed request whose response was lost. Read the receipt first.
+        try{var result=await Api.GetAsync<BulkPriceReceipt>(SessionKey,$"{Path}/operations/{pending.ClientOperationId}",Lifetime.Token);Confirmed(result ?? throw new System.Text.Json.JsonException("Empty operation receipt."));}
+        catch(PortalApiException check)when(check.StatusCode==System.Net.HttpStatusCode.NotFound){pending=null;Cache.Remove(PendingKey);ClearPreview();throw new PortalApiException(ex.Message,ex.StatusCode);}
+    }await ReadHistory();}
+    Task Retry()=>RunAsync(Send);
+    Task Check()=>RunAsync(async()=>{if(pending is null)return;var result=await Api.GetAsync<BulkPriceReceipt>(SessionKey,$"{Path}/operations/{pending.ClientOperationId}",Lifetime.Token);Confirmed(result ?? throw new System.Text.Json.JsonException("Empty operation receipt."));await ReadHistory();});
+    async Task ReadHistory()=>history=await Api.GetAsync<PagedResult<BulkPriceSummary>>(SessionKey,$"{Path}/operations?page={historyPage}",Lifetime.Token);
+    async Task ReadReceipt(Guid id){receipt=await Api.GetAsync<BulkPriceReceipt>(SessionKey,$"{Path}/operations/{id}",Lifetime.Token);receiptPage=1;}
+    Task View(Guid id)=>RunAsync(()=>ReadReceipt(id));Task RefreshHistory()=>RunAsync(ReadHistory);
+    Task Lookup()=>RunAsync(async()=>{if(!Guid.TryParse(lookup,out var id)){Error="أدخل معرّف عملية صحيحاً.";return;}await ReadReceipt(id);});
+    Task HistoryPage(int p)=>RunAsync(async()=>{historyPage=p;await ReadHistory();});
+    Task PreviewPage(int p){previewPage=p;return Task.CompletedTask;}Task ReceiptPage(int p){receiptPage=p;return Task.CompletedTask;}
+}
