@@ -198,6 +198,7 @@ public static class ServiceCollectionsExtension
             services.AddScoped<UsdPricingService>();
             services.AddScoped<PurchaseCurrencyService>();
             services.AddScoped<BulkPricingService>();
+            services.AddScoped<ProductReportService>();
 
         services.AddScoped<
             IInventoryOperationsQueries,

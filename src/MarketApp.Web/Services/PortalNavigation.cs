@@ -15,6 +15,7 @@ new("pricing","الأسعار","الأساس والحد الأدنى للبيع"
 new("sales","المبيعات والمرتجعات","الفواتير والمنتجات المرتجعة","Stakeholder,BranchManager"),
 new("branch-expenses","مصروفات الفروع","رواتب البائعين والمصروفات التشغيلية","Stakeholder,FinanceManager,BranchManager"),
 new("stakeholder-expenses","مصروفات المالك","سجل الإيجار ومصروفات المالك المستقلة","Stakeholder"),
+new("product-reports","تقارير المنتجات","تحليل المنتجات والتصنيفات والفروع عبر الفترات","Stakeholder,FinanceManager,BranchManager"),
 new("reports","الأرباح والتقارير","نتائج المبيعات حسب الفترة والفرع","Stakeholder,BranchManager"),
 new("stock-adjustments","تسويات الجرد","تصحيح فروق الكميات مع السبب","Stakeholder,WarehouseOperator,BranchManager"),
 new("accounting","تكلفة المخزون","استكمال التكاليف الافتتاحية الناقصة","Stakeholder"),
