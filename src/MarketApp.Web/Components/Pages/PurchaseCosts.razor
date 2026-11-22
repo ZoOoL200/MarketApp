@@ -15,7 +15,7 @@
 @if(list is not null)
 {
 <section class="purchase-panel"><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الفاتورة / المورد</th><th>التاريخ</th><th>حالة العملية</th><th>عملة التكلفة</th><th>الإجمالي ج.س</th><th>الإجمالي USD</th><th>التفاصيل</th></tr></thead><tbody>
-@foreach(var row in list.Items){<tr><td><bdi>@row.Number</bdi><br/>@row.SupplierName</td><td>@row.InvoiceDate</td><td>@PurchaseInvoiceDisplay.StatusText(row.Status)</td><td>@CurrencyLabel(row.CurrencyStatus)</td><td>@row.TotalSdg.ToString("N4")</td><td dir="ltr">@Dollars(row.TotalUsd)</td><td><button class="market-button market-button-secondary" disabled="@(Busy || pending is not null)" @onclick="()=>Select(row.Id)">مراجعة</button></td></tr>}
+@foreach(var row in list.Items){<tr><td><bdi>@row.Number</bdi><br/>@row.SupplierName</td><td>@row.InvoiceDate</td><td>@PurchaseInvoiceDisplay.StatusText(row.Status)</td><td>@CurrencyLabel(row.CurrencyStatus)</td><td>@(row.TotalSdg?.ToString("N4") ?? "بانتظار الصرف")</td><td dir="ltr">@Dollars(row.TotalUsd)</td><td><button class="market-button market-button-secondary" disabled="@(Busy || pending is not null)" @onclick="()=>Select(row.Id)">مراجعة</button></td></tr>}
 @if(list.Items.Count==0){<tr><td colspan="7">لا توجد فواتير مطابقة.</td></tr>}
 </tbody></table></div><PortalPager Page="@(page)" Total="@list.TotalCount" Busy="@(Busy || pending is not null)" Changed="ChangePage"/></section>
 }
@@ -26,7 +26,7 @@
 else if(details.Invoice.CurrencyStatus=="Captured"){
 <dl class="purchase-summary"><div><dt>جنيه لكل دولار وقت الشراء</dt><dd>@details.SdgPerUsd?.ToString("N6")</dd></div><div><dt>مصدر الصرف</dt><dd>@(details.RateSource=="HistoricalManual"?"اعتماد المالية لفاتورة بتاريخ سابق":"السعر المعتمد عند تسجيل الفاتورة")</dd></div><div><dt>وقت الحفظ UTC</dt><dd>@details.CapturedAtUtc</dd></div></dl><p>@details.Reason</p>}
 <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>تكلفة الوحدة ج.س</th><th>تكلفة الوحدة USD</th></tr></thead><tbody>
-@foreach(var line in details.Lines){<tr><td>@line.ProductName</td><td>@line.Quantity</td><td>@line.UnitCostSdg.ToString("N4")</td><td dir="ltr">@Dollars(line.UnitCostUsd)</td></tr>}
+@foreach(var line in details.Lines){<tr><td>@line.ProductName</td><td>@line.Quantity</td><td>@(line.UnitCostSdg?.ToString("N4") ?? "بانتظار الصرف")</td><td dir="ltr">@Dollars(line.UnitCostUsd)</td></tr>}
 </tbody></table></div>
 @if(details.Invoice.CurrencyStatus=="PendingApproval"&&details.Invoice.Status=="Draft"){
 <fieldset disabled="@(Busy || pending is not null)"><legend>اعتماد سعر الصرف الفعلي وقت الشراء</legend><p>ارجع إلى مستند الشراء وأدخل السعر الفعلي. الاعتماد لهذه الفاتورة فقط، ولا يغير الصرف العام أو أسعار البيع. بعد الحفظ لا يستبدل هذا السجل.</p><div class="portal-form-grid"><label>جنيه لكل دولار<input type="number" min="0.000001" max="1000000000" step="0.000001" @bind="rate"/></label><label>سبب الاعتماد / مرجع المستند<input @bind="reason" maxlength="1000"/></label></div>
@@ -51,7 +51,7 @@ Task Select(Guid id)=>RunAsync(async()=>{if(pending is not null)return;details=a
 static string CurrencyLabel(string s)=>s switch{"Captured"=>"الصرف محفوظ","PendingApproval"=>"بانتظار اعتماد الصرف",_=>"جنيه — قبل التفعيل"};
 static string Dollars(decimal? v)=>v?.ToString("0.############")??"غير متاح";
 bool ValidRate=>rate>=.000001m&&rate<=1000000000m&&decimal.Round(rate,6)==rate;
-string PreviewTotal=>details is not null&&ValidRate?Dollars(details.Lines.Sum(x=>x.Quantity*decimal.Round(x.UnitCostSdg/rate,12,MidpointRounding.AwayFromZero))):"أدخل سعر الصرف";
+string PreviewTotal=>details is not null&&ValidRate?Dollars(details.Lines.Sum(x=>x.Quantity*(x.UnitCostUsd ?? decimal.Round(x.UnitCostSdg!.Value/rate,12,MidpointRounding.AwayFromZero)))):"أدخل سعر الصرف";
 string ConfirmMessage=>$"اعتماد الفاتورة {details?.Invoice.Number} بتاريخ {details?.Invoice.InvoiceDate} بسعر {rate:N6} جنيه لكل دولار. الإجمالي USD: {PreviewTotal}. هل راجعت المستند؟";
 Task Approve()=>RunAsync(async()=>{if(details is null||pending is not null)return;pendingInvoice=details.Invoice.Id;pending=new(){ClientOperationId=Guid.NewGuid(),SdgPerUsd=rate,Reason=reason};await SendApproval();});
 Task Retry()=>RunAsync(SendApproval);

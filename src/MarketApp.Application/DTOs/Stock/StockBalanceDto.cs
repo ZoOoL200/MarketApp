@@ -9,3 +9,5 @@ public record StockBalanceDto(
     string InventoryLocationName,
     string InventoryLocationCode,
     decimal Quantity);
+
+public record PurchaseStockRow(Guid ProductId, string ProductName, decimal Quantity);

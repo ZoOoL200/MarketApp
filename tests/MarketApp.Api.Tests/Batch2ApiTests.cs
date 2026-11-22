@@ -162,14 +162,14 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Stale_offline_sale_requires_stakeholder_and_keeps_original_baseline()
     {
-        var submission = Offline(); await NewPrice(DateTime.UtcNow.AddMinutes(-5));
+        var submission = Offline(price: 125); await NewPrice(DateTime.UtcNow.AddMinutes(-5));
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales/sync", submission)).StatusCode);
         Assert.Equal(10, await Stock()); Role(AppRoles.Stakeholder, _owner);
         var response = await _client.PostAsJsonAsync(Base + "/sales/reconcile", new ReconcileSaleDto { OriginalSellerUserId = _seller, Submission = submission });
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         var sale = (await response.Content.ReadFromJsonAsync<SaleDto>())!;
         Assert.Equal(_seller, sale.SoldByUserId); Assert.Equal(_owner, sale.ReconciledByUserId); Assert.NotNull(sale.ReconciledAtUtc);
-        Assert.Equal(140, (await Report()).GrossProfit);
+        Assert.True(Assert.Single(sale.Lines).BelowRecommendedPrice); Assert.Equal(50, (await Report()).GrossProfit);
         await using var db = NewDb(); Assert.Equal(100, (await db.SalesInvoiceLines.SingleAsync()).BaselineUnitPriceSnapshot);
         Role(AppRoles.Seller, _seller);
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync(Base + "/sales/sync", submission)).StatusCode);
@@ -182,7 +182,7 @@ public sealed partial class SalesApiTests
         async Task<HttpStatusCode> Reconcile(SyncSaleDto submission) => (await _client.PostAsJsonAsync(Base + "/sales/reconcile", new ReconcileSaleDto { OriginalSellerUserId = _seller, Submission = submission })).StatusCode;
         var request = Offline(); request.SoldAtUtc = DateTime.UtcNow.AddMinutes(-1);
         Assert.Equal(HttpStatusCode.Conflict, await Reconcile(request));
-        Assert.Equal(HttpStatusCode.Conflict, await Reconcile(Offline(price: 149)));
+        Assert.Equal(HttpStatusCode.Conflict, await Reconcile(Offline(price: 99)));
         Assert.Equal(HttpStatusCode.Conflict, await Reconcile(Offline(quantity: 11)));
         request = Offline(); request.Sale.Lines[0].PriceRevision = 3;
         Assert.Equal(HttpStatusCode.Conflict, await Reconcile(request));

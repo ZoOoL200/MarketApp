@@ -1,6 +1,6 @@
 ﻿@page "/categories"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,PurchasingManager")]
 @implements IDisposable
 
 @using System.Net
@@ -174,7 +174,7 @@
                     <thead>
                         <tr>
                             <th scope="col">اسم التصنيف</th>
-                            <th scope="col">الإجراءات</th>
+                            @if (_canManage) { <th scope="col">الإجراءات</th> }
                         </tr>
                     </thead>
 
@@ -183,6 +183,8 @@
                         {
                             <tr @key="category.Id">
                                 <td><bdi>@category.Name</bdi></td>
+                                @if (_canManage)
+                                {
                                 <td>
                                     <div class="categories-actions">
                                         <button type="button"
@@ -200,6 +202,7 @@
                                         </button>
                                     </div>
                                 </td>
+                                }
                             </tr>
                         }
                     </tbody>
@@ -230,6 +233,7 @@
     private Guid? _editingId;
     private CategoryDetails? _deleteTarget;
 
+    private bool _canManage;
     private bool _busy;
     private bool _loaded;
     private bool _showForm;
@@ -240,6 +244,7 @@
     {
         var state = await AuthenticationState.GetAuthenticationStateAsync();
 
+        _canManage = state.User.IsInRole("Stakeholder");
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;
 

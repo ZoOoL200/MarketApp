@@ -85,6 +85,8 @@ public class BranchProductPricesController : ControllerBase
         return ToActionResult(result);
     }
 
+    // Finance edits the USD reference through UsdPricingController. This is the legacy SDG writer.
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
     [HttpPut("{productId:guid}/minimum-selling-price")]
     [ProducesResponseType(typeof(MarketApp.Application.DTOs.Pricing.BranchProductPriceDto), 200)]
     public async Task<IActionResult> SetMinimumSellingPrice(

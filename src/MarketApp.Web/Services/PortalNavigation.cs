@@ -5,13 +5,13 @@ public static class PortalNavigation
 public sealed record Item(string Url,string Label,string Description,string Roles);
 public static readonly Item[] Items=[
 new("products","المنتجات","الصور والتصنيفات وحالة المنتجات","Stakeholder,PurchasingManager,WarehouseOperator,BranchManager"),
-new("categories","التصنيفات","تنظيم المنتجات","Stakeholder"),
+new("categories","التصنيفات","تنظيم المنتجات","Stakeholder,PurchasingManager"),
 new("suppliers","الموردون","بيانات الموردين والاتصال","Stakeholder,PurchasingManager"),
 new("purchase-invoices","المشتريات","ترحيل المشتريات واستلامها في المخزن المركزي","Stakeholder,PurchasingManager,WarehouseOperator"),
 new("stock-transfers","التحويلات","الشحن والاستلام والإرجاع","Stakeholder,WarehouseOperator,BranchManager"),
 new("stock-balances","المخزون","الكميات المتاحة حسب الموقع","Stakeholder,WarehouseOperator,BranchManager"),
 new("stock-movements","حركة المخزون","سجل حركة المنتجات","Stakeholder,WarehouseOperator,BranchManager"),
-new("pricing","الأسعار","الأساس والحد الأدنى للبيع","Stakeholder,BranchManager"),
+new("pricing","الأسعار","الأساس وسعر البيع الموصى به","Stakeholder,BranchManager"),
 new("sales","المبيعات والمرتجعات","الفواتير والمنتجات المرتجعة","Stakeholder,BranchManager"),
 new("branch-expenses","مصروفات الفروع","رواتب البائعين والمصروفات التشغيلية","Stakeholder,FinanceManager,BranchManager"),
 new("stakeholder-expenses","مصروفات المالك","سجل الإيجار ومصروفات المالك المستقلة","Stakeholder"),

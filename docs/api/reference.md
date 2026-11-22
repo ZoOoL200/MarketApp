@@ -56,7 +56,7 @@ Roles within a group mean any one; AND requires every group. Active sessions and
 |---|---|---|---|---|---|
 | GET /api/branches/{branchId}/product-prices/{productId} | Read one record | path: branchId *<br>path: productId * | 200 BranchProductPriceDto | Read one record | Stakeholder / BranchManager |
 | PUT /api/branches/{branchId}/product-prices/{productId}/baseline | Set baseline price | path: branchId *<br>path: productId *<br>body: UpdateBranchPriceDto | 200 BranchProductPriceDto | Set baseline price | Stakeholder / BranchManager AND Stakeholder |
-| PUT /api/branches/{branchId}/product-prices/{productId}/minimum-selling-price | Set manager selling minimum | path: branchId *<br>path: productId *<br>body: UpdateBranchPriceDto | 200 BranchProductPriceDto | Set manager selling minimum | Stakeholder / BranchManager |
+| PUT /api/branches/{branchId}/product-prices/{productId}/minimum-selling-price | Update legacy SDG recommendation | branchId, productId, UpdateBranchPriceDto | 200 BranchProductPriceDto | USD edits use /api/finance/usd-pricing/prices/{id} | Stakeholder |
 | GET /api/branches/{branchId}/product-prices/{productId}/history | Read price audit | path: branchId *<br>path: productId *<br>query: PageNumber<br>query: PageSize | 200 PagedResultOfBranchProductPriceHistoryDto | Read price audit | Stakeholder / BranchManager |
 
 ## Branches

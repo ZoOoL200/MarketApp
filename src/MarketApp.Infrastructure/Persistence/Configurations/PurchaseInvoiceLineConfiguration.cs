@@ -31,6 +31,8 @@ public class PurchaseInvoiceLineConfiguration
             .HasPrecision(18, 3)
             .IsRequired();
 
+        builder.Property(l => l.EnteredUsd).HasPrecision(18, 4);
+
         builder.Property(l => l.UnitCost)
             .HasPrecision(18, 4)
             .IsRequired();

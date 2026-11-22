@@ -181,7 +181,7 @@
                                     </span>
                                 </td>
                                 <td class="purchase-numeric">
-                                    <bdi>@Amount(invoice.TotalAmount)</bdi>
+                                    <bdi>@(invoice.Lines.Count > 0 && invoice.Lines.All(l=>l.EnteredUsd.HasValue) ? Amount(invoice.Lines.Sum(l=>l.Quantity*l.EnteredUsd!.Value))+" USD" : invoice.TotalAmount?.ToString("N2")+" ج.س")</bdi>
                                 </td>
                                 <td>
                                     <a class="market-button market-button-secondary"

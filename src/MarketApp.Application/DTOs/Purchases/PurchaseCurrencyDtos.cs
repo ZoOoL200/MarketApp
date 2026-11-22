@@ -16,9 +16,9 @@ public sealed class ApprovePurchaseCurrencyDto
     [Required,StringLength(1000,MinimumLength=3)] public string Reason { get; set; } = "";
 }
 public sealed record PurchaseCostSummary(Guid Id,string Number,string SupplierName,DateOnly InvoiceDate,
-    string Status,string CurrencyStatus,decimal TotalSdg,decimal? TotalUsd);
+    string Status,string CurrencyStatus,decimal? TotalSdg,decimal? TotalUsd);
 public sealed record PurchaseCostLine(Guid Id,int LineNumber,Guid ProductId,string ProductName,
-    decimal Quantity,decimal UnitCostSdg,decimal? UnitCostUsd);
+    decimal Quantity,decimal? UnitCostSdg,decimal? UnitCostUsd);
 public sealed record PurchaseCostDetails(PurchaseCostSummary Invoice,decimal? SdgPerUsd,
     string? RateSource,Guid? ExchangeRateId,DateTime? CapturedAtUtc,Guid? ApprovedByUserId,
     string? Reason,Guid? ClientOperationId,IReadOnlyList<PurchaseCostLine> Lines);

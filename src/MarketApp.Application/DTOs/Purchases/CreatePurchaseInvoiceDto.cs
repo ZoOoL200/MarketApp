@@ -4,6 +4,10 @@ namespace MarketApp.Application.DTOs.Purchases;
 
 public class CreatePurchaseInvoiceDto : IValidatableObject
 {
+    // Old API clients submit SDG. The purchase screen explicitly sends USD.
+    [Required, RegularExpression("^(USD|SDG)$")]
+    public string InputCurrency { get; set; } = "SDG";
+
     public Guid SupplierId { get; set; }
 
     public Guid InventoryLocationId { get; set; }

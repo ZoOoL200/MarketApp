@@ -52,7 +52,7 @@ public sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<Sal
         b.ToTable("SalesInvoiceLines", t =>
         {
             t.HasCheckConstraint("CK_SalesLines_Quantity", "\"Quantity\" > 0 AND \"ReturnedQuantity\" >= 0 AND \"ReturnedQuantity\" <= \"Quantity\"");
-            t.HasCheckConstraint("CK_SalesLines_Price", "\"BaselineUnitPriceSnapshot\" >= 0 AND \"MinimumSellingPriceSnapshot\" >= 0 AND \"SellingUnitPrice\" >= \"MinimumSellingPriceSnapshot\"");
+            t.HasCheckConstraint("CK_SalesLines_Price", "\"BaselineUnitPriceSnapshot\" >= 0 AND \"MinimumSellingPriceSnapshot\" >= 0 AND \"SellingUnitPrice\" >= CASE WHEN \"LegacyBelowBaseline\" THEN \"MinimumSellingPriceSnapshot\" ELSE \"BaselineUnitPriceSnapshot\" END");
             t.HasCheckConstraint("CK_SalesLines_Sequence", "\"LineNumber\" > 0 AND \"PriceRevisionSnapshot\" > 0");
         });
     }

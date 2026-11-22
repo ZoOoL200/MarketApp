@@ -1446,6 +1446,10 @@ namespace MarketApp.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("EnteredUsd")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer");
 
@@ -1713,6 +1717,9 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid?>("ExchangeRateIdSnapshot")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("LegacyBelowBaseline")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer");
 
@@ -1801,7 +1808,7 @@ namespace MarketApp.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_SaleCost_Nonnegative", "\"PurchaseUnitCostSnapshot\" >= 0");
 
-                            t.HasCheckConstraint("CK_SalesLines_Price", "\"BaselineUnitPriceSnapshot\" >= 0 AND \"MinimumSellingPriceSnapshot\" >= 0 AND \"SellingUnitPrice\" >= \"MinimumSellingPriceSnapshot\"");
+                            t.HasCheckConstraint("CK_SalesLines_Price", "\"BaselineUnitPriceSnapshot\" >= 0 AND \"MinimumSellingPriceSnapshot\" >= 0 AND \"SellingUnitPrice\" >= CASE WHEN \"LegacyBelowBaseline\" THEN \"MinimumSellingPriceSnapshot\" ELSE \"BaselineUnitPriceSnapshot\" END");
 
                             t.HasCheckConstraint("CK_SalesLines_Quantity", "\"Quantity\" > 0 AND \"ReturnedQuantity\" >= 0 AND \"ReturnedQuantity\" <= \"Quantity\"");
 

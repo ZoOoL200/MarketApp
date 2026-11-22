@@ -33,7 +33,8 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
         invoice.BranchId, invoice.InventoryLocationId, invoice.SoldByUserId, invoice.SoldAtUtc, invoice.CreatedAtUtc, invoice.Notes,
         invoice.Lines.Sum(l => l.Quantity * l.SellingUnitPrice), invoice.Lines.OrderBy(l => l.LineNumber)
             .Select(l => new SaleLineDto(l.Id, l.ProductId, l.ProductNameSnapshot, l.ProductSkuSnapshot,
-                l.Quantity, l.SellingUnitPrice, l.Quantity * l.SellingUnitPrice) { ReturnedQuantity = l.ReturnedQuantity }).ToList())
+                l.Quantity, l.SellingUnitPrice, l.Quantity * l.SellingUnitPrice) { ReturnedQuantity = l.ReturnedQuantity,
+                    BelowRecommendedPrice = l.SellingUnitPrice < l.MinimumSellingPriceSnapshot }).ToList())
         { IsOffline = invoice.IsOffline, ReconciledByUserId = invoice.ReconciledByUserId, ReconciledAtUtc = invoice.ReconciledAtUtc };
     public Task<PostedSaleDto> SellAsync(Guid branchId, Guid actorId, CreateSaleDto request, CancellationToken ct = default)
         => PostAsync(branchId, actorId, request, null, null, ct);
@@ -111,8 +112,9 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
                 baseline = price.BaselineUnitPrice ?? throw Conflict("Baseline pricing is not configured.");
                 minimum = price.MinimumSellingPrice ?? throw Conflict("Minimum selling price is not configured.");
             }
-            if(exchangeRateId.HasValue&&line.SellingUnitPrice<Math.Max(baseline,minimum))throw new PriceFloorException(branchId,product.Id);
-            if (line.SellingUnitPrice < minimum) throw Conflict("Selling price cannot be below the minimum for this revision.");
+            // Current or historical revision, as resolved above. The recommendation is advisory.
+            if (line.SellingUnitPrice < baseline)
+                throw new PriceFloorException(branchId, product.Id, "لا يمكن البيع بهذا السعر.");
             var balance = await work.StockBalances.FindAsync(b => b.ProductId == product.Id && b.InventoryLocationId == invoice.InventoryLocationId,
                 trackChanges: true, cancellationToken: ct);
             if (balance is null || balance.Quantity < line.Quantity) throw Conflict("Insufficient stock. The sale was not posted.");

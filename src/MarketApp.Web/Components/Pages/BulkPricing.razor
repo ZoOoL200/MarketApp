@@ -14,7 +14,7 @@
 <fieldset class="purchase-panel" disabled="@(Busy || pending is not null)"><legend>نطاق التعديل</legend><div class="portal-form-grid">
 <label>التصنيف<select @bind="selection.CategoryId" @bind:after="ClearPreview"><option value="">جميع التصنيفات</option>@foreach(var c in options?.Categories??[]){<option value="@c.Id">@c.Name</option>}</select></label>
 <label>الفرع<select @bind="selection.BranchId" @bind:after="ClearPreview"><option value="">جميع الفروع النشطة</option>@foreach(var b in options?.Branches??[]){<option value="@b.Id">@b.Name</option>}</select></label>
-<label>طريقة التعديل<select @bind="selection.Mode" @bind:after="ClearPreview"><option value="Percentage">زيادة أو تخفيض بالنسبة المئوية</option><option value="FixedUsd">سعر بيع موحّد بالدولار</option></select></label>
+<label>طريقة التعديل<select @bind="selection.Mode" @bind:after="ClearPreview"><option value="Percentage">زيادة أو تخفيض بالنسبة المئوية</option><option value="FixedUsd">سعر بيع موصى به موحّد بالدولار</option></select></label>
 <label>@(selection.Mode=="Percentage"?"النسبة % — السالب للتخفيض":"سعر الوحدة USD")<input type="number" step="@(selection.Mode=="Percentage"?"0.0001":"0.000000000001")" @bind="selection.Value" @bind:after="ClearPreview"/></label>
 </div><p>@(selection.Mode=="Percentage"?"مثال: 10 تعني زيادة 10%، و-5 تعني تخفيض 5% لكل سعر موجود.":"نفس السعر الجديد لكل المنتجات ضمن النطاق؛ راجع الاختلافات بعناية.")</p><button class="market-button" @onclick="Preview">معاينة الأسعار دون حفظ</button></fieldset>
 @if(preview is not null)

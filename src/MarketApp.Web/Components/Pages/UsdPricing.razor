@@ -29,18 +29,18 @@ else if(status is not null)
         <label>الفرع<select @bind="branch" @bind:after="ResetPage"><option value="@Guid.Empty">جميع الفروع</option>@foreach(var b in preview.Rows.DistinctBy(x=>x.BranchId).OrderBy(x=>x.BranchName)){<option value="@b.BranchId">@b.BranchName</option>}</select></label>
         <label>التصنيف<select @bind="category" @bind:after="ResetPage"><option value="@Guid.Empty">جميع التصنيفات</option>@foreach(var c in preview.Rows.DistinctBy(x=>x.CategoryId).OrderBy(x=>x.CategoryName)){<option value="@c.CategoryId">@c.CategoryName</option>}</select></label>
     </div></fieldset>
-    <section class="purchase-panel"><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج / الفرع</th><th>الأساس الحالي ج.س</th><th>البيع الحالي ج.س</th><th>مرجع الأساس USD</th><th>مرجع البيع USD</th><th>الأساس / البيع بعد التحويل ج.س</th><th>المراجعة</th></tr></thead><tbody>
+    <section class="purchase-panel"><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج / الفرع</th><th>الأساس الحالي ج.س</th><th>البيع الحالي ج.س</th><th>مرجع الأساس USD</th><th>سعر البيع الموصى به USD</th><th>الأساس / البيع بعد التحويل ج.س</th><th>المراجعة</th></tr></thead><tbody>
     @foreach(var row in Filtered.Skip((page-1)*25).Take(25))
     {
-        <tr><td><strong>@row.ProductName</strong><br/>@row.BranchName</td><td>@Sdg(row.BaselineSdg)</td><td>@Sdg(row.MinimumSdg)</td><td dir="ltr">@Usd(row.BaselineUsd)</td><td dir="ltr">@Usd(row.MinimumUsd)</td><td>@Sdg(row.ConvertedBaselineSdg) / @Sdg(row.ConvertedMinimumSdg)</td><td>@if(row.Issue is not null){<span class="monitor-error">@row.Issue</span>}else if(preview.IsActive){<button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Select(row)">تعديل</button>}else{<span>جاهز</span>}</td></tr>
+        <tr><td><strong>@row.ProductName</strong><br/>@row.BranchName</td><td>@Sdg(row.BaselineSdg)</td><td>@Sdg(row.MinimumSdg)</td><td dir="ltr">@Usd(row.BaselineUsd)</td><td dir="ltr">@Usd(row.MinimumUsd)</td><td>@Sdg(row.ConvertedBaselineSdg) / @Sdg(row.ConvertedMinimumSdg)</td><td>@if(row.Issue is not null){<span class="monitor-error">@row.Issue</span>}else if(preview.IsActive){<button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Select(row,true)">تعديل سعر البيع الموصى به</button> <button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Select(row,false)">تعديل الأسعار</button>}else{<span>جاهز</span>}</td></tr>
     }
     @if(!Filtered.Any()){<tr><td colspan="7">لا توجد أسعار مطابقة.</td></tr>}
     </tbody></table></div><PortalPager Page="@(page)" Total="@Filtered.Count()" Busy="@Busy" Changed="ChangePage"/></section>
 }
 @if(selected is not null)
 {
-    <fieldset class="purchase-panel" disabled="@Busy"><legend>تعديل @selected.ProductName — @selected.BranchName</legend><p>تُحفظ المراجع بالدولار ويظهر مقابلها بالجنيه. لا يسمح بحد أدنى للبيع دون سعر الأساس.</p><div class="portal-form-grid">
-        <label>سعر الأساس USD<input type="number" min="0" step="0.000000000001" @bind="edit.BaselineUsd"/></label><label>الحد الأدنى للبيع USD<input type="number" min="0" step="0.000000000001" @bind="edit.MinimumUsd"/></label><label>سبب التعديل<input @bind="edit.Reason" maxlength="500"/></label>
+    <fieldset class="purchase-panel" disabled="@Busy"><legend>تعديل @selected.ProductName — @selected.BranchName</legend><p>تُحفظ المراجع بالدولار ويظهر مقابلها بالجنيه. أدخل سعر البيع الموصى به بالدولار. يمكن البيع بأقل منه بعد التنبيه، ولا يمكن البيع بأقل من سعر الأساس.</p><div class="portal-form-grid">
+        <label>سعر الأساس USD<input type="number" min="0" step="0.000000000001" disabled="@recommendationOnly" @bind="edit.BaselineUsd"/></label><label>سعر البيع الموصى به USD<input type="number" min="0" step="0.000000000001" @bind="edit.MinimumUsd"/></label><label>سبب التعديل<input @bind="edit.Reason" maxlength="500"/></label>
     </div><p>راجع المقابل بالجنيه: الأساس @Local(edit.BaselineUsd) · البيع @Local(edit.MinimumUsd)</p><ConfirmButton Disabled="@Busy" Title="اعتماد مرجع السعر" Message="@EditMessage" AcceptLabel="حفظ السعر" OnConfirmed="Save">حفظ التعديل</ConfirmButton><button class="market-button market-button-secondary" @onclick="()=>selected=null">إغلاق</button></fieldset>
 }
 @if(pending is not null)
@@ -60,7 +60,8 @@ else if(status is not null)
     protected override Task LoadAsync()=>Read();
     async Task Read(){status=await Api.GetAsync<UsdActivationStatus>(SessionKey,Path+"/status",Lifetime.Token);preview=await Api.GetAsync<UsdActivationPreview>(SessionKey,Path+"/preview",Lifetime.Token);selected=null;page=1;}
     Task Refresh()=>RunAsync(Read);void ResetPage()=>page=1;Task ChangePage(int p){page=p;return Task.CompletedTask;}
-    void Select(UsdPriceRow row){selected=row;edit=new(){ExpectedRevision=row.Revision,ExchangeRateId=preview!.ExchangeRateId,BaselineUsd=row.BaselineUsd,MinimumUsd=row.MinimumUsd};}
+    bool recommendationOnly;
+    void Select(UsdPriceRow row, bool onlyRecommended){recommendationOnly=onlyRecommended;selected=row;edit=new(){ExpectedRevision=row.Revision,ExchangeRateId=preview!.ExchangeRateId,BaselineUsd=row.BaselineUsd,MinimumUsd=row.MinimumUsd};}
     Task Activate()=>RunAsync(async()=>{if(preview?.CanActivate!=true||pending is not null)return;pending=new(){ClientOperationId=Guid.NewGuid(),ExchangeRateId=preview.ExchangeRateId,PreviewHash=preview.PreviewHash};await Send();});
     Task Retry()=>RunAsync(Send);
     async Task Send()

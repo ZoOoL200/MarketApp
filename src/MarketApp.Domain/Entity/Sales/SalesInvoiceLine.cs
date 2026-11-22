@@ -4,6 +4,8 @@ namespace MarketApp.Domain.Entity.Sales;
 
 public class SalesInvoiceLine
 {
+    // Set by migration only for historic sales valid under the earlier rule.
+    public bool LegacyBelowBaseline { get; private set; }
     public decimal? BaselineUsdSnapshot { get; set; }
     public decimal? MinimumSellingUsdSnapshot { get; set; }
     public Guid? ExchangeRateIdSnapshot { get; set; }

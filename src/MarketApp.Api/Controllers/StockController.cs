@@ -10,6 +10,13 @@ namespace MarketApp.Api.Controllers;
 [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
 public sealed class StockController(IPortalQueries queries):ControllerBase
 {
+    [HttpGet("purchase-invoices/{invoiceId:guid}/balances")]
+    [Authorize(Policy="AuthenticatedUser",Roles=AppRoles.Stakeholder+","+AppRoles.WarehouseOperator)]
+    public async Task<IActionResult> GetPurchaseStock(Guid invoiceId, CancellationToken ct)
+    {
+        var rows = await queries.PurchaseStockAsync(User, invoiceId, ct);
+        return rows is null ? NotFound() : Ok(rows);
+    }
     [HttpGet("balances")]
     public async Task<ActionResult<PagedResult<StockBalanceDto>>> GetBalances([FromQuery]StockQueryDto query,CancellationToken ct)=>Ok(await queries.StockAsync(User,query,ct));
     [HttpGet("movements")]

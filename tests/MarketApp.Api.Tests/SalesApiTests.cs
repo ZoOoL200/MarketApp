@@ -215,7 +215,7 @@ public sealed partial class SalesApiTests : IDisposable
     [InlineData(0, 170, HttpStatusCode.BadRequest)]
     [InlineData(-1, 170, HttpStatusCode.BadRequest)]
     [InlineData(1.0001, 170, HttpStatusCode.BadRequest)]
-    [InlineData(1, 149, HttpStatusCode.Conflict)]
+    [InlineData(1, 99.9999, HttpStatusCode.Conflict)]
     [InlineData(11, 170, HttpStatusCode.Conflict)]
     public async Task Rejects_bad_sale_without_changing_stock(decimal quantity, decimal price, HttpStatusCode status)
     {
@@ -231,6 +231,21 @@ public sealed partial class SalesApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales", request)).StatusCode);
         Assert.Equal(10, await Stock());
         using var db = NewDb(); Assert.Empty(await db.SalesInvoices.ToListAsync());
+    }
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(149.9999, true)]
+    [InlineData(150, false)]
+    [InlineData(175, false)]
+    public async Task Seller_gets_advisory_per_line_with_original_prices(decimal price, bool warned)
+    {
+        var sale = await Post(Request(1, price));
+        Assert.Equal(warned, Assert.Single(sale.Lines).BelowRecommendedPrice);
+        Assert.Equal(9, await Stock());
+        await NewPrice(DateTime.UtcNow);
+        var saved = await _client.GetFromJsonAsync<SaleDto>(Base + "/sales/" + sale.Id);
+        Assert.Equal(warned, Assert.Single(saved!.Lines).BelowRecommendedPrice);
+        Assert.Equal(price, saved.Total);
     }
     [Fact]
     public async Task Can_sell_exactly_all_available_stock()

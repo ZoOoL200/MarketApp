@@ -47,6 +47,21 @@ public sealed class PortalQueries(AppDbContext db):IPortalQueries
         return Page(q.OrderBy(l=>l.Name).ThenBy(l=>l.Id).Select(l=>new InventoryLocationDto(l.Id,l.Name,l.Code,l.BranchId,l.Branch==null?null:l.Branch.Name,l.IsActive)),p.PageNumber,p.PageSize,ct);
     }
     public Task<InventoryLocationDto?> LocationAsync(ClaimsPrincipal u,Guid id,CancellationToken ct)=>Locations(u).Where(l=>l.Id==id).Select(l=>new InventoryLocationDto(l.Id,l.Name,l.Code,l.BranchId,l.Branch==null?null:l.Branch.Name,l.IsActive)).SingleOrDefaultAsync(ct);
+    public async Task<IReadOnlyList<PurchaseStockRow>?> PurchaseStockAsync(ClaimsPrincipal user, Guid invoiceId, CancellationToken ct)
+    {
+        var invoice = await db.PurchaseInvoices.AsNoTracking()
+            .Where(i => i.Id == invoiceId && (Global(user) || i.InventoryLocation.BranchId == null))
+            .Select(i => new { i.InventoryLocationId }).SingleOrDefaultAsync(ct);
+        if (invoice is null) return null;
+        var products = db.PurchaseInvoiceLines.Where(l => l.PurchaseInvoiceId == invoiceId)
+            .Select(l => l.ProductId).Distinct();
+        return await db.Products.AsNoTracking().Where(p => products.Contains(p.Id))
+            .OrderBy(p => p.Name).ThenBy(p => p.Id)
+            .Select(p => new PurchaseStockRow(p.Id, p.Name,
+                db.StockBalances.Where(b => b.InventoryLocationId == invoice.InventoryLocationId && b.ProductId == p.Id)
+                    .Select(b => (decimal?)b.Quantity).FirstOrDefault() ?? 0m))
+            .ToListAsync(ct);
+    }
     public Task<PagedResult<StockBalanceDto>> StockAsync(ClaimsPrincipal u,StockQueryDto p,CancellationToken ct)
     {
         var ids=Locations(u, stockOnly: true).Select(l=>l.Id);var q=db.StockBalances.AsNoTracking().Where(b=>ids.Contains(b.InventoryLocationId));

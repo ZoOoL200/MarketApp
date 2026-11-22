@@ -86,6 +86,10 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var now = DateTime.UtcNow;
         var rate = await UsdPriceMath.ActiveRateAsync(_unitOfWork, cancellationToken);
+        bool usd = request.InputCurrency == "USD";
+        if (usd && rate is null)
+            return Failure(PurchaseInvoiceResultStatus.Conflict, "يلزم تفعيل التسعير بالدولار واعتماد سعر الصرف لدى المالية قبل حفظ الفاتورة.");
+        bool today = request.InvoiceDate == DateOnly.FromDateTime(now);
         if (rate is not null && request.InvoiceDate > DateOnly.FromDateTime(now))
             return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً (UTC).");
         var id = Guid.NewGuid();
@@ -116,7 +120,9 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 LineNumber = index + 1,
                 ProductId = line.ProductId,
                 Quantity = line.Quantity,
-                UnitCost = line.UnitCost
+                EnteredUsd = usd ? line.UnitCost : null,
+                // Historical USD drafts cannot post until finance sets their actual local cost.
+                UnitCost = !usd ? line.UnitCost : today ? UsdPriceMath.ToSdg(line.UnitCost, rate!.SdgPerUsd) : 0m
             });
         }
 
@@ -433,6 +439,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
     private static PurchaseInvoiceDto ToDto(PurchaseInvoice invoice)
     {
+        bool pendingUsd = invoice.RequiresCurrencySnapshot && invoice.CurrencySnapshot is null
+            && invoice.Lines.Any(l => l.EnteredUsd.HasValue);
         var lines = invoice.Lines
             .OrderBy(l => l.LineNumber)
             .Select(l => new PurchaseInvoiceLineDto(
@@ -440,8 +448,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 l.LineNumber,
                 l.ProductId,
                 l.Quantity,
-                l.UnitCost,
-                l.Quantity * l.UnitCost))
+                pendingUsd ? null : l.UnitCost,
+                pendingUsd ? null : l.Quantity * l.UnitCost) { EnteredUsd = l.EnteredUsd })
             .ToList();
 
         return new PurchaseInvoiceDto(
@@ -455,7 +463,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             invoice.Notes,
             invoice.CreatedAtUtc,
             invoice.PostedAtUtc,
-            lines.Sum(l => l.LineAmount),
+            pendingUsd ? null : lines.Sum(l => l.LineAmount),
             lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId,
             CurrencyStatus = !invoice.RequiresCurrencySnapshot ? "LegacySdg" : invoice.CurrencySnapshot is null ? "PendingApproval" : "Captured" };
     }

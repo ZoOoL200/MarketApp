@@ -27,6 +27,7 @@ public sealed class PageQuery
 public record SaleLineDto(Guid Id, Guid ProductId, string ProductName, string Sku,
     decimal Quantity, decimal SellingUnitPrice, decimal Total)
 {
+    public bool BelowRecommendedPrice { get; init; }
     public decimal ReturnedQuantity { get; init; }
 }
 public record SaleDto(Guid Id, string Number, Guid ClientSaleId, Guid BranchId,

@@ -7,9 +7,10 @@ public sealed record PurchaseInvoiceLineItem(
     int LineNumber,
     Guid ProductId,
     decimal Quantity,
-    decimal UnitCost,
-    decimal LineAmount)
+    decimal? UnitCost,
+    decimal? LineAmount)
 {
+    public decimal? EnteredUsd { get; init; }
     public string? ProductName { get; init; }
 
     public string? ProductSku { get; init; }
@@ -26,7 +27,7 @@ public sealed record PurchaseInvoiceItem(
     string? Notes,
     DateTime CreatedAtUtc,
     DateTime? PostedAtUtc,
-    decimal TotalAmount,
+    decimal? TotalAmount,
     IReadOnlyList<PurchaseInvoiceLineItem> Lines)
 {
     public string CurrencyStatus { get; init; } = "LegacySdg";

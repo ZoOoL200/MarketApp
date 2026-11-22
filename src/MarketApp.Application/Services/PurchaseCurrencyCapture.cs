@@ -12,7 +12,7 @@ public static class PurchaseCurrencyCapture
         Lines = invoice.Lines.Select(line => new PurchaseCurrencyLine
         {
             PurchaseCurrencySnapshotId = invoice.Id, PurchaseInvoiceLineId = line.Id,
-            Quantity = line.Quantity, UnitCostSdg = line.UnitCost, UnitCostUsd = UsdPriceMath.ToUsd(line.UnitCost, rate)
+            Quantity = line.Quantity, UnitCostSdg = line.UnitCost, UnitCostUsd = line.EnteredUsd ?? UsdPriceMath.ToUsd(line.UnitCost, rate)
         }).ToList()
     };
 }

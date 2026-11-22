@@ -47,6 +47,7 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy="AuthenticatedUser",Roles="Stakeholder,PurchasingManager")]
     public async Task<ActionResult<CategoryDto>> Create(
         [FromBody] SaveCategoryDto request,
         CancellationToken cancellationToken)

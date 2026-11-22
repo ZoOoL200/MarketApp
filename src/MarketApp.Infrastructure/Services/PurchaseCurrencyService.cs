@@ -17,14 +17,14 @@ public sealed class PurchaseCurrencyService(AppDbContext db)
         .Include(x=>x.CurrencySnapshot).ThenInclude(x=>x!.Lines);
     private static string Status(PurchaseInvoice x) => !x.RequiresCurrencySnapshot ? "LegacySdg" : x.CurrencySnapshot is null ? "PendingApproval" : "Captured";
     private static PurchaseCostSummary Summary(PurchaseInvoice x) => new(x.Id,x.Number,x.Supplier.Name,x.InvoiceDate,
-        x.Status.ToString(),Status(x),x.Lines.Sum(l=>l.Quantity*l.UnitCost),x.CurrencySnapshot?.Lines.Sum(l=>l.Quantity*l.UnitCostUsd));
+        x.Status.ToString(),Status(x),x.CurrencySnapshot is null && x.Lines.Any(l=>l.EnteredUsd.HasValue) ? null : x.Lines.Sum(l=>l.Quantity*l.UnitCost),x.CurrencySnapshot?.Lines.Sum(l=>l.Quantity*l.UnitCostUsd) ?? (x.Lines.All(l=>l.EnteredUsd.HasValue) ? x.Lines.Sum(l=>l.Quantity*l.EnteredUsd!.Value) : (decimal?)null));
     private static PurchaseCostDetails Details(PurchaseInvoice invoice)
     {
         var snapshot=invoice.CurrencySnapshot;var costs=snapshot?.Lines.ToDictionary(x=>x.PurchaseInvoiceLineId);
         return new(Summary(invoice),snapshot?.SdgPerUsd,snapshot?.Source.ToString(),snapshot?.ExchangeRateId,
             snapshot?.CapturedAtUtc,snapshot?.ApprovedByUserId,snapshot?.Reason,snapshot?.ClientOperationId,
             invoice.Lines.OrderBy(x=>x.LineNumber).Select(x=>new PurchaseCostLine(x.Id,x.LineNumber,x.ProductId,
-                x.Product.Name,x.Quantity,x.UnitCost,costs is not null&&costs.TryGetValue(x.Id,out var cost)?cost.UnitCostUsd:null)).ToList());
+                x.Product.Name,x.Quantity,snapshot is null && x.EnteredUsd.HasValue ? null : x.UnitCost,costs is not null&&costs.TryGetValue(x.Id,out var cost)?cost.UnitCostUsd:x.EnteredUsd)).ToList());
     }
     public async Task<PagedResult<PurchaseCostSummary>> ListAsync(PurchaseCostQuery request,CancellationToken ct)
     {
@@ -51,6 +51,8 @@ public sealed class PurchaseCurrencyService(AppDbContext db)
         if(invoice.CurrencySnapshot is {} previous){if(previous.ClientOperationId==request.ClientOperationId&&previous.RequestHash==hash)return Details(invoice);throw new RequestException(409,"سعر الفاتورة محفوظ بالفعل؛ لا يمكن استبداله بسعر آخر.");}
         if(!invoice.RequiresCurrencySnapshot||invoice.Status!=PurchaseInvoiceStatus.Draft)throw new RequestException(409,"هذه الفاتورة ليست مسودة تنتظر اعتماد العملة. لا نحول فواتير ما قبل التفعيل.");
         if(!await db.Users.AnyAsync(x=>x.Id==actor&&x.IsActive,ct))throw new RequestException(409,"حساب المعتمد غير متاح.");
+        foreach (var line in invoice.Lines.Where(l => l.EnteredUsd.HasValue))
+            line.UnitCost = UsdPriceMath.ToSdg(line.EnteredUsd!.Value, request.SdgPerUsd);
         invoice.CurrencySnapshot=PurchaseCurrencyCapture.Create(invoice,request.SdgPerUsd,PurchaseRateSource.HistoricalManual,DateTime.UtcNow,
             approvedBy:actor,reason:request.Reason.Trim(),operationId:request.ClientOperationId,requestHash:hash);
         // Explicitly add the new graph; immutable child GUIDs must never be attached as updates.

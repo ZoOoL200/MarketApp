@@ -71,11 +71,11 @@ public sealed partial class SalesApiTests
     {
         var p=await ActivateUsd();var row=p.Rows.Single();Role(AppRoles.BranchManager,_manager);
         var response=await _client.PutAsJsonAsync(Base+$"/product-prices/{_product}/minimum-selling-price",new UpdateBranchPriceDto{Price=90,ExpectedRevision=row.Revision,Reason="Test price protection"});
-        Assert.Equal(HttpStatusCode.Conflict,response.StatusCode);
-        var request=Request(1,149);request.Lines[0].PriceRevision=row.Revision;Role(AppRoles.Seller,_seller);
+        Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);
+        var request=Request(1,99);request.Lines[0].PriceRevision=row.Revision;Role(AppRoles.Seller,_seller);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Base+"/sales",request)).StatusCode);
         await using var db=NewDb();Assert.Equal(150,(await db.BranchProductPrices.SingleAsync()).MinimumSellingPrice);Assert.Empty(await db.SalesInvoices.ToListAsync());Assert.Equal(10,(await db.StockBalances.SingleAsync()).Quantity);
-        var alerts=await db.AuditEvents.Where(x=>x.EntityType=="PriceProtection").ToListAsync();Assert.Equal(2,alerts.Count);
+        var alerts=await db.AuditEvents.Where(x=>x.EntityType=="PriceProtection").ToListAsync();Assert.Single(alerts);
         foreach(var alert in alerts)Assert.True(await db.NotificationOutbox.AnyAsync(x=>x.AuditEventId==alert.Id));
     }
     [Fact]public async Task Usd_finance_can_edit_both_references_and_stale_rate_or_revision_is_rejected()
@@ -116,10 +116,10 @@ public sealed partial class SalesApiTests
         Assert.Equal(preview.ExchangeRateId,line.ExchangeRateIdSnapshot);Assert.Equal(2000,line.SdgPerUsdSnapshot);
         Assert.Equal(.05m,line.BaselineUsdSnapshot);Assert.Equal(100,line.BaselineUnitPriceSnapshot);Assert.Equal(170,line.SellingUnitPrice);
     }
-    [Fact]public async Task Usd_manager_sdg_edit_preserves_usd_reference_on_future_exchange_change()
+    [Fact]public async Task Finance_recommendation_only_edit_preserves_baseline_across_exchange_change()
     {
-        var p=await ActivateUsd();Role(AppRoles.BranchManager,_manager);
-        var response=await _client.PutAsJsonAsync(Base+$"/product-prices/{_product}/minimum-selling-price",new UpdateBranchPriceDto{Price=180,ExpectedRevision=p.Rows.Single().Revision,Reason="Manager selling price"});
+        var p=await ActivateUsd(); var row=p.Rows.Single(); Role(AppRoles.FinanceManager,_owner);
+        var response=await _client.PutAsJsonAsync(UsdUrl+"/prices/"+row.Id,new EditUsdPriceDto{BaselineUsd=row.BaselineUsd,MinimumUsd=.09m,ExpectedRevision=row.Revision,ExchangeRateId=p.ExchangeRateId,Reason="Recommended retail price"});
         Assert.Equal(HttpStatusCode.OK,response.StatusCode);
         Role(AppRoles.Stakeholder,_owner);await ApproveRate(RateRequest(4000,1));
         await using var db=NewDb();var price=await db.BranchProductPrices.SingleAsync();
@@ -146,7 +146,7 @@ public sealed partial class SalesApiTests
             var auditor=new Microsoft.AspNetCore.Identity.IdentityRole<Guid>{Id=Guid.NewGuid(),Name=AppRoles.SystemAuditor,NormalizedName="SYSTEMAUDITOR"};
             db.Roles.AddRange(finance,auditor);db.UserRoles.AddRange(new(){UserId=_owner,RoleId=finance.Id},new(){UserId=_otherSeller,RoleId=auditor.Id});await db.SaveChangesAsync();
         }
-        var p=await ActivateUsd();Role(AppRoles.BranchManager,_manager);
+        var p=await ActivateUsd();Role(AppRoles.Stakeholder,_owner);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PutAsJsonAsync(Base+$"/product-prices/{_product}/minimum-selling-price",new UpdateBranchPriceDto{Price=90,ExpectedRevision=p.Rows.Single().Revision,Reason="Test floor alert"})).StatusCode);
         await using var final=NewDb();var audit=await final.AuditEvents.SingleAsync(x=>x.EntityType=="PriceProtection");var outbox=await final.NotificationOutbox.SingleAsync(x=>x.AuditEventId==audit.Id);
         await MarketApp.Infrastructure.Monitoring.NotificationDispatcher.DispatchAsync(final,outbox.Id);

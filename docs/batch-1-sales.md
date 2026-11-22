@@ -53,7 +53,7 @@ Invoices cannot be edited or deleted through this batch. A refund or stock resto
 
 A sale contains 1–100 different products from one active stock location in the selected branch. The branch, location, and products must be active. Both baseline and minimum selling price must be configured. Quantity must be greater than zero, with up to three decimal places and at most 1,000,000 per line. Selling unit price accepts up to four decimal places and at most 1,000,000,000.
 
-The seller submits the current `priceRevision` received from the catalog. A stale revision returns 409 before stock is deducted. Refresh the catalog and review the selling price before sending a new sale. Charging below the configured minimum returns 409; charging at or above it succeeds when stock is available.
+The seller submits the current `priceRevision` received from the catalog. A stale revision returns 409 before stock is deducted. Refresh the catalog and review the selling price before sending a new sale. Charging below baseline returns 409. At or above baseline but below the recommended price, the sale succeeds and the response line has belowRecommendedPrice=true.
 
 Stock can become exactly zero. A sale exceeding available stock fails as a whole. With several products, one invalid line prevents the entire invoice from being posted.
 
@@ -72,7 +72,7 @@ Totals use decimal quantity multiplied by decimal unit price. This batch does no
 | Read invoice list and details | Own invoices in assigned branch | All invoices in assigned branch | All invoices in selected branch |
 | Read baseline in sales responses | No | No | No |
 | Change baseline | No | No | Existing management endpoint |
-| Change minimum selling price | No | Existing assigned-branch endpoint | Existing management endpoint |
+| Change minimum selling price | No | Read only | Existing management endpoint |
 
 Managers and stakeholders retain the existing management pricing endpoints. The new invoice DTO intentionally uses the same seller-safe format for every role. Detailed profit reporting comes in Batch 2.
 
