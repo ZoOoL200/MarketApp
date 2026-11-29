@@ -22,6 +22,7 @@ public class PurchaseInvoiceConfiguration
         });
 
         builder.ToTable("PurchaseInvoices", t => t.HasCheckConstraint("CK_PurchaseInvoices_ReceivedAt", "(\"Status\" IN (1, 2) AND \"ReceivedAtUtc\" IS NULL AND \"ReceivedByUserId\" IS NULL) OR (\"Status\" = 3 AND \"ReceivedAtUtc\" IS NOT NULL)"));
+        builder.Property(i => i.FinanceReviewReason).HasMaxLength(1000);
         builder.Property(i => i.ReceivedAtUtc).HasColumnType("timestamp with time zone");
         builder.HasKey(i => i.Id);
 

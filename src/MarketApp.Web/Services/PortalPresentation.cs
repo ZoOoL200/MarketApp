@@ -7,7 +7,7 @@ public static class PortalPresentation
     public static string GroupFor(string url) => url switch
     {
         "products" or "categories" or "suppliers" or "purchase-invoices" => "المنتجات والمشتريات",
-        "stock-transfers" or "stock-balances" or "stock-movements" or "stock-adjustments" or "inventory-locations" => "المخزون والتوزيع",
+        "transfer-reviews" or "stock-transfers" or "stock-balances" or "stock-movements" or "stock-adjustments" or "inventory-locations" => "المخزون والتوزيع",
         "product-reports" or "bulk-pricing" or "purchase-costs" or "usd-pricing" or "exchange-rates" or "manager-ledger" or "finance-reports" or "pricing" or "sales" or "branch-expenses" or "stakeholder-expenses" or "reports" or "accounting" => "المبيعات والمالية",
         _ => "الإدارة والحساب"
     };

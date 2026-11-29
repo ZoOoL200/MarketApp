@@ -29,7 +29,7 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
         return new(products.Select(p => new CatalogProductDto(p.Id, p.Name, p.Sku,
             prices.GetValueOrDefault(p.Id)?.MinimumSellingPrice, prices.GetValueOrDefault(p.Id)?.Revision ?? 0,
             p.Photos.Where(x => x.IsReady && x.DeletedAtUtc == null).OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-                .Select(ProductPhotoDto.FromEntity).ToList())).ToList(), count, page.PageNumber, page.PageSize);
+                .Select(ProductPhotoDto.FromEntity).ToList()) { SuggestedSellingPrice=prices.GetValueOrDefault(p.Id) is {SuggestedUsd:decimal u,SdgPerUsd:decimal r,MinimumSellingPrice:decimal m} && r>0 && u<=1000000000m/r ? Math.Max(m, decimal.Round(u*r,4,MidpointRounding.AwayFromZero)) : null }).ToList(), count, page.PageNumber, page.PageSize);
     }
     public async Task<PagedResult<CatalogLocationDto>> LocationsAsync(Guid branchId, PageQuery page, CancellationToken ct)
     {

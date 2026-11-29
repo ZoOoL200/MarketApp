@@ -28,6 +28,8 @@ public record PurchaseInvoiceDto(
     decimal? TotalAmount,
     IReadOnlyList<PurchaseInvoiceLineDto> Lines)
 {
+    public bool? FinanceApproved { get; init; }
+    public string? FinanceReviewReason { get; init; }
     public string CurrencyStatus { get; init; } = "LegacySdg";
     public DateTime? ReceivedAtUtc { get; init; }
     public Guid? ReceivedByUserId { get; init; }

@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace MarketApp.Api.Controllers;
 [ApiController,Route("api/finance/exchange-rates")]
-[Authorize(Policy="AuthenticatedUser",Roles=AppRoles.Stakeholder+","+AppRoles.FinanceManager)]
+[Authorize(Policy="AuthenticatedUser",Roles=AppRoles.FinanceManager)]
 [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
 public sealed class ExchangeRatesController(ExchangeRateService rates):ControllerBase
 {

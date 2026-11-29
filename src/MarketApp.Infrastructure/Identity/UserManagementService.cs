@@ -30,6 +30,7 @@ public class UserManagementService : IUserManagementService
 
     public async Task<UserManagementResult> CreateAsync(
         CreateUserRequestDto request,
+        Guid actorId,
         CancellationToken cancellationToken = default)
     {
         var validationError = ValidateRequest(request);
@@ -48,7 +49,7 @@ public class UserManagementService : IUserManagementService
             request.Password,
             request.GetRequestedRoles(),
             request.BranchIds.ToArray(),
-            null,
+            actorId,
             cancellationToken);
     }
 
@@ -85,7 +86,7 @@ public class UserManagementService : IUserManagementService
             request.FullName.Trim(),
             request.Email.Trim(),
             request.Password,
-            new[] { AppRoles.Stakeholder },
+            [AppRoles.Stakeholder, ..request.OperationalRoles],
             Array.Empty<Guid>(),
             actorId,
             cancellationToken);

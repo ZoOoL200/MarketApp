@@ -8,12 +8,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace MarketApp.Api.Controllers;
 [ApiController, Route("api/product-reports")]
-[Authorize(Policy="AuthenticatedUser", Roles=AppRoles.Stakeholder+","+AppRoles.FinanceManager+","+AppRoles.BranchManager)]
+[Authorize(Policy="AuthenticatedUser", Roles=AppRoles.FinanceManager+","+AppRoles.BranchManager)]
 [ResponseCache(NoStore=true, Location=ResponseCacheLocation.None)]
 public sealed class ProductReportsController(ProductReportService service) : ControllerBase
 {
     private Guid Actor => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    private bool Financial => User.IsInRole(AppRoles.Stakeholder) || User.IsInRole(AppRoles.FinanceManager);
+    private bool Financial => User.IsInRole(AppRoles.FinanceManager);
     [HttpGet("options")] public Task<ProductReportOptions> Options(CancellationToken ct) => service.OptionsAsync(Actor, Financial, ct);
     [HttpGet("products")] public Task<PagedResult<ReportProductChoice>> Products([FromQuery] Guid? branchId, [FromQuery] Guid? categoryId,
         [FromQuery] PageQuery page, CancellationToken ct) => service.ProductsAsync(Actor, Financial, branchId, categoryId, page, ct);

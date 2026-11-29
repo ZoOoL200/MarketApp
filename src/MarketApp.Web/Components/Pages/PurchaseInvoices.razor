@@ -177,11 +177,11 @@
                                 <td>
                                     <span class="purchase-status @StatusClass(invoice.Status)">
                                         @StatusText(invoice.Status)
-                                        @if(invoice.CurrencyStatus == "PendingApproval"){<span> · بانتظار اعتماد الصرف</span>}
+                                        @if(invoice.Status=="Draft"){<span> · @(invoice.FinanceApproved switch {true=>"معتمدة للترحيل",false=>"أعادتها المالية",_=>"بانتظار المالية"})</span>}
                                     </span>
                                 </td>
                                 <td class="purchase-numeric">
-                                    <bdi>@(invoice.Lines.Count > 0 && invoice.Lines.All(l=>l.EnteredUsd.HasValue) ? Amount(invoice.Lines.Sum(l=>l.Quantity*l.EnteredUsd!.Value))+" USD" : invoice.TotalAmount?.ToString("N2")+" ج.س")</bdi>
+                                    <bdi>@(_owner ? "—" : invoice.Lines.Count > 0 && invoice.Lines.All(l=>l.EnteredUsd.HasValue) ? Amount(invoice.Lines.Sum(l=>l.Quantity*l.EnteredUsd!.Value))+" USD" : invoice.TotalAmount?.ToString("N2")+" ج.س")</bdi>
                                 </td>
                                 <td>
                                     <a class="market-button market-button-secondary"
@@ -224,6 +224,7 @@
 </section>
 
 @code {
+    private bool _owner;
     private const int PageSize = 12;
 
     private readonly CancellationTokenSource _lifetime = new();
@@ -242,6 +243,7 @@
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthenticationState.GetAuthenticationStateAsync();
+        _owner=state.User.IsInRole("Stakeholder") && !state.User.IsInRole("WarehouseOperator") && !state.User.IsInRole("PurchasingManager");
 
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;

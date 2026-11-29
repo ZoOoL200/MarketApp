@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace MarketApp.Api.Controllers;
 [ApiController, Route("api/branches/{branchId:guid}/expenses")]
-[Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder + "," + AppRoles.FinanceManager + "," + AppRoles.BranchManager)]
+[Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager + "," + AppRoles.BranchManager)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class BranchExpensesController(IAccountingService service, IAccountingQueries queries, IBranchAccessService access) : ControllerBase
 {

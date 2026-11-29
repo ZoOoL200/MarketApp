@@ -1,0 +1,61 @@
+@page "/transfer-reviews"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.StockTransfers
+@attribute [Authorize(Roles="FinanceManager,WarehouseOperator")]
+<PageTitle>اعتماد التحويلات | ماركت</PageTitle>
+<h1>اعتماد التحويلات</h1>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+@if(HasRole("FinanceManager") && HasRole("WarehouseOperator"))
+{
+    <label>قائمة العمل <select disabled="@Busy" @bind="stage" @bind:after="Switch"><option value="finance">مراجعة المالية</option><option value="central">قبول المركزي</option></select></label>
+}
+<p>@(stage=="finance"?"راجع الكميات وحدد أسعار الوحدة بالدولار للفرع المستلم.":"قبول الطلب يسمح للفرع بالشحن إلى المركزي. عند وصول البضاعة أكّد الاستلام من صفحة التحويلات.")</p>
+@if(batch is not null)
+{
+    @foreach(var t in batch.Items)
+    {
+        <section class="purchase-panel" @key="t.Id">
+        <h2>@t.Source ← @t.Destination</h2>
+        <p><bdi>@t.Number</bdi> @if(t.FinalDestination is not null){<span> · الوجهة النهائية: @t.FinalDestination</span>}</p>
+        <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الصنف</th><th>الكمية</th>
+        @if(stage=="finance" && t.NeedsPrices){<th>الأساس USD</th><th>الحد الأدنى USD</th><th>المقترح USD</th>}</tr></thead><tbody>
+        @foreach(var l in t.Lines){var input=inputs[(t.Id,l.ProductId)];
+            <tr><td>@l.Name</td><td>@l.Quantity</td>
+            @if(stage=="finance" && t.NeedsPrices){
+                <td><input type="number" min="0" step="any" aria-label="سعر الأساس بالدولار" @bind="input.Base"/></td>
+                <td><input type="number" min="0" step="any" aria-label="الحد الأدنى بالدولار" @bind="input.Minimum"/></td>
+                <td><input type="number" min="0" step="any" aria-label="السعر المقترح بالدولار" @bind="input.Suggested"/></td>
+            }</tr>}
+        </tbody></table></div>
+        <ConfirmButton Disabled="@Busy" Title="تأكيد الموافقة" Message="لن تتغير كمية المخزون حتى تأكيد الشحن والاستلام." OnConfirmed="()=>Approve(t)">@(stage=="finance"?"اعتماد التحويل":"قبول الشحنة القادمة")</ConfirmButton>
+        </section>
+    }
+    @if(batch.Items.Count==0){<p>لا توجد طلبات بانتظارك.</p>}
+    <PortalPager Page="@(page)" Size="10" Total="@batch.TotalCount" Busy="@Busy" Changed="ChangePage"/>
+}
+@code {
+    string stage="finance"; int page=1;
+    PagedResult<TransferReviewRow>? batch;
+    sealed class Prices {public decimal? Base{get;set;} public decimal? Minimum{get;set;} public decimal? Suggested{get;set;}}
+    Dictionary<(Guid,Guid),Prices> inputs=new();
+    protected override async Task LoadAsync(){stage=HasRole("FinanceManager")?"finance":"central";await Read();}
+    async Task Read(){
+        batch=await Api.GetAsync<PagedResult<TransferReviewRow>>(SessionKey,$"api/transfer-reviews/{stage}?page={page}",Lifetime.Token);
+        inputs=batch.Items.SelectMany(t=>t.Lines.Select(l=>(t.Id,l.ProductId))).ToDictionary(k=>k,k=>inputs.GetValueOrDefault(k) ?? new Prices());
+    }
+    Task ChangePage(int next)=>RunAsync(async()=>{page=next;await Read();});
+    Task Switch()=>ChangePage(1);
+    Task Approve(TransferReviewRow t)=>RunAsync(async()=>{
+        var prices=new List<TransferReviewPrice>();
+        if(stage=="finance" && t.NeedsPrices) foreach(var line in t.Lines){
+            var v=inputs[(t.Id,line.ProductId)];
+            if(v.Base is not decimal b || v.Minimum is not decimal m || v.Suggested is not decimal s || b<=0 || m<b || s<m){
+                Error=$"راجع أسعار {line.Name}: الأساس أكبر من صفر، والحد الأدنى لا يقل عن الأساس، والمقترح لا يقل عن الحد الأدنى.";return;}
+            prices.Add(new(line.ProductId,b,m,s));}
+        await Api.PostAsync<object>(SessionKey,$"api/transfer-reviews/{t.Id}/{stage}",stage=="finance"?prices:null,Lifetime.Token);
+        if(batch!.Items.Count==1 && page>1)page--;
+        await Read();Success="تم الاعتماد. لم يتغير رصيد المخزون.";
+    });
+}

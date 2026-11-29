@@ -27,7 +27,7 @@ public sealed partial class SalesApiTests
         var stock=await _client.GetFromJsonAsync<PagedResult<StockBalanceDto>>("/api/stock/balances");Assert.Equal(1,stock!.TotalCount);Assert.Equal(_location,Assert.Single(stock.Items).InventoryLocationId);
         stock=await _client.GetFromJsonAsync<PagedResult<StockBalanceDto>>($"/api/stock/balances?InventoryLocationId={otherLocation}");Assert.Empty(stock!.Items);
         Role(AppRoles.WarehouseOperator,_owner);branches=await _client.GetFromJsonAsync<PagedResult<BranchDto>>("/api/branches");Assert.Equal(0,branches!.TotalCount);
-        Role(AppRoles.SystemAdmin,_owner);Assert.Equal(HttpStatusCode.Forbidden,(await _client.GetAsync("/api/branches")).StatusCode);
+        Role(AppRoles.SystemAdmin,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync("/api/branches")).StatusCode);
     }
     [Theory]
     [InlineData(AppRoles.Stakeholder)]
@@ -53,7 +53,7 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/stock-transfers/{other}/receive",null)).StatusCode);
         Role(AppRoles.Stakeholder+","+AppRoles.BranchManager,_manager);
         Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync($"/api/stock-transfers/{other}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/stock-transfers/{other}/receive",null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsync($"/api/stock-transfers/{other}/receive",null)).StatusCode);
         Role(AppRoles.WarehouseOperator,_owner);Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/stock-transfers/{own}/receive",null)).StatusCode);
     }
     [Fact]
@@ -71,6 +71,6 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Staff_search_filters_total_count()
     {
-        Role(AppRoles.Stakeholder,_owner);var result=await _client.GetFromJsonAsync<PagedResult<UserDetailsDto>>($"/api/users?Search={_manager}&PageSize=1");Assert.Equal(1,result!.TotalCount);Assert.Equal(_manager,Assert.Single(result.Items).Id);
+        Role(AppRoles.SystemAdmin,_owner);var result=await _client.GetFromJsonAsync<PagedResult<UserDetailsDto>>($"/api/users?Search={_manager}&PageSize=1");Assert.Equal(1,result!.TotalCount);Assert.Equal(_manager,Assert.Single(result.Items).Id);
     }
 }

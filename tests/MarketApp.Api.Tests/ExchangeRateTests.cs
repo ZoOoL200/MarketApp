@@ -31,7 +31,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Exchange_rate_retries_are_idempotent_and_stale_approvals_fail()
     {
-        Role(AppRoles.Stakeholder,_owner);var request=RateRequest();var original=await ApproveRate(request);
+        Role(AppRoles.FinanceManager,_owner);var request=RateRequest();var original=await ApproveRate(request);
         Assert.Equal(original.Id,(await ApproveRate(request)).Id);
         request.SdgPerUsd=2100;Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(ExchangeUrl,request)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(ExchangeUrl,RateRequest(2200))).StatusCode);
@@ -51,13 +51,13 @@ public sealed partial class SalesApiTests
     [Theory][InlineData("0")][InlineData("-1")][InlineData("0.0000001")][InlineData("1000000001")]
     public async Task Exchange_rate_rejects_invalid_precision_and_nonpositive_or_extreme_values(string text)
     {
-        Role(AppRoles.Stakeholder,_owner);var amount=decimal.Parse(text,System.Globalization.CultureInfo.InvariantCulture);
+        Role(AppRoles.FinanceManager,_owner);var amount=decimal.Parse(text,System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync(ExchangeUrl,RateRequest(amount))).StatusCode);
         await using var db=NewDb();Assert.Empty(await db.ExchangeRates.ToListAsync());
     }
     [Fact]public async Task Exchange_rate_preserves_product_prices_invoices_and_manager_entitlements_in_this_phase()
     {
-        var sale=await Post();Role(AppRoles.Stakeholder,_owner);await CloseLedger(CloseRequest());
+        var sale=await Post();Role(AppRoles.FinanceManager,_owner);await CloseLedger(CloseRequest());
         decimal baseline,minimum,entitlement;int revision;
         await using(var db=NewDb())
         {

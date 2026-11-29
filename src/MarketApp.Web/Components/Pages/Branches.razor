@@ -1,6 +1,6 @@
 ﻿@page "/branches"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,SystemAdmin")]
 @implements IDisposable
 
 @using System.Net
@@ -29,6 +29,7 @@
         </div>
 
         <div class="suppliers-actions">
+            <AuthorizeView Roles="Stakeholder"><a class="market-button market-button-secondary" href="/inventory-locations">عرض المخازن</a></AuthorizeView>
             <button type="button"
                     class="market-button market-button-secondary"
                     disabled="@(_busy || _showForm)"
@@ -36,12 +37,12 @@
                 تحديث
             </button>
 
-            <button type="button"
+            <AuthorizeView Roles="SystemAdmin"><button type="button"
                     class="market-button"
                     disabled="@(_busy || !_loaded || _showForm)"
                     @onclick="StartCreate">
                 إضافة فرع
-            </button>
+            </button></AuthorizeView>
         </div>
     </header>
 
@@ -70,7 +71,7 @@
 
     @if (_showForm && _loaded)
     {
-        <section class="supplier-editor"
+        <section data-focus-on-open class="supplier-editor"
                  aria-labelledby="branch-editor-title">
 
             <h2 id="branch-editor-title">
@@ -204,6 +205,7 @@
         </div>
 
         <div class="suppliers-actions">
+
             <button type="submit"
                     class="market-button"
                     disabled="@(_busy || _showForm)">
@@ -295,12 +297,12 @@
                             </div>
                         </dl>
 
-                        <button type="button"
+                        <AuthorizeView Roles="SystemAdmin"><button type="button"
                                 class="market-button market-button-secondary"
                                 disabled="@(_busy || _showForm)"
                                 @onclick="() => StartEdit(branch)">
                             تعديل البيانات والحالة
-                        </button>
+                        </button></AuthorizeView>
                     </article>
                 }
             </div>

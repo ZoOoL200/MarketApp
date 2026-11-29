@@ -12,7 +12,7 @@ namespace MarketApp.Api.Controllers;
 [Route("api/branches/{branchId:guid}/product-prices")]
 [Authorize(
     Policy = "AuthenticatedUser",
-    Roles = AppRoles.Stakeholder + "," + AppRoles.BranchManager)]
+    Roles = AppRoles.FinanceManager + "," + AppRoles.BranchManager)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class BranchProductPricesController : ControllerBase
 {
@@ -34,7 +34,7 @@ public class BranchProductPricesController : ControllerBase
         Guid productId,
         CancellationToken cancellationToken)
     {
-        if (!await _branchAccessService.CanAccessAsync(
+        if (!User.IsInRole(AppRoles.FinanceManager) && !await _branchAccessService.CanAccessAsync(
                 User, branchId, cancellationToken))
         {
             return Forbid();
@@ -53,7 +53,7 @@ public class BranchProductPricesController : ControllerBase
         return Ok(price);
     }
 
-    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
     [HttpPut("{productId:guid}/baseline")]
     [ProducesResponseType(typeof(MarketApp.Application.DTOs.Pricing.BranchProductPriceDto), 200)]
     public async Task<IActionResult> SetBaseline(
@@ -62,7 +62,7 @@ public class BranchProductPricesController : ControllerBase
         [FromBody] UpdateBranchPriceDto request,
         CancellationToken cancellationToken)
     {
-        if (!await _branchAccessService.CanAccessAsync(
+        if (!User.IsInRole(AppRoles.FinanceManager) && !await _branchAccessService.CanAccessAsync(
                 User, branchId, cancellationToken))
         {
             return Forbid();
@@ -86,7 +86,7 @@ public class BranchProductPricesController : ControllerBase
     }
 
     // Finance edits the USD reference through UsdPricingController. This is the legacy SDG writer.
-    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
     [HttpPut("{productId:guid}/minimum-selling-price")]
     [ProducesResponseType(typeof(MarketApp.Application.DTOs.Pricing.BranchProductPriceDto), 200)]
     public async Task<IActionResult> SetMinimumSellingPrice(
@@ -95,7 +95,7 @@ public class BranchProductPricesController : ControllerBase
         [FromBody] UpdateBranchPriceDto request,
         CancellationToken cancellationToken)
     {
-        if (!await _branchAccessService.CanAccessAsync(
+        if (!User.IsInRole(AppRoles.FinanceManager) && !await _branchAccessService.CanAccessAsync(
                 User, branchId, cancellationToken))
         {
             return Forbid();
@@ -126,7 +126,7 @@ public class BranchProductPricesController : ControllerBase
         [FromQuery] PriceHistoryQueryDto query,
         CancellationToken cancellationToken)
     {
-        if (!await _branchAccessService.CanAccessAsync(
+        if (!User.IsInRole(AppRoles.FinanceManager) && !await _branchAccessService.CanAccessAsync(
                 User, branchId, cancellationToken))
         {
             return Forbid();

@@ -69,7 +69,7 @@ public sealed class PhotoWorkflowTests : IDisposable
         db.Products.Add(new() { Id = _productId, Category = category, Name = "Test", Sku = "PHOTO-1" });
         db.SaveChanges();
         _client = _server.CreateClient();
-        _client.DefaultRequestHeaders.Add("X-Test-Role", "Stakeholder");
+        _client.DefaultRequestHeaders.Add("X-Test-Role", "PurchasingManager");
     }
 
     private PhotoDb NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
@@ -135,6 +135,7 @@ public sealed class PhotoWorkflowTests : IDisposable
     [Theory]
     [InlineData("Seller")]
     [InlineData("BranchManager")]
+    [InlineData("Stakeholder")]
     public async Task Staff_can_read_but_cannot_change_photos(string role)
     {
         var photo = await UploadOk();

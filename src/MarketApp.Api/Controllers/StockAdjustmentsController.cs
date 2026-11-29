@@ -9,11 +9,11 @@ namespace MarketApp.Api.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class StockAdjustmentsController(IInventoryOperationsService service, IInventoryOperationsQueries queries, IStockTransferAccessService access) : ControllerBase
 {
-    [HttpPost]
+    [HttpPost, Authorize(Policy="AuthenticatedUser",Roles=AppRoles.BranchManager+","+AppRoles.WarehouseOperator)]
     [ProducesResponseType(typeof(AdjustmentDto), 200)]
     public async Task<IActionResult> Create(CreateAdjustmentDto request, CancellationToken ct)
     {
-        if (!User.IsInRole(AppRoles.Stakeholder) && !await access.CanOperateLocationAsync(User, request.InventoryLocationId, ct)) return NotFound();
+        if (!await access.CanOperateLocationAsync(User, request.InventoryLocationId, ct)) return NotFound();
         return Ok(await service.AdjustAsync(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!), request, ct));
     }
     [HttpGet]

@@ -33,9 +33,7 @@ public class PurchaseInvoiceLineConfiguration
 
         builder.Property(l => l.EnteredUsd).HasPrecision(18, 4);
 
-        builder.Property(l => l.UnitCost)
-            .HasPrecision(18, 4)
-            .IsRequired();
+        builder.Property(l => l.UnitCost).HasPrecision(18, 4);
 
         builder.HasIndex(l => new
         {

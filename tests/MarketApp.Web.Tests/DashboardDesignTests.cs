@@ -18,16 +18,15 @@ public sealed partial class PortalWebTests
     [Fact]
     public async Task Owner_dashboard_preserves_unknown_costs_and_warns_about_incomplete_profit()
     {
-        using var stub = new ApiStub { Respond = _ => new {
-            fromUtc = DateTime.UtcNow.Date, toUtc = DateTime.UtcNow, branchId = (Guid?)null,
-            netBaselineValue = 100m, netPurchaseCost = (decimal?)null, grossProfit = (decimal?)null,
-            missingCostEntries = 2, branches = Array.Empty<object>()
-        }};
+        using var stub = new ApiStub { Respond = r => r.RequestUri!.AbsolutePath == "/api/branches"
+            ? (object)new { items=Array.Empty<object>(), totalCount=0, pageNumber=1, pageSize=100 }
+            : new { grossProfit=(decimal?)null, isComplete=false } };
         var html = await RenderScope<DashboardSummary>(stub, ["Stakeholder"]);
         Assert.Contains("غير متاح", html);
-        Assert.Contains("التقرير غير مكتمل", html);
-        Assert.Single(stub.Requests);
-        Assert.StartsWith("/api/reports/stakeholder-profit?", stub.Requests[0].Path);
+        Assert.Contains("الربح غير مكتمل", html);
+        Assert.DoesNotContain("التقرير التفصيلي",html);
+        Assert.Contains(stub.Requests,r=>r.Path.StartsWith("/api/owner/profit-summary?"));
+        Assert.DoesNotContain(stub.Requests,r=>r.Path.Contains("/finance/") || r.Path.Contains("stakeholder-profit"));
     }
     [Fact]
     public async Task Manager_dashboard_uses_an_available_branch_and_never_requests_owner_costs()

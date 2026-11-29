@@ -5,7 +5,7 @@ using MarketApp.Web.Services;
 namespace MarketApp.Web.Tests;
 public sealed partial class PortalWebTests
 {
-    [Theory][InlineData("Stakeholder",true)][InlineData("FinanceManager",true)][InlineData("BranchManager",false)][InlineData("Seller",false)][InlineData("SystemAuditor",false)]
+    [Theory][InlineData("Stakeholder",false)][InlineData("FinanceManager",true)][InlineData("BranchManager",false)][InlineData("Seller",false)][InlineData("SystemAuditor",false)]
     public void Usd_pricing_navigation_is_financial_only(string role,bool expected)
     {
         var user=new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role,role)],"Test"));

@@ -10,12 +10,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 namespace MarketApp.Api.Controllers;
 [ApiController,Route("api/manager-ledger")]
-[Authorize(Policy="AuthenticatedUser",Roles=AppRoles.Stakeholder+","+AppRoles.FinanceManager+","+AppRoles.BranchManager)]
+[Authorize(Policy="AuthenticatedUser",Roles=AppRoles.FinanceManager+","+AppRoles.BranchManager)]
 [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
 public sealed class ManagerLedgerController(AppDbContext db,ManagerLedgerService ledger):ControllerBase
 {
     private Guid Actor=>Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    private bool Manage=>User.IsInRole(AppRoles.Stakeholder)||User.IsInRole(AppRoles.FinanceManager);
+    private bool Manage=>User.IsInRole(AppRoles.FinanceManager);
     private async Task<bool> Read(Guid id,CancellationToken ct)=>Manage||await db.BranchFinanceAccounts.AnyAsync(x=>x.BranchId==id&&x.ManagerUserId==Actor&&db.UserBranchAssignments.Any(a=>a.BranchId==id&&a.UserId==Actor),ct);
     [HttpGet("branches")]
     public async Task<IActionResult> Branches(CancellationToken ct)=>Ok(await db.Branches.AsNoTracking()

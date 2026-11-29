@@ -4,12 +4,14 @@ using MarketApp.Application.DTOs.Users;
 using MarketApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using MarketApp.Infrastructure.Persistence;
 
 namespace MarketApp.Api.Controllers;
 
 [ApiController]
 [Route("api/users")]
-[Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
+[Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.SystemAdmin)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class UsersController : ControllerBase
 {
@@ -19,6 +21,19 @@ public class UsersController : ControllerBase
         IUserManagementService userManagementService)
     {
         _userManagementService = userManagementService;
+    }
+
+    // Minimal assignment picker; system administrators need no access to business branch pages.
+    [HttpGet("assignment-branches")]
+    public async Task<IActionResult> AssignmentBranches(
+        [FromQuery] MarketApp.Application.DTOs.Sales.PageQuery query,
+        [FromServices] AppDbContext db, CancellationToken ct)
+    {
+        var branches = db.Branches.AsNoTracking().OrderBy(b => b.Name).ThenBy(b => b.Id);
+        var count = await branches.CountAsync(ct);
+        var items = await branches.Skip((query.PageNumber-1)*query.PageSize).Take(query.PageSize)
+            .Select(b => new { b.Id, b.Name, b.IsActive }).ToListAsync(ct);
+        return Ok(new { items, totalCount=count, query.PageNumber, query.PageSize });
     }
 
     [HttpGet]
@@ -38,8 +53,9 @@ public class UsersController : ControllerBase
         [FromBody] CreateUserRequestDto request,
         CancellationToken cancellationToken)
     {
+        if (!Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var actorId)) return Unauthorized();
         var result = await _userManagementService.CreateAsync(
-            request,
+            request, actorId,
             cancellationToken);
 
         return result.Status switch

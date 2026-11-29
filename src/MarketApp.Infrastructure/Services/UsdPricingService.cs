@@ -38,8 +38,8 @@ public sealed class UsdPricingService(AppDbContext db)
         decimal? baseline=null,minimum=null,localBase=null,localMin=null;string? issue=null;
         try
         {
-            baseline=active?p.BaselineUsd:p.BaselineUnitPrice.HasValue?UsdPriceMath.ToUsd(p.BaselineUnitPrice.Value,r.SdgPerUsd):null;
-            minimum=active?p.MinimumSellingUsd:p.MinimumSellingPrice.HasValue?UsdPriceMath.ToUsd(p.MinimumSellingPrice.Value,r.SdgPerUsd):null;
+            baseline=active || p.BaselineUsd.HasValue?p.BaselineUsd:p.BaselineUnitPrice.HasValue?UsdPriceMath.ToUsd(p.BaselineUnitPrice.Value,r.SdgPerUsd):null;
+            minimum=active || p.MinimumSellingUsd.HasValue?p.MinimumSellingUsd:p.MinimumSellingPrice.HasValue?UsdPriceMath.ToUsd(p.MinimumSellingPrice.Value,r.SdgPerUsd):null;
             localBase=baseline.HasValue?UsdPriceMath.ToSdg(baseline.Value,r.SdgPerUsd):null;
             localMin=minimum.HasValue?UsdPriceMath.ToSdg(minimum.Value,r.SdgPerUsd):null;
             if(baseline.HasValue&&minimum.HasValue&&minimum<baseline)issue="الحد الأدنى للبيع أقل من الأساس؛ صحّح السعر قبل التفعيل.";

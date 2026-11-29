@@ -112,6 +112,11 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
                 baseline = price.BaselineUnitPrice ?? throw Conflict("Baseline pricing is not configured.");
                 minimum = price.MinimumSellingPrice ?? throw Conflict("Minimum selling price is not configured.");
             }
+            // A USD-priced sale must retain the exact rate used to produce its local price.
+            // Historic SDG-only rows intentionally have no currency snapshot.
+            if ((baselineUsd.HasValue || minimumUsd.HasValue) &&
+                (sdgPerUsd is null or <= 0 || exchangeRateId is null || exchangeRateId == Guid.Empty))
+                throw Conflict("سعر الصرف المرتبط بهذا السعر غير مكتمل. حدّث الأسعار قبل تسجيل البيع.");
             // Current or historical revision, as resolved above. The recommendation is advisory.
             if (line.SellingUnitPrice < baseline)
                 throw new PriceFloorException(branchId, product.Id, "لا يمكن البيع بهذا السعر.");

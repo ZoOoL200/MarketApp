@@ -4,7 +4,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.InventoryLocations
 @using MarketApp.Application.DTOs.Sales
-@attribute [Authorize(Roles="Stakeholder")]
+@attribute [Authorize(Roles="FinanceManager")]
 <PageTitle>تكلفة المخزون | ماركت</PageTitle><h1>تكلفة المخزون</h1><p>تسجيل تكلفة المخزون الافتتاحي غير المعروف. تُسجل تكلفة المشتريات الجديدة من فواتير الشراء.</p><PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 <fieldset class="purchase-panel" disabled="@(Busy||pending is not null)"><label>الموقع <select @bind="locationId" @bind:after="Search"><option value="@Guid.Empty">كل المواقع</option>@foreach(var l in locations){<option value="@l.Id">@l.Name</option>}</select></label><button class="market-button" @onclick="Search">تحديث</button></fieldset>
 @if(data is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الموقع</th><th>الكمية</th><th>متوسط تكلفة الوحدة</th><th></th></tr></thead><tbody>@foreach(var x in data.Items){<tr><td>@ProductName(x.ProductId)</td><td>@locations.FirstOrDefault(l=>l.Id==x.InventoryLocationId)?.Name</td><td>@x.Quantity</td><td>@Amount(x.AveragePurchaseUnitCost)</td><td>@if(x.AveragePurchaseUnitCost is null){<button class="market-button market-button-secondary" disabled="@(Busy||pending is not null)" @onclick="()=>Choose(x)">تسجيل التكلفة</button>}</td></tr>}</tbody></table></div><PortalPager Page="@(page)" Total="@data.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
@@ -12,7 +12,7 @@
 @if(pending is not null){<p role="alert">النتيجة غير مؤكدة. أعد إرسال نفس الطلب لمنع تكرار التسجيل.</p><button class="market-button" disabled="@Busy" @onclick="Save">إعادة إرسال نفس التكلفة</button>}
 @code{
 List<InventoryLocationDto> locations=[];Guid locationId;int page=1;PagedResult<StockCostDto>? data;InitializeStockCostDto? model,pending;
-protected override async Task LoadAsync(){locations=await Api.AllAsync<InventoryLocationDto>(SessionKey,"api/inventory-locations",Lifetime.Token);await Read();}
+protected override async Task LoadAsync(){locations=await Api.AllAsync<InventoryLocationDto>(SessionKey,"api/finance/location-choices",Lifetime.Token);await Read();}
 async Task Read(){data=await Api.GetAsync<PagedResult<StockCostDto>>(SessionKey,$"api/stock-costs?PageNumber={page}&PageSize=25"+(locationId==Guid.Empty?"":$"&locationId={locationId}"),Lifetime.Token);await ReadProductNames(data.Items.Select(x=>x.ProductId));}
 Task Search()=>RunAsync(async()=>{page=1;await Read();});Task ChangePage(int p)=>RunAsync(async()=>{page=p;await Read();});void Choose(StockCostDto x)=>model=new(){ClientChangeId=Guid.NewGuid(),ProductId=x.ProductId,InventoryLocationId=x.InventoryLocationId,ExpectedQuantity=x.Quantity};
 Task Save()=>RunAsync(async()=>{if(model is null)return;pending??=new(){ClientChangeId=model.ClientChangeId,ProductId=model.ProductId,InventoryLocationId=model.InventoryLocationId,ExpectedQuantity=model.ExpectedQuantity,PurchaseUnitCost=model.PurchaseUnitCost,Reason=model.Reason};try{await Api.PostAsync<StockCostDto>(SessionKey,"api/stock-costs/initialize",pending,Lifetime.Token);}catch(PortalApiException ex)when((int)ex.StatusCode<500){pending=null;throw;}pending=null;model=null;await Read();Success="تم تسجيل التكلفة.";});

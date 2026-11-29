@@ -122,6 +122,7 @@ app.UseAuthentication();
 
 app.UseMiddleware<IdentitySessionMiddleware>();
 
+app.UseMiddleware<OwnerObserverMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

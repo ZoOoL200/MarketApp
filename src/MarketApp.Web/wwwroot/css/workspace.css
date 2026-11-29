@@ -222,3 +222,5 @@ a,button,input,select,textarea { touch-action:manipulation; }
 /* The compact dashboard table fits phones; detailed business tables keep scrolling. */
 .workspace-branch-overview .purchase-table { min-width:0; width:100%; }
 @media(max-width:600px) { .workspace-branch-overview .purchase-table th, .workspace-branch-overview .purchase-table td { padding:12px 9px; white-space:normal; overflow-wrap:anywhere; } }
+
+[data-focus-on-open]{scroll-margin-block-start:6rem}

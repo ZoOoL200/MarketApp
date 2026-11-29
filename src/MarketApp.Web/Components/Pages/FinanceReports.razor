@@ -2,7 +2,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender:false))
 @inherits PortalPageBase
 @using MarketApp.Application.DTOs.Sales
-@attribute [Authorize(Roles="Stakeholder,FinanceManager")]
+@attribute [Authorize(Roles="FinanceManager")]
 <PageTitle>المراجعة المالية | ماركت</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">مسؤول المالية</p><h1>المراجعة المالية</h1><p class="market-muted">هامش المالك بين الشراء وسعر الأساس، وفق الأسعار المسجلة وقت البيع.</p></div></div><PortalMessages Error="@Error" Busy="@Busy"/>
 <p><a class="market-button market-button-secondary" href="/product-reports">تقارير المنتجات والتصنيفات والفترات</a></p>

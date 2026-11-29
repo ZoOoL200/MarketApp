@@ -18,20 +18,20 @@ public sealed partial class SalesApiTests
     private ActivateUsdPricingDto ActivationRequest(UsdActivationPreview p)=>new(){ClientOperationId=Guid.NewGuid(),ExchangeRateId=p.ExchangeRateId,PreviewHash=p.PreviewHash};
     private async Task<UsdActivationPreview> ActivateUsd(decimal rate=2000)
     {
-        Role(AppRoles.Stakeholder,_owner);await ApproveRate(RateRequest(rate));var preview=await UsdPreview();
+        Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest(rate));var preview=await UsdPreview();
         var response=await _client.PostAsJsonAsync(UsdUrl+"/activate",ActivationRequest(preview));
         Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());return await UsdPreview();
     }
     [Fact]public async Task Usd_activation_requires_rate_and_explicit_fresh_preview()
     {
-        Role(AppRoles.Stakeholder,_owner);Assert.Equal(HttpStatusCode.Conflict,(await _client.GetAsync(UsdUrl+"/preview")).StatusCode);
+        Role(AppRoles.FinanceManager,_owner);Assert.Equal(HttpStatusCode.Conflict,(await _client.GetAsync(UsdUrl+"/preview")).StatusCode);
         await ApproveRate(RateRequest());var p=await UsdPreview();Assert.Equal(.05m,p.Rows.Single().BaselineUsd);Assert.Equal(.075m,p.Rows.Single().MinimumUsd);
         await ApproveRate(RateRequest(2500,1));Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(UsdUrl+"/activate",ActivationRequest(p))).StatusCode);
         await using var db=NewDb();Assert.Empty(await db.UsdPricingActivations.ToListAsync());Assert.Null((await db.BranchProductPrices.SingleAsync()).BaselineUsd);
     }
     [Fact]public async Task Usd_activation_is_once_only_idempotent_and_preserves_old_sale_and_entitlement()
     {
-        var sale=await Post();Role(AppRoles.Stakeholder,_owner);await CloseLedger(CloseRequest());
+        var sale=await Post();Role(AppRoles.FinanceManager,_owner);await CloseLedger(CloseRequest());
         decimal entitlement;await using(var db=NewDb())entitlement=(await db.BranchFinanceAccounts.SingleAsync()).EntitlementSdg;
         await ApproveRate(RateRequest());var p=await UsdPreview();var request=ActivationRequest(p);
         for(var i=0;i<2;i++)Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync(UsdUrl+"/activate",request)).StatusCode);
@@ -44,7 +44,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Usd_activation_rejects_changed_price_and_below_baseline_rows()
     {
-        Role(AppRoles.Stakeholder,_owner);await ApproveRate(RateRequest());var p=await UsdPreview();
+        Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest());var p=await UsdPreview();
         await using(var db=NewDb()){var price=await db.BranchProductPrices.SingleAsync();price.MinimumSellingPrice=90;await db.SaveChangesAsync();}
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(UsdUrl+"/activate",ActivationRequest(p))).StatusCode);
         p=await UsdPreview();Assert.False(p.CanActivate);Assert.NotNull(p.Rows.Single().Issue);
@@ -60,7 +60,7 @@ public sealed partial class SalesApiTests
     [Fact]public async Task Usd_sales_freeze_currency_snapshot_reject_stale_catalog_and_return_at_original_price()
     {
         var p=await ActivateUsd();Role(AppRoles.Seller,_seller);var request=Request();request.Lines[0].PriceRevision=p.Rows.Single().Revision;
-        var sale=await Post(request);Role(AppRoles.Stakeholder,_owner);await ApproveRate(RateRequest(4000,1));Role(AppRoles.Seller,_seller);
+        var sale=await Post(request);Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest(4000,1));Role(AppRoles.Seller,_seller);
         var stale=Request();stale.Lines[0].PriceRevision=request.Lines[0].PriceRevision;
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Base+"/sales",stale)).StatusCode);Assert.Equal(8,await Stock());
         var json=await _client.GetStringAsync(Base+"/sales/"+sale.Id);Assert.DoesNotContain("Usd",json,StringComparison.OrdinalIgnoreCase);Assert.DoesNotContain("baseline",json,StringComparison.OrdinalIgnoreCase);
@@ -97,8 +97,9 @@ public sealed partial class SalesApiTests
         await using(var db=NewDb()){db.StockBalances.Add(new(){ProductId=_product,InventoryLocationId=locations.Central,Quantity=10,AveragePurchaseUnitCost=80});await db.SaveChangesAsync();}
         Role(AppRoles.WarehouseOperator,_owner);var request=TransferRequest(locations.Central,_location);request.Lines[0].BaselineUnitPrice=120;
         var response=await _client.PostAsJsonAsync("/api/stock-transfers",request);Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());var transfer=(await response.Content.ReadFromJsonAsync<StockTransferDto>())!;
+        await PriceTransfer(transfer.Id,.06m,.075m,.09m);Role(AppRoles.WarehouseOperator,_owner);
         Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{transfer.Id}/ship",null)).StatusCode);
-        Role(AppRoles.Stakeholder,_owner);await ApproveRate(RateRequest(4000,1));Role(AppRoles.BranchManager,_manager);
+        Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest(4000,1));Role(AppRoles.BranchManager,_manager);
         response=await _client.PostAsync($"/api/stock-transfers/{transfer.Id}/receive",null);Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());
         await using var final=NewDb();var price=await final.BranchProductPrices.SingleAsync();Assert.Equal(.06m,price.BaselineUsd);Assert.Equal(240,price.BaselineUnitPrice);Assert.Equal(300,price.MinimumSellingPrice);
         Assert.Equal(120,(await final.StockTransferLines.SingleAsync()).BaselineUnitPrice);
@@ -109,7 +110,7 @@ public sealed partial class SalesApiTests
         submission.Sale.Lines[0].PriceRevision=preview.Rows.Single().Revision;
         await ApproveRate(RateRequest(4000,1));Role(AppRoles.Seller,_seller);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Base+"/sales/sync",submission)).StatusCode);
-        Role(AppRoles.Stakeholder,_owner);
+        Role(AppRoles.FinanceManager,_owner);
         var response=await _client.PostAsJsonAsync(Base+"/sales/reconcile",new ReconcileSaleDto{OriginalSellerUserId=_seller,Submission=submission});
         Assert.Equal(HttpStatusCode.Created,response.StatusCode);
         await using var db=NewDb();var line=await db.SalesInvoiceLines.SingleAsync();
@@ -121,7 +122,7 @@ public sealed partial class SalesApiTests
         var p=await ActivateUsd(); var row=p.Rows.Single(); Role(AppRoles.FinanceManager,_owner);
         var response=await _client.PutAsJsonAsync(UsdUrl+"/prices/"+row.Id,new EditUsdPriceDto{BaselineUsd=row.BaselineUsd,MinimumUsd=.09m,ExpectedRevision=row.Revision,ExchangeRateId=p.ExchangeRateId,Reason="Recommended retail price"});
         Assert.Equal(HttpStatusCode.OK,response.StatusCode);
-        Role(AppRoles.Stakeholder,_owner);await ApproveRate(RateRequest(4000,1));
+        Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest(4000,1));
         await using var db=NewDb();var price=await db.BranchProductPrices.SingleAsync();
         Assert.Equal(.09m,price.MinimumSellingUsd);Assert.Equal(360,price.MinimumSellingPrice);Assert.Equal(200,price.BaselineUnitPrice);
     }
@@ -132,6 +133,9 @@ public sealed partial class SalesApiTests
         Role(AppRoles.WarehouseOperator,_owner);var request=TransferRequest(locations.Central,_location);request.Lines[0].BaselineUnitPrice=120;
         var response=await _client.PostAsJsonAsync("/api/stock-transfers",request);Assert.Equal(HttpStatusCode.Created,response.StatusCode);
         var transfer=(await response.Content.ReadFromJsonAsync<StockTransferDto>())!;
+        // This shipment predates review. Ship with its historical local-only agreement.
+        await using(var old=NewDb()){var head=await old.StockTransfers.Include(x=>x.Lines).SingleAsync(x=>x.Id==transfer.Id);
+            head.FinanceReviewerId=_owner;head.Lines.Single().BaselineUnitPrice=120;await old.SaveChangesAsync();}
         Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{transfer.Id}/ship",null)).StatusCode);
         await ActivateUsd();Role(AppRoles.BranchManager,_manager);
         Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{transfer.Id}/receive",null)).StatusCode);
@@ -146,7 +150,7 @@ public sealed partial class SalesApiTests
             var auditor=new Microsoft.AspNetCore.Identity.IdentityRole<Guid>{Id=Guid.NewGuid(),Name=AppRoles.SystemAuditor,NormalizedName="SYSTEMAUDITOR"};
             db.Roles.AddRange(finance,auditor);db.UserRoles.AddRange(new(){UserId=_owner,RoleId=finance.Id},new(){UserId=_otherSeller,RoleId=auditor.Id});await db.SaveChangesAsync();
         }
-        var p=await ActivateUsd();Role(AppRoles.Stakeholder,_owner);
+        var p=await ActivateUsd();Role(AppRoles.FinanceManager,_owner);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PutAsJsonAsync(Base+$"/product-prices/{_product}/minimum-selling-price",new UpdateBranchPriceDto{Price=90,ExpectedRevision=p.Rows.Single().Revision,Reason="Test floor alert"})).StatusCode);
         await using var final=NewDb();var audit=await final.AuditEvents.SingleAsync(x=>x.EntityType=="PriceProtection");var outbox=await final.NotificationOutbox.SingleAsync(x=>x.AuditEventId==audit.Id);
         await MarketApp.Infrastructure.Monitoring.NotificationDispatcher.DispatchAsync(final,outbox.Id);
@@ -155,7 +159,7 @@ public sealed partial class SalesApiTests
     }
     [PostgresFact]public async Task Usd_concurrent_activations_commit_only_once()
     {
-        Role(AppRoles.Stakeholder,_owner);await ApproveRate(RateRequest());var p=await UsdPreview();
+        Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest());var p=await UsdPreview();
         var responses=await Task.WhenAll(_client.PostAsJsonAsync(UsdUrl+"/activate",ActivationRequest(p)),_client.PostAsJsonAsync(UsdUrl+"/activate",ActivationRequest(p)));
         Assert.Single(responses,x=>x.StatusCode==HttpStatusCode.OK);Assert.Single(responses,x=>x.StatusCode==HttpStatusCode.Conflict);
         await using var db=NewDb();Assert.Single(await db.UsdPricingActivations.ToListAsync());Assert.Equal(2,(await db.BranchProductPrices.SingleAsync()).Revision);

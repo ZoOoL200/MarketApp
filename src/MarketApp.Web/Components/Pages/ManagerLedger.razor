@@ -3,13 +3,13 @@
 @inherits PortalPageBase
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Finance
-@attribute [Authorize(Roles="Stakeholder,FinanceManager,BranchManager")]
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
 <PageTitle>مستحقات المدير | ماركت</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">الحساب المالي · جنيه سوداني</p><h1>مستحقات مدير الفرع</h1><p class="market-muted">ثلث الصافي الموجب بعد مصروفات الفرع والخسائر المرحلة. السحوبات تخصم من المستحق ولا تعتبر راتباً.</p></div></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(pending is not null)
 {
-    <section class="purchase-panel" role="alert"><h2>نتيجة العملية لم تُحسم بعد</h2><p>أعد إرسال نفس الطلب من هنا. لا تبدأ صرفاً جديداً ولا تغلق الصفحة قبل التأكد من السجل.</p><p>معرّف العملية: <b dir="ltr">@pendingId</b></p><button class="market-button" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الطلب</button></section>
+    <section class="purchase-panel" role="alert"><h2>نتيجة العملية لم تُحسم بعد</h2><p>أعد إرسال نفس الطلب من هنا. لا تبدأ صرفاً جديداً ولا تغلق الصفحة قبل التأكد من السجل.</p><button class="market-button" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الطلب</button></section>
 }
 <fieldset class="purchase-panel" disabled="@(Busy||pending is not null)">
     <label>الفرع<select @bind="branchId" @bind:after="ChangeBranch"><option value="@Guid.Empty">اختر الفرع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label>
@@ -36,7 +36,7 @@
         </fieldset>
         @if(preview is not null)
         {
-            <section class="purchase-panel"><h2>راجع الحساب قبل الاعتماد</h2>
+            <section data-focus-on-open class="purchase-panel"><h2>راجع الحساب قبل الاعتماد</h2>
                 <div class="purchase-table-wrap"><table class="purchase-table"><tbody>
                     <tr><th>هامش المبيعات منذ البداية</th><td>@Money(preview.SalesMarginSdg)</td></tr>
                     <tr><th>هامش المرتجعات المعكوس</th><td>@Money(preview.ReturnedMarginSdg)</td></tr>
@@ -66,7 +66,7 @@
     </section>
     @if(reverseId!=Guid.Empty&&CanManage)
     {
-        <fieldset class="purchase-panel" disabled="@(Busy||pending is not null)"><legend>عكس استلام خاطئ</legend><p>يعيد المبلغ إلى المستحق مع إبقاء القيد الأصلي. لا يستخدم إلا عند إلغاء الاستلام فعلياً أو تصحيح تسجيل خاطئ.</p><label>السبب<input @bind="reverseReason" maxlength="1000"/></label><ConfirmButton Disabled="@(Busy||pending is not null)" Title="عكس الاستلام" Message="هل تأكدت من إلغاء الاستلام فعلياً؟ سيعاد المبلغ إلى المستحق بقيد مقابل، مرة واحدة فقط." OnConfirmed="Reverse">تأكيد العكس</ConfirmButton><button class="market-button market-button-secondary" disabled="@(Busy||pending is not null)" @onclick="()=>reverseId=Guid.Empty">تراجع</button></fieldset>
+        <fieldset data-focus-on-open class="purchase-panel" disabled="@(Busy||pending is not null)"><legend>عكس استلام خاطئ</legend><p>يعيد المبلغ إلى المستحق مع إبقاء القيد الأصلي. لا يستخدم إلا عند إلغاء الاستلام فعلياً أو تصحيح تسجيل خاطئ.</p><label>السبب<input @bind="reverseReason" maxlength="1000"/></label><ConfirmButton Disabled="@(Busy||pending is not null)" Title="عكس الاستلام" Message="هل تأكدت من إلغاء الاستلام فعلياً؟ سيعاد المبلغ إلى المستحق بقيد مقابل، مرة واحدة فقط." OnConfirmed="Reverse">تأكيد العكس</ConfirmButton><button class="market-button market-button-secondary" disabled="@(Busy||pending is not null)" @onclick="()=>reverseId=Guid.Empty">تراجع</button></fieldset>
     }
 }
 @code {
@@ -76,7 +76,7 @@
     string reason="",reference="",paymentReason="",reverseReason=""; decimal payment;
     int page=1,total; SettlementPreviewDto? preview; SettlementRequest? prepared;
     object? pending; string? pendingPath;
-    bool CanManage=>HasRole("Stakeholder")||HasRole("FinanceManager");
+    bool CanManage=>HasRole("FinanceManager");
     string Path=>$"api/manager-ledger/{branchId}";
     static string Money(decimal n)=>n.ToString("N4");
     static string Kind(string k)=>k switch{"Settlement"=>"اعتماد / تسوية","Payment"=>"استلام","Reversal"=>"عكس استلام",_=>k};

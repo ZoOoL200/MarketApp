@@ -12,7 +12,7 @@ namespace MarketApp.Api.Controllers;
 [Route("api/products")]
 [Authorize(
     Policy = "AuthenticatedUser",
-    Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
+    Roles = AppRoles.FinanceManager + "," + AppRoles.Stakeholder + "," + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class ProductsController : ControllerBase
 {
@@ -55,7 +55,7 @@ public class ProductsController : ControllerBase
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.Stakeholder + "," + AppRoles.PurchasingManager)]
+        Roles = AppRoles.PurchasingManager)]
     public async Task<ActionResult<ProductDto>> Create(
         [FromBody] SaveProductDto request,
         CancellationToken cancellationToken)
@@ -80,7 +80,7 @@ public class ProductsController : ControllerBase
     [HttpPut("{id:guid}")]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.Stakeholder)]
+        Roles = AppRoles.PurchasingManager)]
     public async Task<ActionResult<ProductDto>> Update(
         Guid id,
         [FromBody] SaveProductDto request,

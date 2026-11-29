@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 namespace MarketApp.Api.Controllers;
-[ApiController,Route("api/audit"),Authorize(Policy="AuthenticatedUser",Roles=AppRoles.Stakeholder+","+AppRoles.SystemAuditor)]
+[ApiController,Route("api/audit"),Authorize(Policy="AuthenticatedUser",Roles=AppRoles.SystemAuditor)]
 [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
 public sealed class AuditController(AppDbContext db):ControllerBase
 {
@@ -16,7 +16,16 @@ public sealed class AuditController(AppDbContext db):ControllerBase
  private IQueryable<AuditEvent> Query(AuditQuery f){
   var start=f.FromUtc??DateTime.UtcNow.AddDays(-7);var end=f.ToUtc??DateTime.UtcNow;
   if(start.Kind!=DateTimeKind.Utc||end.Kind!=DateTimeKind.Utc||start>=end||end-start>TimeSpan.FromDays(366))throw new MarketApp.Application.Common.Exceptions.RequestException(400,"Use UTC dates, an exclusive end, and at most 366 days.");
-  return db.AuditEvents.AsNoTracking().Where(x=>x.OccurredAtUtc>=start&&x.OccurredAtUtc<end&&(f.ActorId==null||x.ActorId==f.ActorId)&&(f.BranchId==null||x.BranchId==f.BranchId)&&(f.EntityType==null||x.EntityType==f.EntityType)&&(f.Action==null||x.Action==f.Action));
+  var query=db.AuditEvents.AsNoTracking().Where(x=>x.OccurredAtUtc>=start&&x.OccurredAtUtc<end&&(f.ActorId==null||x.ActorId==f.ActorId)&&(f.BranchId==null||x.BranchId==f.BranchId)&&(f.EntityType==null||x.EntityType==f.EntityType)&&(f.Action==null||x.Action==f.Action));
+  if (!string.IsNullOrWhiteSpace(f.ActorName)) {
+   var name = f.ActorName.Trim().ToUpperInvariant();
+   query = query.Where(x => x.ActorName.ToUpper().Contains(name));
+  }
+  if (!string.IsNullOrWhiteSpace(f.BranchName)) {
+   var name = f.BranchName.Trim().ToUpperInvariant();
+   query = query.Where(x => db.Branches.Any(b => b.Id == x.BranchId && b.Name.ToUpper().Contains(name)));
+  }
+  return query;
  }
  private static AuditDto Dto(AuditEvent a)=>new(a.Id,a.OccurredAtUtc,a.ActorId,a.ActorName,a.EntityType,a.EntityId,a.BranchId,a.Action,a.Severity,a.ChangesJson,a.CorrelationId);
  [HttpGet]
@@ -36,7 +45,7 @@ public sealed class AuditController(AppDbContext db):ControllerBase
  [HttpPost("export")]
  public async Task<IActionResult> Export(AuditQuery f,CancellationToken ct){
   var rows=await Query(f).OrderBy(x=>x.OccurredAtUtc).ThenBy(x=>x.Id).Take(1001).ToListAsync(ct);if(rows.Count>1000)return Problem(statusCode:400,detail:"Narrow filters to at most 1000 records per export.");
-  var a=db.CreateAuditEvent("AuditExport","Exported");a.ChangesJson=System.Text.Json.JsonSerializer.Serialize(new{count=rows.Count,f.FromUtc,f.ToUtc,f.ActorId,f.BranchId,f.EntityType,f.Action});db.AuditEvents.Add(a);db.NotificationOutbox.Add(new(){AuditEventId=a.Id});await db.SaveChangesAsync(ct);
+  var a=db.CreateAuditEvent("AuditExport","Exported");a.ChangesJson=System.Text.Json.JsonSerializer.Serialize(new{count=rows.Count,f.FromUtc,f.ToUtc,f.ActorId,f.BranchId,f.ActorName,f.BranchName,f.EntityType,f.Action});db.AuditEvents.Add(a);db.NotificationOutbox.Add(new(){AuditEventId=a.Id});await db.SaveChangesAsync(ct);
   return File(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(rows.Select(Dto)),"application/json","market-audit.json");
  }
  [HttpGet("delivery-health")]

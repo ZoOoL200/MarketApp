@@ -40,7 +40,7 @@ public record SaleDto(Guid Id, string Number, Guid ClientSaleId, Guid BranchId,
 }
 public record PostedSaleDto(bool AlreadyProcessed, SaleDto Sale);
 public record CatalogProductDto(Guid Id, string Name, string Sku,
-    decimal? MinimumSellingPrice, int PriceRevision, IReadOnlyList<ProductPhotoDto> Photos);
+    decimal? MinimumSellingPrice, int PriceRevision, IReadOnlyList<ProductPhotoDto> Photos) { public decimal? SuggestedSellingPrice { get; init; } }
 public record CatalogStockDto(Guid ProductId, Guid InventoryLocationId, decimal Quantity);
 
 public record CatalogLocationDto(Guid Id, string Name, string Code);

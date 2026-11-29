@@ -4,6 +4,7 @@ namespace MarketApp.Domain.Entity.Pricing;
 
 public class BranchProductPrice
 {
+    public decimal? SuggestedUsd { get; set; }
     public decimal? BaselineUsd { get; set; }
     public decimal? MinimumSellingUsd { get; set; }
     public Guid? ExchangeRateId { get; set; }

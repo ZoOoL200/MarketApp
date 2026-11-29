@@ -21,5 +21,5 @@ public class PurchaseInvoiceLine
 
     public decimal? EnteredUsd { get; set; }
 
-    public decimal UnitCost { get; set; }
+    public decimal? UnitCost { get; set; }
 }

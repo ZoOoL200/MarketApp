@@ -21,7 +21,7 @@ public sealed class PortalQueries(AppDbContext db):IPortalQueries
         var valid=u.Identity?.IsAuthenticated==true && (u.IsInRole(AppRoles.BranchManager)||u.IsInRole(AppRoles.Seller));
         return db.UserBranchAssignments.Where(a=>valid && id!=Guid.Empty && a.UserId==id && a.User.IsActive && a.Branch.IsActive).Select(a=>a.BranchId);
     }
-    private IQueryable<Branch> Branches(ClaimsPrincipal u){var q=db.Branches.AsNoTracking();var ids=Assigned(u);return Global(u)?q:q.Where(b=>ids.Contains(b.Id));}
+    private IQueryable<Branch> Branches(ClaimsPrincipal u){var q=db.Branches.AsNoTracking();var ids=Assigned(u);return Global(u)||u.IsInRole(AppRoles.SystemAdmin)?q:q.Where(b=>ids.Contains(b.Id));}
     private IQueryable<InventoryLocation> Locations(ClaimsPrincipal u, bool stockOnly = false){var q=db.InventoryLocations.AsNoTracking();var ids=Assigned(u);return Global(u)?q:q.Where(l=>(l.BranchId.HasValue&&ids.Contains(l.BranchId.Value)) || (l.BranchId==null && ((!stockOnly && u.IsInRole(AppRoles.PurchasingManager))||u.IsInRole(AppRoles.WarehouseOperator))));}
     private static async Task<PagedResult<T>> Page<T>(IQueryable<T> q,int number,int size,CancellationToken ct)
     {

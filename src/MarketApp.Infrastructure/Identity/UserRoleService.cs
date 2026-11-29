@@ -86,9 +86,7 @@ public sealed class UserRoleService : IUserRoleService
                 IsolationLevel.Serializable,
                 cancellationToken);
 
-        var requiredActorRole = stakeholderTarget
-            ? AppRoles.SystemAdmin
-            : AppRoles.Stakeholder;
+        var requiredActorRole = AppRoles.SystemAdmin;
 
         // Check the actor in the database as well as in the controller.
         var actor = await _context.Users

@@ -5,7 +5,7 @@ using MarketApp.Web.Services;
 namespace MarketApp.Web.Tests;
 public sealed partial class PortalWebTests
 {
-    [Theory][InlineData("Stakeholder",true)][InlineData("FinanceManager",true)][InlineData("BranchManager",true)][InlineData("Seller",false)][InlineData("SystemAuditor",false)][InlineData("SystemAdmin",false)]
+    [Theory][InlineData("Stakeholder",false)][InlineData("FinanceManager",true)][InlineData("BranchManager",true)][InlineData("Seller",false)][InlineData("SystemAuditor",false)][InlineData("SystemAdmin",false)]
     public void Product_report_navigation_matches_roles(string role,bool expected)
     {
         var user=new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role,role)],"Test"));Assert.Equal(expected,PortalNavigation.For(user).Any(x=>x.Url=="product-reports"));

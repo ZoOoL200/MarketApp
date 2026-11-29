@@ -67,7 +67,7 @@ public sealed partial class PortalWebTests
     {
         static ClaimsPrincipal User(params string[] roles) => new(new ClaimsIdentity(roles.Select(r => new Claim(ClaimTypes.Role, r)), "Test"));
         Assert.Empty(PortalNavigation.For(User("Seller")));
-        Assert.Equal(new[] { "admin/stakeholders", "notifications", "account" }, PortalNavigation.For(User("SystemAdmin")).Select(x => x.Url));
+        Assert.Equal(new[] { "branches", "users", "notifications", "account" }, PortalNavigation.For(User("SystemAdmin")).Select(x => x.Url));
         var combined = PortalNavigation.For(User("PurchasingManager", "WarehouseOperator")).Select(x => x.Url).ToArray();
         Assert.Contains("purchase-invoices", combined);
         Assert.Contains("stock-transfers", combined);
@@ -83,6 +83,7 @@ public sealed partial class PortalWebTests
         var collection = new ServiceCollection();
         collection.AddLogging();
         collection.AddSingleton<Microsoft.JSInterop.IJSRuntime, TestJs>();
+        collection.AddScoped<InboxChanges>();
         collection.AddMemoryCache();
         collection.AddAuthorizationCore();
         collection.AddCascadingAuthenticationState();

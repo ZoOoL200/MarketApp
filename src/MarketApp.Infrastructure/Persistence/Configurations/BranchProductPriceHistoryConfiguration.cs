@@ -29,8 +29,7 @@ public class BranchProductPriceHistoryConfiguration
 
             table.HasCheckConstraint(
                 "CK_BranchPriceHistory_HasNewPrice",
-                "\"NewBaselineUnitPrice\" IS NOT NULL OR " +
-                "\"NewMinimumSellingPrice\" IS NOT NULL");
+                "\"NewBaselineUnitPrice\" IS NOT NULL OR \"NewMinimumSellingPrice\" IS NOT NULL OR \"BaselineUsd\" IS NOT NULL");
 
             table.HasCheckConstraint(
                 "CK_BranchPriceHistory_Reason",

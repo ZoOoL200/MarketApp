@@ -3,29 +3,55 @@
 @using MarketApp.Application.DTOs.Users
 @using MarketApp.Application.DTOs.Branches
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
-<fieldset class="purchase-panel" disabled="@(Busy||uncertain)"><h2>إنشاء حساب</h2><EditForm Model="model" OnValidSubmit="Create"><DataAnnotationsValidator/><ValidationSummary/><div class="portal-form-grid"><label>الاسم الكامل <InputText @bind-Value="model.FullName" maxlength="150"/></label><label>اسم المستخدم (إنجليزي) <InputText dir="ltr" @bind-Value="model.UserName" maxlength="256"/></label><label>البريد الإلكتروني <InputText type="email" dir="ltr" @bind-Value="model.Email"/></label><label>كلمة المرور <InputText type="password" autocomplete="new-password" @bind-Value="model.Password"/></label></div>
-@if(!Admin){<fieldset><legend>الأدوار</legend>@foreach(var role in StaffRoles){<label class="portal-checkbox"><input type="checkbox" checked="@selectedRoles.Contains(role)" @onchange="e=>Toggle(role,e,selectedRoles)"/> @RoleName(role)</label>}</fieldset><fieldset><legend>الفروع (للمدير أو البائع)</legend>@foreach(var b in branches.Where(x=>x.IsActive)){<label class="portal-checkbox"><input type="checkbox" checked="@selectedBranches.Contains(b.Id)" @onchange="e=>Toggle(b.Id,e,selectedBranches)"/> @b.Name</label>}</fieldset>}
+<fieldset class="purchase-panel" disabled="@(Busy||uncertain)"><h2>إنشاء حساب</h2><label>نوع الحساب <select @bind="accountType" @bind:after="ClearSelection"><option value="staff">موظف</option><option value="owner">مالك</option></select></label><EditForm Model="model" OnValidSubmit="Create"><DataAnnotationsValidator/><ValidationSummary/><div class="portal-form-grid"><label>الاسم الكامل <InputText @bind-Value="model.FullName" maxlength="150"/></label><label>اسم المستخدم (إنجليزي) <InputText dir="ltr" @bind-Value="model.UserName" maxlength="256"/></label><label>البريد الإلكتروني <InputText type="email" dir="ltr" @bind-Value="model.Email"/></label><label>كلمة المرور <InputText type="password" autocomplete="new-password" @bind-Value="model.Password"/></label></div>
+@if (Admin)
+{
+    <p>المالك يتابع العمليات فقط. اختر الأدوار التي تريد أن ينفذ مهامها أيضاً.</p>
+}
+<fieldset>
+        <legend>الأدوار</legend>
+        @foreach (var role in (Admin ? OwnerRoles : StaffRoles))
+        {
+            <label class="portal-checkbox"><input type="checkbox" checked="@selection.Roles.Contains(role)" @onchange="e => selection.SelectRole(role, e.Value is true)" /> @RoleName(role)</label>
+        }
+    </fieldset>
+    @if (selection.NeedsBranches)
+    {
+        <fieldset>
+            <legend>الفروع (اختر فرعاً واحداً على الأقل)</legend>
+            @foreach (var b in branches.Where(x => x.IsActive))
+            {
+                <label class="portal-checkbox"><input type="checkbox" checked="@selection.Branches.Contains(b.Id)" @onchange="e => selection.SelectBranch(b.Id, e.Value is true)" /> @b.Name</label>
+            }
+        </fieldset>
+    }
 <button type="submit" class="market-button">إنشاء الحساب</button></EditForm></fieldset>
 @if(uncertain){<p role="alert">نتيجة إنشاء الحساب غير مؤكدة. تحقق من اسم المستخدم قبل إعادة المحاولة.</p><button class="market-button" disabled="@Busy" @onclick="Recheck">فحص النتيجة</button>}
 <div class="purchase-panel"><label>بحث <input @bind="search" maxlength="200"/></label><button class="market-button" disabled="@Busy" @onclick="Search">بحث</button></div>
 @if(data is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الاسم</th><th>المستخدم</th><th>الأدوار</th><th>الحالة</th><th></th></tr></thead><tbody>@foreach(var u in data.Items){<tr><td>@u.FullName</td><td dir="ltr">@u.UserName</td><td>@string.Join("، ",u.Roles.Select(RoleName))</td><td>@(u.IsActive?"نشط":"موقوف")</td><td>@if(CanEdit(u)){<button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Edit(u)">إدارة الصلاحيات</button>}</td></tr>}</tbody></table></div><PortalPager Page="@(page)" Total="@data.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
-@if(editing is not null){<fieldset class="purchase-panel" disabled="@Busy"><h2>صلاحيات @editing.FullName</h2><p>تغيير الوصول أو الأدوار ينهي جلسات المستخدم الحالية.</p>@if(!Admin){<label class="portal-checkbox"><input type="checkbox" @bind="active"/> الحساب نشط</label><fieldset><legend>الفروع</legend>@foreach(var b in branches){<label class="portal-checkbox"><input type="checkbox" checked="@editBranches.Contains(b.Id)" @onchange="e=>Toggle(b.Id,e,editBranches)"/> @b.Name</label>}</fieldset><button class="market-button" @onclick="SaveAccess">حفظ الوصول والفروع</button>}
+@if(editing is not null){<fieldset @key="editing.Id" data-focus-on-open class="purchase-panel" disabled="@Busy"><h2>صلاحيات @editing.FullName</h2><p>تغيير الوصول أو الأدوار ينهي جلسات المستخدم الحالية.</p>@if(!editing.Roles.Contains("Stakeholder")){<label class="portal-checkbox"><input type="checkbox" @bind="active"/> الحساب نشط</label>@if(StaffBranchSelection.HasBranchRole(editing.Roles)){<fieldset><legend>الفروع</legend>@foreach(var b in branches){<label class="portal-checkbox"><input type="checkbox" checked="@editBranches.Contains(b.Id)" @onchange="e=>Toggle(b.Id,e,editBranches)"/> @b.Name</label>}</fieldset>}<button class="market-button" @onclick="SaveAccess">حفظ الوصول</button>}
 <fieldset><legend>الأدوار التشغيلية</legend><label class="portal-checkbox"><input type="checkbox" @bind="purchasing"/> مسؤول المشتريات</label><label class="portal-checkbox"><input type="checkbox" @bind="warehouse"/> مسؤول المخزن</label><label class="portal-checkbox"><input type="checkbox" @bind="finance"/> مسؤول المالية</label><label class="portal-checkbox"><input type="checkbox" @bind="auditor"/> مراقب النظام</label></fieldset><ConfirmButton Disabled="Busy" Title="تغيير أدوار المستخدم" Message="سيتم تغيير الصلاحيات وإنهاء جلسات المستخدم الحالية. تأكد من الأدوار المحددة." AcceptLabel="اعتماد الأدوار" OnConfirmed="SaveRoles">حفظ الأدوار التشغيلية</ConfirmButton><button class="market-button market-button-secondary" @onclick="()=>editing=null">إغلاق</button></fieldset>}
 @code{
-[Parameter]public bool Admin{get;set;}List<BranchDto> branches=[];PagedResult<UserDetailsDto>? data;CreateStakeholderRequestDto model=new();HashSet<string> selectedRoles=[];HashSet<Guid> selectedBranches=[],editBranches=[];UserDetailsDto? editing;bool active,purchasing,warehouse,finance,auditor,uncertain;int page=1;string search="";
+string accountType="staff";
+bool Admin => accountType=="owner";
+void ClearSelection()=>selection=new();
+static readonly string[] OwnerRoles=MarketApp.Application.Common.Security.OwnerAccess.OperationalRoles.ToArray();
+sealed record AssignmentBranch(Guid Id,string Name,bool IsActive); List<AssignmentBranch> branches=[];PagedResult<UserDetailsDto>? data;CreateStakeholderRequestDto model=new();StaffBranchSelection selection=new();HashSet<Guid> editBranches=[];UserDetailsDto? editing;bool active,purchasing,warehouse,finance,auditor,uncertain;int page=1;string search="";
 static readonly string[] StaffRoles=["PurchasingManager","WarehouseOperator","BranchManager","Seller","FinanceManager","SystemAuditor"];string Path=>Admin?"api/admin/stakeholders":"api/users";
-protected override async Task LoadAsync(){if(!Admin)branches=await Api.AllAsync<BranchDto>(SessionKey,"api/branches",Lifetime.Token);await Read();}
-async Task Read()=>data=await Api.GetAsync<PagedResult<UserDetailsDto>>(SessionKey,$"{Path}?PageNumber={page}&PageSize=25&Search={Uri.EscapeDataString(search)}",Lifetime.Token);
+protected override async Task LoadAsync(){branches=await Api.AllAsync<AssignmentBranch>(SessionKey,"api/users/assignment-branches",Lifetime.Token);await Read();}
+async Task Read()=>data=await Api.GetAsync<PagedResult<UserDetailsDto>>(SessionKey, $"api/users?PageNumber={page}&PageSize=25&Search={Uri.EscapeDataString(search)}",Lifetime.Token);
 Task Search()=>RunAsync(async()=>{page=1;await Read();});Task ChangePage(int p)=>RunAsync(async()=>{page=p;await Read();});
-bool CanEdit(UserDetailsDto u)=>u.Id.ToString()!=User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value&&!u.Roles.Contains("SystemAdmin")&&(Admin?u.Roles.Contains("Stakeholder"):!u.Roles.Contains("Stakeholder"));
+bool CanEdit(UserDetailsDto u)=>u.Id.ToString()!=User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value&&!u.Roles.Contains("SystemAdmin");
 static void Toggle<T>(T key,ChangeEventArgs e,HashSet<T> set){if(e.Value is true)set.Add(key);else set.Remove(key);}
 Task Create()=>RunAsync(async()=>{if(uncertain)return;if(!System.Text.RegularExpressions.Regex.IsMatch(model.UserName,@"^[A-Za-z0-9._@+\-]+$")){Error="استخدم اسماً إنجليزياً دون مسافات.";return;}
-object request=Admin?model:new CreateUserRequestDto{UserName=model.UserName,FullName=model.FullName,Email=model.Email,Password=model.Password,Roles=selectedRoles.ToList(),BranchIds=selectedBranches.ToList()};
+if(!Admin && selection.NeedsBranches && selection.Branches.Count == 0){Error="اختر فرعاً واحداً على الأقل لمدير الفرع أو البائع.";return;}
+model.OperationalRoles=Admin?selection.Roles.ToList():[];
+object request=Admin?model:new CreateUserRequestDto{UserName=model.UserName,FullName=model.FullName,Email=model.Email,Password=model.Password,Roles=selection.Roles.ToList(),BranchIds=selection.Branches.ToList()};
 try{await Api.PostAsync<UserDetailsDto>(SessionKey,Path,request,Lifetime.Token);}catch(Exception ex)when(ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException){uncertain=true;throw;}catch(PortalApiException ex)when((int)ex.StatusCode>=500){uncertain=true;throw;}
-model=new();selectedRoles=[];selectedBranches=[];await Read();Success="تم إنشاء الحساب. يمكن للمستخدم تأكيد بريده من صفحة حسابي.";});
-Task Recheck()=>RunAsync(async()=>{search=model.UserName;page=1;await Read();uncertain=false;if(data!.Items.Any(u=>u.UserName.Equals(model.UserName,StringComparison.OrdinalIgnoreCase))){model=new();Success="الحساب موجود في القائمة. لا تنشئ نسخة أخرى.";}});
+model=new();selection=new();await Read();Success="تم إنشاء الحساب. يمكن للمستخدم تأكيد بريده من صفحة حسابي.";});
+Task Recheck()=>RunAsync(async()=>{search=model.UserName;page=1;await Read();uncertain=false;if(data!.Items.Any(u=>u.UserName.Equals(model.UserName,StringComparison.OrdinalIgnoreCase))){model=new();selection=new();Success="الحساب موجود في القائمة. لا تنشئ نسخة أخرى.";}});
 void Edit(UserDetailsDto u){editing=u;active=u.IsActive;editBranches=u.BranchIds.ToHashSet();purchasing=u.Roles.Contains("PurchasingManager");warehouse=u.Roles.Contains("WarehouseOperator");finance=u.Roles.Contains("FinanceManager");auditor=u.Roles.Contains("SystemAuditor");}
-Task SaveAccess()=>RunAsync(async()=>{if(editing is null)return;await Api.PutAsync<UserDetailsDto>(SessionKey,$"api/users/{editing.Id}/access",new UpdateUserAccessDto{IsActive=active,BranchIds=editBranches.ToList()},Lifetime.Token);editing=null;await Read();Success="تم تحديث الوصول.";});
-Task SaveRoles()=>RunAsync(async()=>{if(editing is null)return;var roles=new List<string>();if(purchasing)roles.Add("PurchasingManager");if(warehouse)roles.Add("WarehouseOperator");if(finance)roles.Add("FinanceManager");if(auditor)roles.Add("SystemAuditor");await Api.PutAsync<UserDetailsDto>(SessionKey,$"{Path}/{editing.Id}/operational-roles",new UpdateOperationalRolesDto{Roles=roles},Lifetime.Token);editing=null;await Read();Success="تم تحديث الأدوار.";});
+Task SaveAccess()=>RunAsync(async()=>{if(editing is null)return;await Api.PutAsync<UserDetailsDto>(SessionKey,$"api/users/{editing.Id}/access",new UpdateUserAccessDto{IsActive=active,BranchIds=StaffBranchSelection.HasBranchRole(editing.Roles)?editBranches.ToList():[]},Lifetime.Token);editing=null;await Read();Success="تم تحديث الوصول.";});
+Task SaveRoles()=>RunAsync(async()=>{if(editing is null)return;var roles=new List<string>();if(purchasing)roles.Add("PurchasingManager");if(warehouse)roles.Add("WarehouseOperator");if(finance)roles.Add("FinanceManager");if(auditor)roles.Add("SystemAuditor");await Api.PutAsync<UserDetailsDto>(SessionKey,$"{(editing.Roles.Contains("Stakeholder")?"api/admin/stakeholders":"api/users")}/{editing.Id}/operational-roles",new UpdateOperationalRolesDto{Roles=roles},Lifetime.Token);editing=null;await Read();Success="تم تحديث الأدوار.";});
 static string RoleName(string r)=>r switch{"SystemAdmin"=>"مسؤول النظام","FinanceManager"=>"مسؤول المالية","SystemAuditor"=>"مراقب النظام","Stakeholder"=>"المالك","PurchasingManager"=>"مسؤول المشتريات","WarehouseOperator"=>"مسؤول المخزن","BranchManager"=>"مدير الفرع","Seller"=>"بائع",_=>r};
 }

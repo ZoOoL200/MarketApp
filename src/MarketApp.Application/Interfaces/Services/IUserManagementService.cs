@@ -10,6 +10,7 @@ public interface IUserManagementService
 
     Task<UserManagementResult> CreateAsync(
         CreateUserRequestDto request,
+        Guid actorId,
         CancellationToken cancellationToken = default);
 
     Task<UserDetailsDto?> GetByIdAsync(

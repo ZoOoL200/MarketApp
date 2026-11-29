@@ -155,3 +155,10 @@ html[data-theme=dark] .market-button:not(.market-button-secondary){background:#6
     .market-content .purchase-panel {padding:14px}
   }
 }
+
+.notification-card.unread { background:var(--market-primary-soft); }
+.notification-card.unread h2 { font-weight:750; }
+.notification-card.read h2, .notification-card.acknowledged h2 { font-weight:550; }
+.notification-status { display:inline-flex; align-items:center; gap:.45em; padding:.25em .8em; border-radius:1em; font-size:.82rem; font-weight:650; white-space:nowrap; background:var(--panel-soft); color:var(--market-muted); }
+.notification-card.unread .notification-status { color:var(--market-primary-dark); background:var(--market-surface); }
+.notification-card.acknowledged .notification-status { color:var(--success-text); background:var(--success-bg); }

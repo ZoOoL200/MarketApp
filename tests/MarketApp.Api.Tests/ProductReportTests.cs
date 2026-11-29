@@ -25,7 +25,8 @@ public sealed partial class SalesApiTests
             db.StockBalances.Add(new(){ProductId=product,InventoryLocationId=location,Quantity=10,AveragePurchaseUnitCost=80});
             db.BranchProductPrices.Add(new(){ProductId=product,BranchId=branch,BaselineUnitPrice=100,MinimumSellingPrice=150,Revision=1,BaselineRevision=1});await db.SaveChangesAsync();
         }
-        Role(AppRoles.Stakeholder,_owner);var request=Request(1,selling);request.InventoryLocationId=location;request.Lines[0].ProductId=product;
+        if (branch != _branch) {await using var scopeDb=NewDb();scopeDb.UserBranchAssignments.Add(new(){UserId=_seller,BranchId=branch});await scopeDb.SaveChangesAsync();}
+        Role(AppRoles.Seller,_seller);var request=Request(1,selling);request.InventoryLocationId=location;request.Lines[0].ProductId=product;
         var response=await _client.PostAsJsonAsync($"/api/branches/{branch}/sales",request);Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());
     }
     [Theory][InlineData("Seller")][InlineData("PurchasingManager")][InlineData("WarehouseOperator")][InlineData("SystemAdmin")][InlineData("SystemAuditor")]
@@ -83,14 +84,14 @@ public sealed partial class SalesApiTests
     [Fact]public async Task Product_report_unknown_costs_remain_unknown_and_reads_do_not_write()
     {
         await Post();await using(var db=NewDb()){(await db.SalesInvoiceLines.SingleAsync()).PurchaseUnitCostSnapshot=null;await db.SaveChangesAsync();}
-        int audits;await using(var db=NewDb())audits=await db.AuditEvents.CountAsync();Role(AppRoles.Stakeholder,_owner);
+        int audits;await using(var db=NewDb())audits=await db.AuditEvents.CountAsync();Role(AppRoles.FinanceManager,_owner);
         var r=await ProductReport();Assert.Null(r.Financials!.OwnerBaseMarginSdg);Assert.Null(r.Financials.NetPurchaseCostSdg);Assert.Equal(1,r.Financials.MissingCostEntries);Assert.Equal(140,r.Totals.BranchGrossProfitSdg);
         await using var final=NewDb();Assert.Equal(audits,await final.AuditEvents.CountAsync());Assert.Single(await final.SalesInvoiceLines.ToListAsync());Assert.Empty(await final.ManagerLedgerEntries.ToListAsync());
     }
     [Fact]public async Task Product_report_current_classification_keeps_historical_prices_and_inactive_products()
     {
         await Post();Guid category;await using(var db=NewDb()){var c=new Category{Name="New classification"};db.Categories.Add(c);category=c.Id;var p=await db.Products.SingleAsync();p.CategoryId=category;p.Name="Renamed product";p.IsActive=false;(await db.Branches.SingleAsync(x=>x.Id==_branch)).IsActive=false;await db.SaveChangesAsync();}
-        Role(AppRoles.Stakeholder,_owner);var r=await ProductReport($"&GroupBy=Category&categoryId={category}");Assert.Single(r.Rows);Assert.Equal("New classification",r.Rows[0].Name);Assert.Equal(40,r.Financials!.OwnerBaseMarginSdg);
+        Role(AppRoles.FinanceManager,_owner);var r=await ProductReport($"&GroupBy=Category&categoryId={category}");Assert.Single(r.Rows);Assert.Equal("New classification",r.Rows[0].Name);Assert.Equal(40,r.Financials!.OwnerBaseMarginSdg);
         var products=await _client.GetFromJsonAsync<PagedResult<ReportProductChoice>>(ProductReportsUrl+"/products?Search=renamed");Assert.Single(products!.Items);Assert.Equal(_product,products.Items[0].Id);
     }
     [Theory][InlineData("Day",4)][InlineData("Week",2)][InlineData("Month",1)]
@@ -98,19 +99,19 @@ public sealed partial class SalesApiTests
     {
         await Post();var from=new DateTime(2026,11,1,0,0,0,DateTimeKind.Utc);var to=from.AddDays(4);
         await using(var db=NewDb()){(await db.SalesInvoices.SingleAsync()).SoldAtUtc=from;await db.SaveChangesAsync();}
-        Role(AppRoles.Stakeholder,_owner);var r=await ProductReport("&Period="+period,from,to);Assert.Equal(count,r.Periods.Count);Assert.Equal(from,r.Periods[0].FromUtc);Assert.Equal(to,r.Periods[^1].ToUtc);Assert.Equal(340,r.Periods.Sum(p=>p.Totals.SalesRevenueSdg));
+        Role(AppRoles.FinanceManager,_owner);var r=await ProductReport("&Period="+period,from,to);Assert.Equal(count,r.Periods.Count);Assert.Equal(from,r.Periods[0].FromUtc);Assert.Equal(to,r.Periods[^1].ToUtc);Assert.Equal(340,r.Periods.Sum(p=>p.Totals.SalesRevenueSdg));
         var excluded=await ProductReport(from:from.AddDays(-1),to:from);Assert.Equal(0,excluded.Totals.NetRevenueSdg);
     }
     [Fact]public async Task Product_report_supports_leap_year_and_rejects_invalid_ranges_and_grouping()
     {
-        Role(AppRoles.Stakeholder,_owner);var from=new DateTime(2024,1,1,0,0,0,DateTimeKind.Utc);var r=await ProductReport("&Period=Month",from,from.AddYears(1));Assert.Equal(12,r.Periods.Count);Assert.Equal(29,(r.Periods[1].ToUtc-r.Periods[1].FromUtc).TotalDays);
+        Role(AppRoles.FinanceManager,_owner);var from=new DateTime(2024,1,1,0,0,0,DateTimeKind.Utc);var r=await ProductReport("&Period=Month",from,from.AddYears(1));Assert.Equal(12,r.Periods.Count);Assert.Equal(29,(r.Periods[1].ToUtc-r.Periods[1].FromUtc).TotalDays);
         foreach(var extra in new[]{"&GroupBy=Invalid","&Period=Year","&PageSize=0","&PageNumber=0","&CategoryId="+Guid.Empty})Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync(ProductReportsUrl+ReportQuery(extra:extra))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync(ProductReportsUrl+ReportQuery(from,from.AddDays(367)))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync(ProductReportsUrl+ReportQuery(from,from))).StatusCode);
     }
     [Fact]public async Task Product_report_manager_payment_changes_available_balance_not_sales_profit()
     {
-        await Post();Role(AppRoles.Stakeholder,_owner);await CloseLedger(CloseRequest());
+        await Post();Role(AppRoles.FinanceManager,_owner);await CloseLedger(CloseRequest());
         var before=await ProductReport();
         var accountBefore = (await _client.GetFromJsonAsync<ManagerAccountDto>(Ledger))!;
         var payment = await _client.PostAsJsonAsync(Ledger + "/payments", Payment(10));

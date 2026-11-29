@@ -1,6 +1,6 @@
 @page "/products/{Id:guid}/edit"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "PurchasingManager")]
 
 @using MarketApp.Web.Components.ProductForms
 @using Microsoft.AspNetCore.Authorization

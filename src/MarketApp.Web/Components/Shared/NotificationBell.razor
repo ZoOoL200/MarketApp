@@ -2,13 +2,16 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using MarketApp.Web.Services
 @implements IAsyncDisposable
+@inject InboxChanges Inbox
 @inject PortalApiClient Api
 @inject AuthenticationStateProvider Authentication
 <a class="notification-bell workspace-icon-button" href="/notifications" title="@status" aria-label="@status"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>@if(unread>0){<span class="notification-count">@(unread>99?"99+":unread.ToString())</span>}@if(failed){<span class="notification-offline" aria-hidden="true">!</span>}</a>
 @code{
  int unread;bool failed;string status="الإشعارات";string? key;readonly CancellationTokenSource stop=new();Task? polling;
- protected override async Task OnInitializedAsync(){key=(await Authentication.GetAuthenticationStateAsync()).User.FindFirst(WebSessionStore.ClaimType)?.Value;await Refresh();polling=Poll();}
- async Task Refresh(){try{var c=await Api.GetAsync<NotificationCounts>(key,"api/notifications/counts",stop.Token);unread=c.Unread;failed=false;status=$"الإشعارات: {unread} غير مقروءة";}catch(OperationCanceledException)when(stop.IsCancellationRequested){}catch(Exception e)when(e is HttpRequestException or PortalApiException or System.Text.Json.JsonException or OperationCanceledException){failed=true;status="تعذر تحديث الإشعارات؛ افتح المركز لإعادة المحاولة";}}
+ protected override async Task OnInitializedAsync(){Inbox.Changed+=Changed;key=(await Authentication.GetAuthenticationStateAsync()).User.FindFirst(WebSessionStore.ClaimType)?.Value;await Refresh();polling=Poll();}
+ int request;
+ Task Changed()=>InvokeAsync(async()=>{await Refresh();if(!stop.IsCancellationRequested)StateHasChanged();});
+ async Task Refresh(){var seq=++request;try{var c=await Api.GetAsync<NotificationCounts>(key,"api/notifications/counts",stop.Token);if(seq!=request||stop.IsCancellationRequested)return;unread=c.Unread;failed=false;status=$"الإشعارات: {unread} غير مقروءة";}catch(OperationCanceledException)when(stop.IsCancellationRequested){}catch(Exception e)when(e is HttpRequestException or PortalApiException or System.Text.Json.JsonException or OperationCanceledException){if(seq!=request||stop.IsCancellationRequested)return;failed=true;status="تعذر تحديث الإشعارات؛ افتح المركز لإعادة المحاولة";}}
  async Task Poll(){using var timer=new PeriodicTimer(TimeSpan.FromSeconds(30));try{while(await timer.WaitForNextTickAsync(stop.Token))await InvokeAsync(async()=>{await Refresh();StateHasChanged();});}catch(OperationCanceledException)when(stop.IsCancellationRequested){}}
- public async ValueTask DisposeAsync(){await stop.CancelAsync();if(polling is not null)await polling;stop.Dispose();}
+ public async ValueTask DisposeAsync(){Inbox.Changed-=Changed;await stop.CancelAsync();if(polling is not null)await polling;stop.Dispose();}
 }

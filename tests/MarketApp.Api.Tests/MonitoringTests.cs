@@ -12,6 +12,22 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketApp.Api.Tests;
 public sealed partial class SalesApiTests
 {
+ [Fact]
+ public async Task Audit_filters_by_partial_actor_and_branch_name_in_list_and_export()
+ {
+  await using var db=NewDb();
+  var match=new AuditEvent{ActorName="حساب المراقبة",BranchId=_branch,EntityType="Price",Action="Modified"};
+  db.AuditEvents.AddRange(match,
+   new AuditEvent{ActorName=match.ActorName,BranchId=_otherBranch,EntityType="Price",Action="Modified"},
+   new AuditEvent{ActorName="آخر",BranchId=_branch,EntityType="Price",Action="Modified"});
+  await db.SaveChangesAsync();
+  Role(AppRoles.SystemAuditor,_owner);
+  var list=await _client.GetFromJsonAsync<PagedResult<AuditDto>>("/api/audit?actorName="+Uri.EscapeDataString("المراقبة")+"&branchName=mai");
+  Assert.Equal(match.Id,Assert.Single(list!.Items).Id);
+  var export=await _client.PostAsJsonAsync("/api/audit/export",new AuditQuery{ActorName="المراقبة",BranchName="mai"});
+  export.EnsureSuccessStatusCode();
+  Assert.Equal(match.Id,Assert.Single((await export.Content.ReadFromJsonAsync<List<AuditDto>>())!).Id);
+ }
  [Fact]public async Task Audit_and_outbox_roll_back_with_business_transaction(){
   await using var db=NewDb();var count=await db.AuditEvents.CountAsync();var pending=await db.NotificationOutbox.CountAsync();
   await using(var tx=await db.Database.BeginTransactionAsync()){var price=await db.BranchProductPrices.SingleAsync();price.MinimumSellingPrice=190;await db.SaveChangesAsync();Assert.True(await db.AuditEvents.CountAsync()>count);Assert.True(await db.NotificationOutbox.CountAsync()>pending);await tx.RollbackAsync();}
@@ -33,13 +49,39 @@ public sealed partial class SalesApiTests
   await using(var db=NewDb()){var e=(await db.NotificationOutbox.SingleAsync(x=>x.Id==id)).AuditEventId;var n=await db.UserNotifications.Where(x=>x.AuditEventId==e).ToListAsync();Assert.Equal(2,n.Count);Assert.Contains(n,x=>x.UserId==_owner);Assert.Contains(n,x=>x.UserId==_manager);Assert.DoesNotContain(n,x=>x.UserId==_seller||x.UserId==_otherSeller);}
  }
  [Fact]public async Task Notifications_are_private_and_reading_does_not_acknowledge(){
-  Guid id;await using(var db=NewDb()){var e=await db.AuditEvents.FirstAsync();var n=new UserNotification{UserId=_manager,AuditEventId=e.Id,Title="Private",Severity="Warning"};id=n.Id;db.UserNotifications.Add(n);await db.SaveChangesAsync();}
+  Guid id;await using(var db=NewDb()){var e=new AuditEvent{EntityType="BranchExpense",BranchId=_branch};db.AuditEvents.Add(e);var n=new UserNotification{UserId=_manager,AuditEventId=e.Id,Title="Private",Severity="Warning"};id=n.Id;db.UserNotifications.Add(n);await db.SaveChangesAsync();}
   Role(AppRoles.Seller,_seller);Assert.Empty((await _client.GetFromJsonAsync<PagedResult<NotificationDto>>("/api/notifications"))!.Items);Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/notifications/{id}/read",null)).StatusCode);
   Role(AppRoles.BranchManager,_manager);var read=await _client.PostAsync($"/api/notifications/{id}/read",null);Assert.Equal(HttpStatusCode.OK,read.StatusCode);var dto=await read.Content.ReadFromJsonAsync<NotificationDto>();Assert.NotNull(dto!.ReadAtUtc);Assert.Null(dto.AcknowledgedAtUtc);
   Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsync($"/api/notifications/{id}/archive",null)).StatusCode);foreach(var action in new[]{"acknowledge","archive","restore"})Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/notifications/{id}/{action}",null)).StatusCode);
  }
- [Theory][InlineData(AppRoles.Seller)][InlineData(AppRoles.BranchManager)][InlineData(AppRoles.FinanceManager)][InlineData(AppRoles.SystemAdmin)]
+ [Theory][InlineData(AppRoles.Stakeholder)][InlineData(AppRoles.Seller)][InlineData(AppRoles.BranchManager)][InlineData(AppRoles.FinanceManager)][InlineData(AppRoles.SystemAdmin)]
  public async Task Audit_denies_unprivileged_roles(string role){Role(role,_owner);Assert.Equal(HttpStatusCode.Forbidden,(await _client.GetAsync("/api/audit")).StatusCode);}
+ [Fact]public async Task Owner_cannot_manage_staff_or_open_the_audit_register(){
+  Role(AppRoles.Stakeholder,_owner);
+  foreach(var path in new[]{"/api/users","/api/users/assignment-branches","/api/audit/delivery-health"})
+      Assert.Equal(HttpStatusCode.Forbidden,(await _client.GetAsync(path)).StatusCode);
+  Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsJsonAsync("/api/users",new{})).StatusCode);
+  Assert.Equal(HttpStatusCode.Forbidden,(await _client.PutAsJsonAsync($"/api/users/{_seller}/operational-roles",new{roles=new[]{"SystemAuditor"}})).StatusCode);
+  Role(AppRoles.SystemAdmin,_owner);
+  var lookup=await _client.GetAsync("/api/users/assignment-branches");
+  lookup.EnsureSuccessStatusCode();
+  var json=await lookup.Content.ReadAsStringAsync();
+  Assert.Contains(_otherBranch.ToString(),json);
+  Assert.DoesNotContain("address",json,StringComparison.OrdinalIgnoreCase);
+ }
+ [Fact]public async Task Transfer_handoff_notifies_the_responsible_endpoint_not_every_manager(){
+  var l=await ScopeLocations();Role(AppRoles.WarehouseOperator,_owner);
+  var transfer=await CreateTransfer(l.Central,_location,1);
+  await using var db=NewDb();
+  var wh=new IdentityRole<Guid>{Id=Guid.NewGuid(),Name=AppRoles.WarehouseOperator,NormalizedName="WAREHOUSEOPERATOR"};
+  db.Roles.Add(wh);db.UserRoles.Add(new(){RoleId=wh.Id,UserId=_owner});await db.SaveChangesAsync();
+  var a=new AuditEvent{EntityType="StockTransfer",EntityId=transfer.Id.ToString(),ChangesJson="""{"Status":{"before":1,"after":2}}"""};
+  var shipped=await NotificationRouting.Targets(db,a,default);
+  Assert.Contains(_manager,shipped.Keys);Assert.DoesNotContain(_owner,shipped.Keys);
+  a.ChangesJson="""{"Status":{"before":2,"after":5}}""";
+  var returning=await NotificationRouting.Targets(db,a,default);
+  Assert.Contains(_owner,returning.Keys);Assert.DoesNotContain(_manager,returning.Keys);
+ }
  [Fact]public async Task Auditor_can_review_without_changing_business(){
   Role(AppRoles.SystemAuditor,_owner);var page=await _client.GetFromJsonAsync<PagedResult<AuditDto>>("/api/audit");Assert.NotEmpty(page!.Items);var id=page.Items[0].Id;
   Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync($"/api/audit/{id}/reviews",new AddAuditReview{Note="Reviewed evidence",Status="Closed"})).StatusCode);
@@ -50,6 +92,6 @@ public sealed partial class SalesApiTests
   Role(AppRoles.FinanceManager,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync("/api/finance/branches")).StatusCode);foreach(var url in new[]{"/api/products","/api/purchase-invoices","/api/stock-transfers","/api/users"})Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsJsonAsync(url,new{})).StatusCode);
  }
  [Fact]public async Task Reports_accept_a_leap_year_and_preserve_scope(){
-  var q="?fromUtc=2024-01-01T00:00:00Z&toUtc=2025-01-01T00:00:00Z";Role(AppRoles.Stakeholder,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync("/api/reports/stakeholder-profit"+q)).StatusCode);Role(AppRoles.BranchManager,_manager);Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync(Base+"/reports/profit"+q)).StatusCode);Assert.Equal(HttpStatusCode.Forbidden,(await _client.GetAsync($"/api/branches/{_otherBranch}/reports/profit"+q)).StatusCode);Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync(Base+"/reports/profit?fromUtc=2023-01-01T00:00:00Z&toUtc=2025-01-01T00:00:00Z")).StatusCode);
+  var q="?fromUtc=2024-01-01T00:00:00Z&toUtc=2025-01-01T00:00:00Z";Role(AppRoles.Stakeholder,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync("/api/owner/profit-summary"+q)).StatusCode);Role(AppRoles.BranchManager,_manager);Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync(Base+"/reports/profit"+q)).StatusCode);Assert.Equal(HttpStatusCode.Forbidden,(await _client.GetAsync($"/api/branches/{_otherBranch}/reports/profit"+q)).StatusCode);Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync(Base+"/reports/profit?fromUtc=2023-01-01T00:00:00Z&toUtc=2025-01-01T00:00:00Z")).StatusCode);
  }
 }

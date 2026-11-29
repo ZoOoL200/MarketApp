@@ -4,6 +4,7 @@ namespace MarketApp.Application.DTOs.StockTransfers;
 
 public class CreateStockTransferDto : IValidatableObject
 {
+    public Guid? FinalLocationId { get; set; }
     public Guid SourceLocationId { get; set; }
 
     public Guid DestinationLocationId { get; set; }

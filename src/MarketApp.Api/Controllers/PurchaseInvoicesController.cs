@@ -34,7 +34,8 @@ public class PurchaseInvoicesController : ControllerBase
         CancellationToken ct)
     {
         if (!User.IsInRole(AppRoles.Stakeholder)) query.CentralOnly = true;
-        return Ok(await _purchaseService.GetPageAsync(query, ct));
+        var p=await _purchaseService.GetPageAsync(query,ct);
+        return Ok(User.IsInRole(AppRoles.Stakeholder)?p with {Items=p.Items.Select(Observer).ToList()}:p);
     }
 
     [HttpGet("{id:guid}")]
@@ -51,9 +52,11 @@ public class PurchaseInvoicesController : ControllerBase
             return NotFound();
         }
 
-        return Ok(invoice);
+        return Ok(User.IsInRole(AppRoles.Stakeholder)?Observer(invoice):invoice);
     }
 
+    private static PurchaseInvoiceDto Observer(PurchaseInvoiceDto i)=>i with { TotalAmount=null, FinanceReviewReason=null,
+        Lines=i.Lines.Select(l=>l with {UnitCost=null,LineAmount=null,EnteredUsd=null}).ToList() };
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",

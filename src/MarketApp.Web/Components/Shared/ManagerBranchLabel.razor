@@ -1,12 +1,12 @@
 @inherits PortalPageBase
 @using MarketApp.Application.DTOs.Branches
 @using MarketApp.Application.DTOs.Users
-@if(HasRole("BranchManager")){<small>@label</small>}
+@if(!HasRole("Stakeholder") && HasRole("BranchManager")){<small>@label</small>}
 @code {
     string label="جارٍ تحميل الفروع...";
     protected override async Task LoadAsync()
     {
-        if(!HasRole("BranchManager"))return;
+        if(HasRole("Stakeholder") || !HasRole("BranchManager"))return;
         label="تعذر تحميل أسماء الفروع";
         var profile=await Api.GetAsync<UserDetailsDto>(SessionKey,"api/auth/profile",Lifetime.Token);
         var branches=await Api.AllAsync<BranchDto>(SessionKey,"api/branches?IsActive=true",Lifetime.Token);

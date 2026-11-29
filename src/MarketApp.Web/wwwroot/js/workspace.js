@@ -59,6 +59,22 @@
         workspace.querySelector('[data-nav-empty]').hidden = matches > 0 || !query;
     });
     mobile.addEventListener('change', () => setOpen(!mobile.matches));
+    // Move to the form opened by the user, instead of leaving it below the viewport.
+    const reveal = new MutationObserver(records => {
+        for (const rec of records) for (const node of rec.addedNodes) {
+            if (!(node instanceof Element)) continue;
+            const panel = node.matches('[data-focus-on-open]') ? node : node.querySelector('[data-focus-on-open]');
+            if (!panel) continue;
+            requestAnimationFrame(() => {
+                if (!panel.isConnected) return;
+                panel.setAttribute('tabindex','-1');
+                panel.focus({preventScroll:true});
+                panel.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+            });
+            return;
+        }
+    });
+    reveal.observe(document.body,{childList:true,subtree:true});
     initialize();
     if (window.Blazor) Blazor.addEventListener('enhancedload', initialize);
 })();

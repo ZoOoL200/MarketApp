@@ -35,7 +35,10 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Profile([FromServices]IUserManagementService users,CancellationToken ct)
     {
         if(!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id))return Unauthorized();
-        return Ok(await users.GetByIdAsync(id,ct));
+        var profile = await users.GetByIdAsync(id,ct);
+        return Ok(profile is not null && User.IsInRole(AppRoles.Stakeholder) &&
+            profile.Roles.Any(role => role != AppRoles.Stakeholder && !OwnerAccess.OperationalRoles.Contains(role))
+            ? profile with { Roles = [AppRoles.Stakeholder], BranchIds = [] } : profile);
     }
 
     [AllowAnonymous]

@@ -1,4 +1,6 @@
 using MarketApp.Application.Common.Security;
+using MarketApp.Domain.Enums;
+using System.Text.Json;
 using MarketApp.Domain.Entity.Monitoring;
 using MarketApp.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -6,25 +8,103 @@ namespace MarketApp.Infrastructure.Monitoring;
 public static class NotificationRouting
 {
  public static bool NeedsDelivery(AuditEvent a)=>true;
- public static bool IsImportant(AuditEvent a)=>a.Severity!="Information"||a.EntityType is "PurchaseInvoice" or "StockTransfer" or "BranchExpense" or "StakeholderExpense" or "StockAdjustment";
  public static string Link(AuditEvent a)=>a.EntityType switch{"BulkPriceChange"=>"/bulk-pricing/"+a.EntityId,"PurchaseCurrencySnapshot" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"PurchaseInvoice" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"StockTransfer" when Guid.TryParse(a.EntityId,out _)=>"/stock-transfers/"+a.EntityId,"PriceProtection"=>"/pricing","UsdPricingActivation"=>"/usd-pricing","ExchangeRate"=>"/exchange-rates","ManagerLedgerEntry"=>"/manager-ledger","BranchExpense"=>"/branch-expenses","StakeholderExpense"=>"/stakeholder-expenses","BranchProductPrice"=>"/pricing",_=>"/notifications"};
- public static string Title(AuditEvent a)=>$"{Label(a.EntityType)} — {ActionLabel(a.Action)}";
+ private static bool Assigned(AuditEvent a,string key)
+ {
+     using var doc=JsonDocument.Parse(a.ChangesJson);
+     return doc.RootElement.ValueKind==JsonValueKind.Object && doc.RootElement.TryGetProperty(key,out var v) &&
+         v.ValueKind==JsonValueKind.Object && v.TryGetProperty("after",out var after) && after.ValueKind==JsonValueKind.String;
+ }
+ public static string Title(AuditEvent a)=> a.EntityType=="StockTransfer" && Assigned(a,"CentralReviewerId") ? "قبل المركزي طلب الشحن" :
+  a.EntityType=="StockTransfer" && Assigned(a,"FinanceReviewerId") ? "تحويل معتمد من المالية" : a.EntityType=="StockTransfer" ? StatusAfter<StockTransferStatus>(a) switch{
+  StockTransferStatus.InTransit=>"تحويل وارد بانتظار الاستلام",StockTransferStatus.ReturnRequested=>"طلب استرجاع شحنة",
+  StockTransferStatus.Received=>"تم استلام الشحنة",StockTransferStatus.Returned=>"عادت الشحنة إلى المصدر",
+  StockTransferStatus.Draft=>"طلب تحويل جديد",StockTransferStatus.Cancelled=>"أُلغيت مسودة التحويل",_=>"تحديث تحويل مخزون"} :
+  a.EntityType=="PurchaseInvoice" && a.Action=="Added" ? "فاتورة مشتريات جديدة بانتظار موافقة المالية" :
+  a.EntityType=="PurchaseInvoice" && ReviewDecision(a) is bool approved ? (approved ? "اعتمدت المالية فاتورة المشتريات" : "أعادت المالية فاتورة المشتريات للتصحيح") :
+  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted?"فاتورة مشتريات مُرحّلة بانتظار الاستلام":$"{Label(a.EntityType)} — {ActionLabel(a.Action)}";
+ private static bool? ReviewDecision(AuditEvent a)
+ {
+     using var doc=JsonDocument.Parse(a.ChangesJson);
+     return doc.RootElement.ValueKind==JsonValueKind.Object && doc.RootElement.TryGetProperty("FinanceApproved",out var change) && change.ValueKind==JsonValueKind.Object && change.TryGetProperty("after",out var after) &&
+         after.ValueKind is JsonValueKind.True or JsonValueKind.False ? after.GetBoolean() : null;
+ }
  public static string Label(string t)=>t switch{"BulkPriceChange"=>"اعتماد أسعار جماعية","ApplicationUser"=>"حساب مستخدم","IdentityUserRole"=>"أدوار مستخدم","IdentityRole"=>"دور نظام","PurchaseCurrencySnapshot"=>"اعتماد عملة فاتورة شراء","PurchaseInvoice"=>"فاتورة مشتريات","StockTransfer"=>"تحويل مخزون","BranchExpense"=>"مصروف فرع","StakeholderExpense"=>"مصروف مالك","BranchProductPrice"=>"سعر منتج","PriceProtection"=>"رفض سعر دون الحد الآمن","UsdPricingActivation"=>"تفعيل الأسعار بالدولار","ExchangeRate"=>"اعتماد سعر الصرف","ManagerLedgerEntry"=>"مستحقات مدير الفرع","ManagerProfitShare"=>"حصة مدير","StockAdjustment"=>"تسوية مخزون","Product"=>"منتج","ProductPhoto"=>"صورة منتج","Category"=>"تصنيف","SalesInvoice"=>"فاتورة بيع","SalesInvoiceLine"=>"بند بيع","Access"=>"دخول وصلاحيات","AuditExport"=>"تصدير سجل التدقيق",_=>t};
  public static string ActionLabel(string a)=>a switch{"Added"=>"إضافة","Modified"=>"تعديل","Deleted"=>"حذف","LoginSucceeded"=>"دخول ناجح","LoginFailed"=>"تعذر الدخول","LoggedOut"=>"خروج","Denied"=>"رفض الوصول","RejectedBelowFloor"=>"تنبيه مالي","Exported"=>"تصدير",_=>a};
- public static async Task<List<Guid>> Recipients(AppDbContext db,AuditEvent a,CancellationToken ct){
-  var roles=new List<string>{AppRoles.SystemAuditor};
-  if(IsImportant(a))roles.Add(AppRoles.Stakeholder);
-  if(a.EntityType is "BulkPriceChange" or "PurchaseInvoice" or "PurchaseCurrencySnapshot" or "BranchExpense" or "StakeholderExpense" or "BranchProductPrice" or "ManagerProfitShare" or "ManagerLedgerEntry" or "ExchangeRate" or "UsdPricingActivation" or "PriceProtection")roles.Add(AppRoles.FinanceManager);
-  if(a.EntityType is "IdentityUserRole" or "IdentityRole")roles.Add(AppRoles.SystemAdmin);
-  if(a.EntityType=="PurchaseCurrencySnapshot")roles.Add(AppRoles.PurchasingManager);
-  if(a.EntityType=="PurchaseInvoice"){roles.Add(AppRoles.WarehouseOperator);roles.Add(AppRoles.PurchasingManager);}
-  var branches=new List<Guid>();if(a.BranchId is Guid branch)branches.Add(branch);
-  if(a.EntityType=="StockTransfer"&&Guid.TryParse(a.EntityId,out var transfer)){
-   var locations=await db.StockTransfers.Where(x=>x.Id==transfer).Select(x=>new{Source=x.SourceLocation.BranchId,Destination=x.DestinationLocation.BranchId}).SingleOrDefaultAsync(ct);
-   if(locations is not null){if(locations.Source is Guid source)branches.Add(source);if(locations.Destination is Guid destination)branches.Add(destination);if(locations.Source is null||locations.Destination is null)roles.Add(AppRoles.WarehouseOperator);}
-  }
-  var ids=await(from ur in db.UserRoles join role in db.Roles on ur.RoleId equals role.Id join u in db.Users on ur.UserId equals u.Id where u.IsActive&&roles.Contains(role.Name!) select u.Id).Distinct().ToListAsync(ct);
-  if(branches.Count>0)ids.AddRange(await(from b in db.UserBranchAssignments join ur in db.UserRoles on b.UserId equals ur.UserId join role in db.Roles on ur.RoleId equals role.Id join u in db.Users on ur.UserId equals u.Id where u.IsActive&&branches.Contains(b.BranchId)&&role.Name==AppRoles.BranchManager select u.Id).ToListAsync(ct));
-  return ids.Distinct().ToList();
+ // Read the state of this event, not the current state of the document:
+ // the dispatcher can process several transitions after the transfer has completed.
+ internal static T? StatusAfter<T>(AuditEvent a) where T:struct,Enum
+ {
+     using var json=JsonDocument.Parse(a.ChangesJson);
+     if(json.RootElement.ValueKind!=JsonValueKind.Object ||
+        !json.RootElement.TryGetProperty("Status",out var change) ||
+        change.ValueKind!=JsonValueKind.Object || !change.TryGetProperty("after",out var after))return null;
+     return Enum.TryParse<T>(after.ToString(),true,out var value)&&Enum.IsDefined(value)?value:null;
+ }
+ public static async Task<Dictionary<Guid,string>> Targets(AppDbContext db,AuditEvent a,CancellationToken ct)
+ {
+     var routes=new Dictionary<string,string> { [AppRoles.SystemAuditor]="/audit" };
+     var branchIds=new List<Guid>();
+     var branchLink=Link(a);
+     void Finance(string link){routes[AppRoles.FinanceManager]=link;}
+     void OwnBranch(){if(a.BranchId is Guid id) branchIds.Add(id);}
+     switch(a.EntityType)
+     {
+         case "StockTransfer" when Guid.TryParse(a.EntityId,out var tid):
+             var places=await db.StockTransfers.Where(t=>t.Id==tid)
+                 .Select(t=>new{Source=t.SourceLocation.BranchId,Destination=t.DestinationLocation.BranchId}).SingleOrDefaultAsync(ct);
+             if(places is null)break;
+             void Endpoint(Guid? id){if(id is Guid b)branchIds.Add(b);else routes[AppRoles.WarehouseOperator]=branchLink;}
+             bool financeApproved=Assigned(a,"FinanceReviewerId"), centralApproved=Assigned(a,"CentralReviewerId");
+             if(centralApproved) Endpoint(places.Source);
+             else if(financeApproved && places.Source!=null && places.Destination==null) routes[AppRoles.WarehouseOperator]="/transfer-reviews";
+             else if(financeApproved) Endpoint(places.Source);
+             switch(StatusAfter<StockTransferStatus>(a)){
+                 case StockTransferStatus.InTransit: Endpoint(places.Destination);break;
+                 case StockTransferStatus.ReturnRequested: Endpoint(places.Source);break;
+                 case StockTransferStatus.Received: Endpoint(places.Source);break;
+                 case StockTransferStatus.Returned: Endpoint(places.Destination);break;
+                 case StockTransferStatus.Draft:
+                     if(places.Source!=places.Destination && !financeApproved) Finance("/transfer-reviews");
+                     else Endpoint(places.Source);
+                     break;
+                 case StockTransferStatus.Cancelled: Endpoint(places.Source);break;
+             }
+             break;
+         case "PurchaseInvoice" when Guid.TryParse(a.EntityId,out var invoiceId):
+             routes[AppRoles.PurchasingManager]=branchLink;
+             if(a.Action=="Added")Finance("/purchase-costs/"+invoiceId);
+             if(StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted &&
+                await db.PurchaseInvoices.AnyAsync(i=>i.Id==invoiceId && i.InventoryLocation.BranchId==null,ct))
+                 routes[AppRoles.WarehouseOperator]=branchLink;
+             break;
+         case "PurchaseCurrencySnapshot":
+             routes[AppRoles.PurchasingManager]=branchLink;
+             Finance("/purchase-costs/"+a.EntityId);break;
+         case "BranchExpense":case "ManagerLedgerEntry":
+             Finance(branchLink);OwnBranch();break;
+         case "StakeholderExpense":
+             routes[AppRoles.FinanceManager]=branchLink;break;
+         case "PriceProtection":Finance("/usd-pricing");OwnBranch();break;
+         case "BulkPriceChange":case "ExchangeRate":case "UsdPricingActivation":Finance(branchLink);break;
+         case "BranchProductPrice":Finance("/usd-pricing");OwnBranch();break;
+         case "ApplicationUser":case "ApplicationUserBranch":case "IdentityUserRole":case "IdentityRole":
+             routes[AppRoles.SystemAdmin]=a.EntityType=="IdentityRole"?"/notifications":"/users";break;
+     }
+     var needed=routes.Keys.ToList();
+     if(branchIds.Count!=0)needed.Add(AppRoles.BranchManager);
+     var membershipRoles=from m in db.UserRoles join role in db.Roles on m.RoleId equals role.Id select new{m.UserId,role.Name};
+     var owners=membershipRoles.Where(x=>x.Name==AppRoles.Stakeholder).Select(x=>x.UserId);
+     var allowed=OwnerAccess.OperationalRoles.Append(AppRoles.Stakeholder).ToArray();
+     var unsupported=membershipRoles.Where(x=>!allowed.Contains(x.Name!)).Select(x=>x.UserId);
+     var candidates=await (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id
+         join u in db.Users on ur.UserId equals u.Id
+         where u.IsActive && needed.Contains(r.Name!) && !(owners.Contains(u.Id) && unsupported.Contains(u.Id)) &&
+           (r.Name!=AppRoles.BranchManager || db.UserBranchAssignments.Any(b=>b.UserId==u.Id && b.Branch.IsActive && branchIds.Contains(b.BranchId)))
+         select new {u.Id,Role=r.Name!}).ToListAsync(ct);
+     // One card per person. Prefer an actionable link over the audit fallback.
+     return candidates.GroupBy(c=>c.Id).ToDictionary(g=>g.Key,g=>g.OrderBy(c=>c.Role==AppRoles.SystemAuditor?2:
+         c.Role==AppRoles.FinanceManager||c.Role==AppRoles.Stakeholder?0:1).ThenBy(c=>c.Role)
+         .Select(c=>c.Role==AppRoles.BranchManager?branchLink:routes[c.Role]).First());
  }
 }

@@ -4,9 +4,9 @@ namespace MarketApp.Application.DTOs.Purchases;
 
 public class CreatePurchaseInvoiceDto : IValidatableObject
 {
-    // Old API clients submit SDG. The purchase screen explicitly sends USD.
-    [Required, RegularExpression("^(USD|SDG)$")]
-    public string InputCurrency { get; set; } = "SDG";
+    // Refuse ambiguous payloads from older clients rather than interpreting SDG as USD.
+    [System.Text.Json.Serialization.JsonRequired, Required, RegularExpression("^USD$")]
+    public string InputCurrency { get; set; } = "USD";
 
     public Guid SupplierId { get; set; }
 

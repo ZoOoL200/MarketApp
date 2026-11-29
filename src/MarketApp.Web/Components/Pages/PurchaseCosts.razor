@@ -4,57 +4,72 @@
 @inherits PortalPageBase
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Purchases
-@using MarketApp.Web.Models.Purchases
-@attribute [Authorize(Roles="Stakeholder,FinanceManager")]
-<PageTitle>عملة المشتريات | ماركت</PageTitle>
-<div class="monitor-heading"><div><p class="market-eyebrow">المراجعة المالية · USD / SDG</p><h1>عملة المشتريات</h1><p class="market-muted">تكلفة الفاتورة وقت الشراء. لا تتغير هذه الأرقام بتغيّر سعر الصرف اليومي.</p></div></div>
+@attribute [Authorize(Roles="FinanceManager")]
+<PageTitle>مراجعة المشتريات | ماركت</PageTitle>
+<h1>مراجعة فواتير المشتريات</h1>
+<p>راجع المورد والأصناف والكميات وتكلفتها. الموافقة تسمح للمشتريات بالترحيل، ولا تُضيف بضاعة إلى المخزون.</p>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
-<fieldset class="purchase-panel" disabled="@(Busy || pending is not null)"><legend>بحث الفواتير</legend><div class="portal-form-grid">
-<label>الرقم أو المورد<input @bind="search" maxlength="100"/></label><label>من تاريخ الفاتورة (UTC)<input type="date" @bind="from"/></label><label>إلى — شامل (UTC)<input type="date" @bind="to"/></label><label><input type="checkbox" @bind="pendingOnly"/> بانتظار اعتماد الصرف فقط</label>
-</div><button class="market-button" @onclick="Search">بحث</button></fieldset>
-@if(list is not null)
-{
-<section class="purchase-panel"><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الفاتورة / المورد</th><th>التاريخ</th><th>حالة العملية</th><th>عملة التكلفة</th><th>الإجمالي ج.س</th><th>الإجمالي USD</th><th>التفاصيل</th></tr></thead><tbody>
-@foreach(var row in list.Items){<tr><td><bdi>@row.Number</bdi><br/>@row.SupplierName</td><td>@row.InvoiceDate</td><td>@PurchaseInvoiceDisplay.StatusText(row.Status)</td><td>@CurrencyLabel(row.CurrencyStatus)</td><td>@(row.TotalSdg?.ToString("N4") ?? "بانتظار الصرف")</td><td dir="ltr">@Dollars(row.TotalUsd)</td><td><button class="market-button market-button-secondary" disabled="@(Busy || pending is not null)" @onclick="()=>Select(row.Id)">مراجعة</button></td></tr>}
-@if(list.Items.Count==0){<tr><td colspan="7">لا توجد فواتير مطابقة.</td></tr>}
-</tbody></table></div><PortalPager Page="@(page)" Total="@list.TotalCount" Busy="@(Busy || pending is not null)" Changed="ChangePage"/></section>
-}
-@if(details is not null)
-{
-<section class="purchase-panel"><h2>مراجعة <bdi>@details.Invoice.Number</bdi></h2><p>@details.Invoice.SupplierName · @details.Invoice.InvoiceDate · @CurrencyLabel(details.Invoice.CurrencyStatus)</p>
-@if(details.Invoice.CurrencyStatus=="LegacySdg"){<p>فاتورة قبل تفعيل الدولار. لا نفترض لها سعر صرف تاريخياً؛ تكلفة الجنيه الأصلية محفوظة.</p>}
-else if(details.Invoice.CurrencyStatus=="Captured"){
-<dl class="purchase-summary"><div><dt>جنيه لكل دولار وقت الشراء</dt><dd>@details.SdgPerUsd?.ToString("N6")</dd></div><div><dt>مصدر الصرف</dt><dd>@(details.RateSource=="HistoricalManual"?"اعتماد المالية لفاتورة بتاريخ سابق":"السعر المعتمد عند تسجيل الفاتورة")</dd></div><div><dt>وقت الحفظ UTC</dt><dd>@details.CapturedAtUtc</dd></div></dl><p>@details.Reason</p>}
-<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>تكلفة الوحدة ج.س</th><th>تكلفة الوحدة USD</th></tr></thead><tbody>
-@foreach(var line in details.Lines){<tr><td>@line.ProductName</td><td>@line.Quantity</td><td>@(line.UnitCostSdg?.ToString("N4") ?? "بانتظار الصرف")</td><td dir="ltr">@Dollars(line.UnitCostUsd)</td></tr>}
-</tbody></table></div>
-@if(details.Invoice.CurrencyStatus=="PendingApproval"&&details.Invoice.Status=="Draft"){
-<fieldset disabled="@(Busy || pending is not null)"><legend>اعتماد سعر الصرف الفعلي وقت الشراء</legend><p>ارجع إلى مستند الشراء وأدخل السعر الفعلي. الاعتماد لهذه الفاتورة فقط، ولا يغير الصرف العام أو أسعار البيع. بعد الحفظ لا يستبدل هذا السجل.</p><div class="portal-form-grid"><label>جنيه لكل دولار<input type="number" min="0.000001" max="1000000000" step="0.000001" @bind="rate"/></label><label>سبب الاعتماد / مرجع المستند<input @bind="reason" maxlength="1000"/></label></div>
-<p>معاينة إجمالي الدولار: <bdi>@PreviewTotal</bdi></p><ConfirmButton Disabled="@(Busy || pending is not null || !ValidRate || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length<3)" Title="اعتماد عملة الفاتورة" Message="@ConfirmMessage" AcceptLabel="اعتماد السعر المحفوظ" OnConfirmed="Approve">اعتماد الصرف لهذه الفاتورة</ConfirmButton></fieldset>}
-@if(HasRole("Stakeholder")||HasRole("PurchasingManager")||HasRole("WarehouseOperator")){<a href="@($"/purchase-invoices/{details.Invoice.Id}")">العودة إلى عمليات الفاتورة</a>}
+<section class="purchase-panel">
+<label>رقم الفاتورة أو اسم المورد <input maxlength="100" @bind="search" @bind:event="oninput" @bind:after="SearchSoon"/></label>
+<label>من تاريخ الفاتورة <input type="date" @bind="from" @bind:after="Search"/></label>
+<label>إلى تاريخ الفاتورة <input type="date" @bind="to" @bind:after="Search"/></label>
+<label class="portal-checkbox"><input type="checkbox" @bind="pendingOnly" @bind:after="Search"/> بانتظار المراجعة فقط</label>
+@if(list is not null){
+<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الفاتورة</th><th>المورد</th><th>التاريخ</th><th>المبلغ بالدولار</th><th>القرار</th><th></th></tr></thead><tbody>
+@foreach(var row in list.Items){
+<tr><td><bdi>@row.Number</bdi></td><td>@row.SupplierName</td><td>@row.InvoiceDate</td><td>@Money(row.TotalUsd)</td><td>@Decision(row)</td>
+<td><button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Select(row.Id)">التفاصيل</button></td></tr>}
+@if(list.Items.Count==0){<tr><td colspan="6">لا توجد فواتير مطابقة.</td></tr>}
+</tbody></table></div><PortalPager Page="@(page)" Total="@list.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
 </section>
-}
-@if(pending is not null){<section class="purchase-panel" role="alert"><strong>نتيجة الاعتماد غير مؤكدة</strong><p>لا تنشئ اعتماداً جديداً. تحقق من السجل أو أعد إرسال الطلب نفسه.</p><button class="market-button" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الاعتماد</button><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Check">التحقق من السجل</button></section>}
+@if(details is not null){
+<section class="purchase-panel" data-focus-on-open @key="details.Invoice.Id">
+<h2>فاتورة <bdi>@details.Invoice.Number</bdi></h2>
+<p>@details.Invoice.SupplierName · @details.Invoice.InvoiceDate · @Decision(details.Invoice)</p>
+<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>تكلفة الوحدة (USD)</th><th>المقابل المسجل (ج.س)</th></tr></thead><tbody>
+@foreach(var l in details.Lines){<tr><td>@l.ProductName</td><td>@l.Quantity</td><td>@Money(l.UnitCostUsd)</td><td>@Money(l.UnitCostSdg)</td></tr>}
+</tbody></table></div><p>إجمالي الفاتورة: <bdi>@Money(details.Invoice.TotalUsd) USD</bdi> · المقابل المسجل بالجنيه: @Money(details.Invoice.TotalSdg)</p>
+@if(details.Invoice.TotalSdg is null){<p>لا يوجد مقابل مسجل بالجنيه. يمكنك اتخاذ القرار بناءً على تكلفة الشراء بالدولار.</p>}
+@if(details.Invoice.TotalUsd is null){<p>فاتورة قديمة: راجع تكلفتها الأصلية بالجنيه.</p>}
+@if(details.Invoice.FinanceReviewReason is not null){<p>ملاحظة المالية: @details.Invoice.FinanceReviewReason</p>}
+@if(details.Invoice.Status=="Draft" && details.Invoice.FinanceApproved is null){
+<fieldset disabled="@Busy"><legend>قرار المالية</legend>
+<label>ملاحظة (مطلوبة عند الإعادة) <input @bind="reason" @bind:event="oninput" maxlength="1000"/></label>
+<ConfirmButton Disabled="@Busy" Title="اعتماد الفاتورة" Message="هل راجعت البنود وتوافق على ترحيل هذه الفاتورة؟" OnConfirmed="()=>Review(true)">الموافقة على الفاتورة</ConfirmButton>
+<ConfirmButton Disabled="@(Busy || string.IsNullOrWhiteSpace(reason))" Title="إعادة للمشتريات" Message="سيظهر السبب للمشتريات ولن يمكن ترحيل هذه الفاتورة." OnConfirmed="()=>Review(false)">إعادة مع السبب</ConfirmButton>
+</fieldset>}
+</section>}
 @code{
-[Parameter]public Guid? InvoiceId{get;set;}
+[Parameter] public Guid? InvoiceId{get;set;}
 const string Path="api/finance/purchase-costs";
-PagedResult<PurchaseCostSummary>? list;PurchaseCostDetails? details;
-string search="",reason="";DateTime? from,to;bool pendingOnly;int page=1;decimal rate;
-ApprovePurchaseCurrencyDto? pending;Guid pendingInvoice;Guid? loadedRoute;
-protected override async Task LoadAsync(){await ReadList();if(InvoiceId.HasValue){details=await Read(InvoiceId.Value);loadedRoute=InvoiceId;}}
-protected override async Task OnParametersSetAsync(){if(SessionKey is not null&&InvoiceId.HasValue&&loadedRoute!=InvoiceId&&pending is null){await Select(InvoiceId.Value);loadedRoute=InvoiceId;}}
+PagedResult<PurchaseCostSummary>? list; PurchaseCostDetails? details;
+bool pendingOnly=true; int page=1,version; string search="",reason=""; Guid? loadedRoute;
+string? lastQuery; DateTime? from,to;
+static string Money(decimal? value)=>value?.ToString("N4")??"غير متاح";
+static string Decision(PurchaseCostSummary row)=>row.FinanceApproved switch {true=>"معتمدة",false=>"معادة للمشتريات",_ when row.Status=="Draft"=>"بانتظار المالية",_=>"سابقة للمراجعة المالية"};
+protected override async Task LoadAsync(){await ReadList();if(InvoiceId is Guid id){details=await Read(id);loadedRoute=id;}}
+protected override async Task OnParametersSetAsync(){if(SessionKey is not null && InvoiceId is Guid id && loadedRoute!=id){await Select(id);loadedRoute=id;}}
 Task<PurchaseCostDetails> Read(Guid id)=>Api.GetAsync<PurchaseCostDetails>(SessionKey,$"{Path}/{id}",Lifetime.Token);
-async Task ReadList(){if(from>to){Error="تاريخ البداية يجب أن يسبق النهاية.";return;}var q=$"{Path}?PageNumber={page}&PageSize=25&PendingOnly={pendingOnly}&Search={Uri.EscapeDataString(search)}";if(from.HasValue)q+=$"&From={from:yyyy-MM-dd}";if(to.HasValue)q+=$"&To={to:yyyy-MM-dd}";list=await Api.GetAsync<PagedResult<PurchaseCostSummary>>(SessionKey,q,Lifetime.Token);}
+async Task ReadList(){
+ var query=$"{Path}?PageNumber={page}&PageSize=25&PendingOnly={pendingOnly}&Search={Uri.EscapeDataString(search)}";
+ if(from.HasValue && to.HasValue && from>to){lastQuery=null;list=null;Error="تاريخ البداية يجب أن يسبق النهاية.";return;}
+ if(from.HasValue)query+=$"&From={from:yyyy-MM-dd}";
+ if(to.HasValue)query+=$"&To={to:yyyy-MM-dd}";
+ lastQuery=query;
+ var result=await Api.GetAsync<PagedResult<PurchaseCostSummary>>(SessionKey,query,Lifetime.Token);
+ if(lastQuery==query){list=result;Error=null;}
+}
+async Task SearchSoon(){
+ var v=++version;
+ try{await Task.Delay(280,Lifetime.Token);if(v==version){page=1;await ReadList();}}
+ catch(OperationCanceledException) when(Lifetime.IsCancellationRequested){}
+ catch(HttpRequestException ex) when(ex.StatusCode==System.Net.HttpStatusCode.Unauthorized){Navigation.NavigateTo("/account/login",forceLoad:true);}
+ catch(Exception ex) when(ex is HttpRequestException or PortalApiException or OperationCanceledException or System.Text.Json.JsonException){if(v==version)Error="تعذّر تحميل نتائج البحث.";}
+}
 Task Search()=>RunAsync(async()=>{page=1;await ReadList();});
-Task ChangePage(int value)=>RunAsync(async()=>{if(pending is not null)return;page=value;await ReadList();});
-Task Select(Guid id)=>RunAsync(async()=>{if(pending is not null)return;details=await Read(id);rate=0;reason="";});
-static string CurrencyLabel(string s)=>s switch{"Captured"=>"الصرف محفوظ","PendingApproval"=>"بانتظار اعتماد الصرف",_=>"جنيه — قبل التفعيل"};
-static string Dollars(decimal? v)=>v?.ToString("0.############")??"غير متاح";
-bool ValidRate=>rate>=.000001m&&rate<=1000000000m&&decimal.Round(rate,6)==rate;
-string PreviewTotal=>details is not null&&ValidRate?Dollars(details.Lines.Sum(x=>x.Quantity*(x.UnitCostUsd ?? decimal.Round(x.UnitCostSdg!.Value/rate,12,MidpointRounding.AwayFromZero)))):"أدخل سعر الصرف";
-string ConfirmMessage=>$"اعتماد الفاتورة {details?.Invoice.Number} بتاريخ {details?.Invoice.InvoiceDate} بسعر {rate:N6} جنيه لكل دولار. الإجمالي USD: {PreviewTotal}. هل راجعت المستند؟";
-Task Approve()=>RunAsync(async()=>{if(details is null||pending is not null)return;pendingInvoice=details.Invoice.Id;pending=new(){ClientOperationId=Guid.NewGuid(),SdgPerUsd=rate,Reason=reason};await SendApproval();});
-Task Retry()=>RunAsync(SendApproval);
-async Task SendApproval(){if(pending is null)return;try{details=await Api.PostAsync<PurchaseCostDetails>(SessionKey,$"{Path}/{pendingInvoice}/approve-currency",pending,Lifetime.Token);pending=null;Success="حُفظ سعر الفاتورة. يستطيع مسؤول المشتريات الآن ترحيلها.";await ReadList();}catch(PortalApiException){pending=null;throw;}}
-Task Check()=>RunAsync(async()=>{if(pending is null)return;details=await Read(pendingInvoice);if(details.Invoice.CurrencyStatus=="Captured"){Success=details.ClientOperationId==pending.ClientOperationId?"تأكد حفظ الاعتماد.":"الفاتورة معتمدة بالفعل؛ راجع السعر المسجل.";pending=null;await ReadList();}});
+Task ChangePage(int value)=>RunAsync(async()=>{page=value;await ReadList();});
+Task Select(Guid id)=>RunAsync(async()=>{details=await Read(id);reason="";});
+Task Review(bool approve)=>RunAsync(async()=>{if(details is null)return;
+ details=await Api.PostAsync<PurchaseCostDetails>(SessionKey,$"{Path}/{details.Invoice.Id}/review",new ReviewPurchaseDto{Approve=approve,Reason=string.IsNullOrWhiteSpace(reason)?null:reason.Trim()},Lifetime.Token);
+ reason="";Success=approve?"تم اعتماد الفاتورة للترحيل.":"أعيدت الفاتورة إلى المشتريات.";await ReadList();});
 }

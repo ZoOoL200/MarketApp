@@ -9,14 +9,18 @@ public sealed class PurchaseCostQuery
     public DateOnly? To { get; set; }
     public bool PendingOnly { get; set; }
 }
-public sealed class ApprovePurchaseCurrencyDto
+public sealed class ReviewPurchaseDto
 {
-    public Guid ClientOperationId { get; set; }
-    public decimal SdgPerUsd { get; set; }
-    [Required,StringLength(1000,MinimumLength=3)] public string Reason { get; set; } = "";
+    [Required] public bool? Approve { get; set; }
+    [StringLength(1000)] public string? Reason { get; set; }
 }
+
 public sealed record PurchaseCostSummary(Guid Id,string Number,string SupplierName,DateOnly InvoiceDate,
-    string Status,string CurrencyStatus,decimal? TotalSdg,decimal? TotalUsd);
+    string Status,string CurrencyStatus,decimal? TotalSdg,decimal? TotalUsd)
+{
+    public bool? FinanceApproved { get; init; }
+    public string? FinanceReviewReason { get; init; }
+}
 public sealed record PurchaseCostLine(Guid Id,int LineNumber,Guid ProductId,string ProductName,
     decimal Quantity,decimal? UnitCostSdg,decimal? UnitCostUsd);
 public sealed record PurchaseCostDetails(PurchaseCostSummary Invoice,decimal? SdgPerUsd,

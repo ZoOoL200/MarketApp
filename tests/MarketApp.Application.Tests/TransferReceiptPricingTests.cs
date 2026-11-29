@@ -335,6 +335,9 @@ public class TransferReceiptPricingTests
             var created = await Transfers.CreateAsync(Request(value, lines));
             Assert.Equal(StockTransferResultStatus.Success, created.Status);
             var transfer = Work.Repo<StockTransfer>().Items.Single(t => t.Id == created.Transfer!.Id);
+            // Historical shipments carry the old local-only price contract.
+            transfer.FinanceReviewerId = Actor;
+            foreach(var line in transfer.Lines) line.BaselineUnitPrice=value;
             var shipped = await Transfers.ShipAsync(transfer.Id);
             Assert.Equal(StockTransferResultStatus.Success, shipped.Status);
             Assert.Empty(ReceiptHistory);

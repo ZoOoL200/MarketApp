@@ -120,11 +120,11 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Adjustments_are_audited_idempotent_and_cannot_make_negative_stock()
     {
-        Role(AppRoles.Stakeholder, _owner); var request = Adjustment();
+        Role(AppRoles.BranchManager, _manager); var request = Adjustment();
         var response = await _client.PostAsJsonAsync("/api/stock-adjustments", request);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var result = (await response.Content.ReadFromJsonAsync<AdjustmentDto>())!;
-        Assert.Equal(13, await Stock()); Assert.Equal(_owner, result.CreatedByUserId); Assert.Equal(request.ClientAdjustmentId, result.ClientAdjustmentId);
+        Assert.Equal(13, await Stock()); Assert.Equal(_manager, result.CreatedByUserId); Assert.Equal(request.ClientAdjustmentId, result.ClientAdjustmentId);
         Assert.Equal(result.Id, (await (await _client.PostAsJsonAsync("/api/stock-adjustments", request)).Content.ReadFromJsonAsync<AdjustmentDto>())!.Id);
         Assert.Equal(13, await Stock()); request.QuantityChange = 4;
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync("/api/stock-adjustments", request)).StatusCode);
@@ -140,7 +140,7 @@ public sealed partial class SalesApiTests
     [InlineData(0)] [InlineData(0.0001)] [InlineData(1000001)]
     public async Task Invalid_adjustment_quantity_is_rejected(decimal delta)
     {
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.BranchManager, _manager);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/stock-adjustments", Adjustment(delta))).StatusCode);
         Assert.Equal(10, await Stock());
     }
@@ -164,7 +164,7 @@ public sealed partial class SalesApiTests
     {
         var submission = Offline(price: 125); await NewPrice(DateTime.UtcNow.AddMinutes(-5));
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales/sync", submission)).StatusCode);
-        Assert.Equal(10, await Stock()); Role(AppRoles.Stakeholder, _owner);
+        Assert.Equal(10, await Stock()); Role(AppRoles.FinanceManager, _owner);
         var response = await _client.PostAsJsonAsync(Base + "/sales/reconcile", new ReconcileSaleDto { OriginalSellerUserId = _seller, Submission = submission });
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         var sale = (await response.Content.ReadFromJsonAsync<SaleDto>())!;
@@ -178,7 +178,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Reconciliation_never_bypasses_historical_price_minimum_or_stock()
     {
-        await NewPrice(DateTime.UtcNow.AddMinutes(-5)); Role(AppRoles.Stakeholder, _owner);
+        await NewPrice(DateTime.UtcNow.AddMinutes(-5)); Role(AppRoles.FinanceManager, _owner);
         async Task<HttpStatusCode> Reconcile(SyncSaleDto submission) => (await _client.PostAsJsonAsync(Base + "/sales/reconcile", new ReconcileSaleDto { OriginalSellerUserId = _seller, Submission = submission })).StatusCode;
         var request = Offline(); request.SoldAtUtc = DateTime.UtcNow.AddMinutes(-1);
         Assert.Equal(HttpStatusCode.Conflict, await Reconcile(request));
@@ -191,7 +191,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Reconciliation_requires_active_assigned_original_seller()
     {
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.FinanceManager, _owner);
         var request = new ReconcileSaleDto { OriginalSellerUserId = _owner, Submission = Offline() };
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/sales/reconcile", request)).StatusCode);
         await using (var db = NewDb()) { (await db.Users.SingleAsync(u => u.Id == _seller)).IsActive = false; await db.SaveChangesAsync(); }

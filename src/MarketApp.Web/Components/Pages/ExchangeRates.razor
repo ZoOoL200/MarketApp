@@ -3,9 +3,9 @@
 @inherits PortalPageBase
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Pricing
-@attribute [Authorize(Roles="Stakeholder,FinanceManager")]
+@attribute [Authorize(Roles="FinanceManager")]
 <PageTitle>سعر الصرف | ماركت</PageTitle>
-<div class="monitor-heading"><div><p class="market-eyebrow">المالية · USD / SDG</p><h1>سعر الصرف المعتمد</h1><p class="market-muted">عدد الجنيهات السودانية المقابلة لدولار أمريكي واحد. السجل متاح للمالك ومسؤول المالية.</p></div></div>
+<div class="monitor-heading"><div><p class="market-eyebrow">المالية · USD / SDG</p><h1>سعر الصرف المعتمد</h1><p class="market-muted">عدد الجنيهات السودانية المقابلة لدولار أمريكي واحد. السجل متاح لمن يحمل دور مسؤول المالية.</p></div></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(current is not null&&!current.ProductPricingConnected)
 {
@@ -13,14 +13,14 @@
 }
 @if(current?.ProductPricingConnected==true)
 {
-    <section class="purchase-panel" role="status"><strong>سعر الصرف مرتبط بأسعار الأساس والبيع</strong><p>اعتماد سعر جديد يحدّث أسعار جميع الفروع بالجنيه. نسّق تحديث أجهزة البيع قبل استئناف البيع. لا تتغير الفواتير السابقة أو مستحقات المدير.</p><a href="/usd-pricing">مراجعة الأسعار بالدولار</a></section>
+    <section class="purchase-panel" role="status"><strong>سعر الصرف مرتبط بأسعار الأساس والبيع</strong><p>اعتماد سعر جديد يحدّث أسعار جميع الفروع بالجنيه. يبدأ العمل بالسعر الجديد عند اعتماده، حتى لو تغيّر خلال اليوم. تبقى فواتير ما قبل الاعتماد ومبالغها كما سُجّلت.</p><a href="/usd-pricing">مراجعة الأسعار بالدولار</a></section>
 }
 else{<p><a href="/usd-pricing">معاينة وتفعيل الأسعار بالدولار</a></p>}
 @if(current?.Rate is ExchangeRateDto rate)
 {
     <div class="portal-metrics"><div>جنيه لكل دولار<strong>@rate.SdgPerUsd.ToString("N6")</strong></div><div>الإصدار<strong>@rate.Version</strong></div><div>آخر اعتماد UTC<strong>@Date(rate.ApprovedAtUtc)</strong></div></div>
     <p class="market-muted">@rate.Reason</p>
-    @if(rate.ApprovedAtUtc.Date<DateTime.UtcNow.Date){<p class="monitor-error">آخر سعر معتمد من يوم سابق. راجع سعر اليوم؛ لا يستبدله النظام تلقائياً.</p>}
+    @if(rate.ApprovedAtUtc.Date<DateTime.UtcNow.Date){<p class="market-muted">سعر اليوم مستمر من آخر اعتماد. لا تحتاج إلى إعادة اعتماده ما لم يتغير.</p>}
 }
 else if(current is not null){<section class="purchase-panel"><h2>لم يُعتمد سعر بعد</h2><p>لا يوجد سعر افتراضي أو سعر يتم جلبه تلقائياً من الإنترنت.</p></section>}
 <fieldset class="purchase-panel" disabled="@(Busy||pending is not null||current is null)">
@@ -32,7 +32,7 @@ else if(current is not null){<section class="purchase-panel"><h2>لم يُعتم
 </fieldset>
 @if(pending is not null)
 {
-    <section class="purchase-panel" role="alert"><h2>لم تتأكد نتيجة الاعتماد</h2><p>أعد إرسال نفس الطلب لتجنب التكرار. لا تنشئ اعتماداً جديداً قبل التأكد من النتيجة.</p><p dir="ltr">@pending.ClientOperationId</p><button class="market-button" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الاعتماد</button></section>
+    <section class="purchase-panel" role="alert"><h2>لم تتأكد نتيجة الاعتماد</h2><p>أعد إرسال نفس الطلب لتجنب التكرار. لا تنشئ اعتماداً جديداً قبل التأكد من النتيجة.</p><button class="market-button" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الاعتماد</button></section>
 }
 <section class="purchase-panel"><h2>حاسبة توضيحية</h2><p>للمراجعة فقط؛ لا تحفظ سعر منتج ولا تغيّر فاتورة.</p><label>مبلغ بالدولار<input type="number" min="0" max="1000000000" step="0.000001" @bind="exampleUsd"/></label>
 @if(current?.Rate is not null&&exampleUsd>=0&&exampleUsd<=1000000000m){<p><strong>@decimal.Round(exampleUsd*current.Rate.SdgPerUsd,4,MidpointRounding.AwayFromZero).ToString("N4") جنيه سوداني</strong></p>}

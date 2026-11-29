@@ -41,7 +41,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Bulk_requires_activation_and_preview_never_writes()
     {
-        Role(AppRoles.Stakeholder,_owner);Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(BulkUrl+"/preview",BulkPercent())).StatusCode);
+        Role(AppRoles.FinanceManager,_owner);Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(BulkUrl+"/preview",BulkPercent())).StatusCode);
         await ActivateUsd();var p=await BulkPreview(BulkPercent());Assert.True(p.CanApply);Assert.Equal(165,p.Rows.Single().NewMinimumSdg);
         var response=await _client.GetAsync(BulkUrl+"/options");Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());
         await using var db=NewDb();Assert.Equal(150,(await db.BranchProductPrices.SingleAsync()).MinimumSellingPrice);Assert.Empty(await db.BulkPriceChanges.ToListAsync());Assert.Equal(2,await db.BranchProductPriceHistories.CountAsync());
@@ -101,7 +101,7 @@ public sealed partial class SalesApiTests
     [Theory][InlineData("Percentage",0)][InlineData("Percentage",-100)][InlineData("Percentage",10001)][InlineData("FixedUsd",-1)][InlineData("Other",10)]
     public async Task Bulk_invalid_adjustments_are_rejected(string mode,decimal value)
     {
-        Role(AppRoles.Stakeholder,_owner);Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync(BulkUrl+"/preview",new BulkPriceSelection{Mode=mode,Value=value})).StatusCode);
+        Role(AppRoles.FinanceManager,_owner);Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync(BulkUrl+"/preview",new BulkPriceSelection{Mode=mode,Value=value})).StatusCode);
     }
     [Fact]public async Task Bulk_receipts_are_append_only_and_audits_hide_financial_payload()
     {

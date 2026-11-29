@@ -34,7 +34,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Ledger_requests_are_idempotent_and_reusing_identifier_with_different_body_fails()
     {
-        await Post();Role(AppRoles.Stakeholder,_owner);var r=CloseRequest();var entry=await CloseLedger(r);
+        await Post();Role(AppRoles.FinanceManager,_owner);var r=CloseRequest();var entry=await CloseLedger(r);
         var retry=await _client.PostAsJsonAsync(Ledger+"/settlements",r);Assert.Equal(entry.Id,(await retry.Content.ReadFromJsonAsync<ManagerEntryDto>())!.Id);
         var payment=Payment(10);var paid=await _client.PostAsJsonAsync(Ledger+"/payments",payment);Assert.Equal(HttpStatusCode.OK,paid.StatusCode);
         Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync(Ledger+"/payments",payment)).StatusCode);
@@ -43,7 +43,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Ledger_rejects_excess_payment_and_stale_balance()
     {
-        await Post();Role(AppRoles.Stakeholder,_owner);await CloseLedger(CloseRequest());
+        await Post();Role(AppRoles.FinanceManager,_owner);await CloseLedger(CloseRequest());
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Ledger+"/payments",Payment(1000))).StatusCode);
         Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync(Ledger+"/payments",Payment(10))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Ledger+"/payments",Payment(10))).StatusCode);
@@ -51,7 +51,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Ledger_reverses_payment_once_and_keeps_original_evidence()
     {
-        await Post();Role(AppRoles.Stakeholder,_owner);var close=await CloseLedger(CloseRequest());
+        await Post();Role(AppRoles.FinanceManager,_owner);var close=await CloseLedger(CloseRequest());
         var response=await _client.PostAsJsonAsync(Ledger+"/payments",Payment(10));var paid=(await response.Content.ReadFromJsonAsync<ManagerEntryDto>())!;
         var reverse=new ReversePaymentRequest{ClientOperationId=Guid.NewGuid(),ExpectedVersion=2,Reason="Cash returned to branch"};var url=Ledger+$"/payments/{paid.Id}/reverse";
         Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync(url,reverse)).StatusCode);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync(url,reverse)).StatusCode);
@@ -61,18 +61,18 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Ledger_late_return_creates_negative_adjustment_and_blocks_payout()
     {
-        var sale=await Post();Role(AppRoles.Stakeholder,_owner);var credit=await CloseLedger(CloseRequest());
+        var sale=await Post();Role(AppRoles.FinanceManager,_owner);var credit=await CloseLedger(CloseRequest());
         Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync(Ledger+"/payments",Payment(credit.ChangeSdg))).StatusCode);
-        var response=await ReturnSale(sale,ReturnRequest(sale,2));Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());
-        var correction=await CloseLedger(CloseRequest(2));Assert.Equal(-credit.ChangeSdg,correction.ChangeSdg);
+        Role(AppRoles.BranchManager,_manager);var response=await ReturnSale(sale,ReturnRequest(sale,2));Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());
+        Role(AppRoles.FinanceManager,_owner);var correction=await CloseLedger(CloseRequest(2));Assert.Equal(-credit.ChangeSdg,correction.ChangeSdg);
         var a=(await _client.GetFromJsonAsync<ManagerAccountDto>(Ledger))!;Assert.Equal(0,a.EntitlementSdg);Assert.Equal(-credit.ChangeSdg,a.AvailableSdg);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Ledger+"/payments",Payment(1,3))).StatusCode);
         await using var db=NewDb();Assert.Equal(credit.ChangeSdg,(await db.ManagerLedgerEntries.FindAsync(credit.Id))!.ChangeSdg);
     }
     [Fact]public async Task Ledger_carries_loss_and_late_expenses_before_releasing_third()
     {
-        Role(AppRoles.Stakeholder,_owner);await PostExpense(Expense(100));var loss=await CloseLedger(CloseRequest());Assert.Equal(0,loss.ChangeSdg);Assert.Equal(-100,loss.CumulativeNetSdg);
-        Role(AppRoles.Seller,_seller);await Post();Role(AppRoles.Stakeholder,_owner);
+        Role(AppRoles.FinanceManager,_owner);await PostExpense(Expense(100));var loss=await CloseLedger(CloseRequest());Assert.Equal(0,loss.ChangeSdg);Assert.Equal(-100,loss.CumulativeNetSdg);
+        Role(AppRoles.Seller,_seller);await Post();Role(AppRoles.FinanceManager,_owner);
         var r=CloseRequest(1);var preview=await PreviewLedger(r);Assert.Equal(40,preview.CumulativeNetSdg);Assert.Equal(13.3333m,preview.ManagerEntitlementSdg);
         var old=Expense(10);old.OccurredAtUtc=DateTime.UtcNow.Date.AddDays(-1);await PostExpense(old);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Ledger+"/settlements",r)).StatusCode);
@@ -80,7 +80,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Ledger_manager_can_only_read_own_assigned_account()
     {
-        await Post();Role(AppRoles.Stakeholder,_owner);await CloseLedger(CloseRequest());Role(AppRoles.BranchManager,_manager);
+        await Post();Role(AppRoles.FinanceManager,_owner);await CloseLedger(CloseRequest());Role(AppRoles.BranchManager,_manager);
         Assert.Equal(HttpStatusCode.OK,(await _client.GetAsync(Ledger)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await _client.GetAsync($"/api/manager-ledger/{_otherBranch}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsJsonAsync(Ledger+"/payments",Payment(1))).StatusCode);
@@ -90,14 +90,14 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Ledger_is_append_only_and_generates_audit_and_notifications()
     {
-        await Post();Role(AppRoles.Stakeholder,_owner);var e=await CloseLedger(CloseRequest());
+        await Post();Role(AppRoles.FinanceManager,_owner);var e=await CloseLedger(CloseRequest());
         await using var db=NewDb();var audit=await db.AuditEvents.SingleAsync(x=>x.EntityType==nameof(ManagerLedgerEntry)&&x.EntityId==e.Id.ToString());
         Assert.Contains("ChangeSdg",audit.ChangesJson);Assert.True(await db.NotificationOutbox.AnyAsync(x=>x.AuditEventId==audit.Id));
         var entity=await db.ManagerLedgerEntries.SingleAsync();entity.ChangeSdg=0;await Assert.ThrowsAsync<InvalidOperationException>(()=>db.SaveChangesAsync());
     }
     [Fact]public async Task Ledger_cannot_change_beneficiary_start_or_approve_future()
     {
-        Role(AppRoles.Stakeholder,_owner);var first=CloseRequest();await CloseLedger(first);
+        Role(AppRoles.FinanceManager,_owner);var first=CloseRequest();await CloseLedger(first);
         var next=CloseRequest(1);next.StartUtc=next.StartUtc.AddDays(1);Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Ledger+"/preview",next)).StatusCode);
         next=CloseRequest(1);next.ManagerUserId=_seller;Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Ledger+"/preview",next)).StatusCode);
         next=CloseRequest(1);next.ThroughUtc=DateTime.UtcNow.AddDays(1);Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync(Ledger+"/preview",next)).StatusCode);
@@ -111,7 +111,7 @@ public sealed partial class SalesApiTests
     }
     [PostgresFact]public async Task Concurrent_manager_payments_cannot_overspend()
     {
-        await Post(Request(1,400));Role(AppRoles.Stakeholder,_owner);await CloseLedger(CloseRequest());
+        await Post(Request(1,400));Role(AppRoles.FinanceManager,_owner);await CloseLedger(CloseRequest());
         var responses=await Task.WhenAll(_client.PostAsJsonAsync(Ledger+"/payments",Payment(80)),_client.PostAsJsonAsync(Ledger+"/payments",Payment(80)));
         Assert.Single(responses,x=>x.StatusCode==HttpStatusCode.OK);Assert.Single(responses,x=>x.StatusCode==HttpStatusCode.Conflict);
         var account=(await _client.GetFromJsonAsync<ManagerAccountDto>(Ledger))!;Assert.Equal(20,account.AvailableSdg);

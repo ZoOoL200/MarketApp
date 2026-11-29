@@ -144,7 +144,7 @@
                                 </td>
 
                                 <td class="purchase-numeric">
-                                    <bdi>@Amount(transfer.TotalBaselineAmount)</bdi>
+                                    <bdi>@(_owner || transfer.WaitingFor is not null || transfer.NoLocalValuation?"—":Amount(transfer.TotalBaselineAmount))</bdi>
                                 </td>
 
                                 <td>
@@ -194,6 +194,7 @@
 </section>
 
 @code {
+    private bool _owner;
     private const int PageSize = 12;
 
     private readonly CancellationTokenSource _lifetime = new();
@@ -211,6 +212,7 @@
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthenticationState.GetAuthenticationStateAsync();
+        _owner=state.User.IsInRole("Stakeholder") && !state.User.IsInRole("WarehouseOperator");
 
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;
@@ -335,7 +337,7 @@
     private string LocationText(Guid locationId) =>
         _locations.TryGetValue(locationId, out var location)
             ? $"{location.Name} ({location.Code})"
-            : $"موقع غير معروف ({locationId})";
+            : "اسم الموقع غير متاح";
 
     public void Dispose()
     {

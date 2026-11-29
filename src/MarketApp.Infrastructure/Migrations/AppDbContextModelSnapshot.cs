@@ -467,7 +467,21 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<Guid?>("CentralReviewerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("FinanceReviewerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("FinalLocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ParentTransferId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ParentTransferId").IsUnique();
 
                     b.HasIndex("DestinationLocationId");
 
@@ -524,6 +538,17 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<Guid>("StockTransferId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal?>("MinimumUsd")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("numeric(24,12)");
+
+                    b.Property<decimal?>("SuggestedUsd")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("numeric(24,12)");
+
+                    b.Property<int?>("ReviewedPriceRevision")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -996,6 +1021,10 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<decimal?>("SuggestedUsd")
+                        .HasPrecision(24, 12)
+                        .HasColumnType("numeric(24,12)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ExchangeRateId");
@@ -1010,9 +1039,9 @@ namespace MarketApp.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_BranchProductPrices_Baseline", "\"BaselineUnitPrice\" IS NULL OR \"BaselineUnitPrice\" >= 0");
 
-                            t.HasCheckConstraint("CK_BranchProductPrices_BaselineRevision", "\"BaselineRevision\" >= 0 AND \"BaselineRevision\" <= \"Revision\" AND ((\"BaselineUnitPrice\" IS NULL AND \"BaselineRevision\" = 0) OR (\"BaselineUnitPrice\" IS NOT NULL AND \"BaselineRevision\" > 0))");
+                            t.HasCheckConstraint("CK_BranchProductPrices_BaselineRevision", "\"BaselineRevision\" >= 0 AND \"BaselineRevision\" <= \"Revision\" AND ((\"BaselineUnitPrice\" IS NULL AND \"BaselineUsd\" IS NULL AND \"BaselineRevision\" = 0) OR ((\"BaselineUnitPrice\" IS NOT NULL OR \"BaselineUsd\" IS NOT NULL) AND \"BaselineRevision\" > 0))");
 
-                            t.HasCheckConstraint("CK_BranchProductPrices_HasPrice", "\"BaselineUnitPrice\" IS NOT NULL OR \"MinimumSellingPrice\" IS NOT NULL");
+                            t.HasCheckConstraint("CK_BranchProductPrices_HasPrice", "\"BaselineUnitPrice\" IS NOT NULL OR \"MinimumSellingPrice\" IS NOT NULL OR \"BaselineUsd\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_BranchProductPrices_Minimum", "\"MinimumSellingPrice\" IS NULL OR \"MinimumSellingPrice\" >= 0");
 
@@ -1094,7 +1123,7 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.ToTable("BranchProductPriceHistory", null, t =>
                         {
-                            t.HasCheckConstraint("CK_BranchPriceHistory_HasNewPrice", "\"NewBaselineUnitPrice\" IS NOT NULL OR \"NewMinimumSellingPrice\" IS NOT NULL");
+                            t.HasCheckConstraint("CK_BranchPriceHistory_HasNewPrice", "\"NewBaselineUnitPrice\" IS NOT NULL OR \"NewMinimumSellingPrice\" IS NOT NULL OR \"BaselineUsd\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_BranchPriceHistory_Prices", "(\"OldBaselineUnitPrice\" IS NULL OR \"OldBaselineUnitPrice\" >= 0) AND (\"NewBaselineUnitPrice\" IS NULL OR \"NewBaselineUnitPrice\" >= 0) AND (\"OldMinimumSellingPrice\" IS NULL OR \"OldMinimumSellingPrice\" >= 0) AND (\"NewMinimumSellingPrice\" IS NULL OR \"NewMinimumSellingPrice\" >= 0)");
 
@@ -1375,6 +1404,19 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool?>("FinanceApproved")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("FinanceReviewReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("FinanceReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FinanceReviewerId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("InventoryLocationId")
                         .HasColumnType("uuid");
 
@@ -1463,7 +1505,7 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
 
-                    b.Property<decimal>("UnitCost")
+                    b.Property<decimal?>("UnitCost")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 

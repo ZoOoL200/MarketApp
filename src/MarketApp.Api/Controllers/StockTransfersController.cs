@@ -46,7 +46,7 @@ public class StockTransfersController : ControllerBase
             page,
             cancellationToken);
 
-        return Ok(result);
+        return User.IsInRole(AppRoles.Stakeholder)?Ok(new {items=result.Items.Select(Observer),result.TotalCount,result.PageNumber,result.PageSize,result.TotalPages,result.HasNextPage,result.HasPreviousPage}):Ok(result);
     }
 
     [HttpGet("{id:guid}")]
@@ -65,9 +65,10 @@ public class StockTransfersController : ControllerBase
             return NotFound();
         }
 
-        return Ok(transfer);
+        return User.IsInRole(AppRoles.Stakeholder)?Ok(Observer(transfer)):Ok(transfer);
     }
 
+    private static object Observer(StockTransferDto t)=>new {t.Id,t.Number,t.Status,t.WaitingFor,t.SourceLocationId,t.DestinationLocationId,t.SourceLocationName,t.DestinationLocationName,t.Notes,t.CreatedAtUtc,t.ShippedAtUtc,t.ReceivedAtUtc,t.ReturnReason,t.ReturnRequestedAtUtc,t.ReturnedAtUtc,lines=t.Lines.Select(l=>new {l.Id,l.LineNumber,l.ProductId,l.Quantity})};
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",
@@ -91,7 +92,7 @@ public class StockTransfersController : ControllerBase
         return CreatedAtAction(
             nameof(GetById),
             new { id = transfer.Id },
-            transfer);
+            await _accessService.GetByIdAsync(User,transfer.Id,cancellationToken) ?? transfer);
     }
 
     [HttpPost("{id:guid}/ship")]

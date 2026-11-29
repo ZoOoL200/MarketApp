@@ -85,13 +85,18 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
         await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var now = DateTime.UtcNow;
-        var rate = await UsdPriceMath.ActiveRateAsync(_unitOfWork, cancellationToken);
-        bool usd = request.InputCurrency == "USD";
-        if (usd && rate is null)
-            return Failure(PurchaseInvoiceResultStatus.Conflict, "يلزم تفعيل التسعير بالدولار واعتماد سعر الصرف لدى المالية قبل حفظ الفاتورة.");
-        bool today = request.InvoiceDate == DateOnly.FromDateTime(now);
-        if (rate is not null && request.InvoiceDate > DateOnly.FromDateTime(now))
-            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً (UTC).");
+        var today = DateOnly.FromDateTime(now);
+        if (request.InvoiceDate > today)
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً.");
+        // USD is the supplier cost. The optional local bookkeeping value uses the
+        // last approval available at entry (or by the end of a historical invoice day).
+        var cutoff = request.InvoiceDate == today ? now : request.InvoiceDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddTicks(-1);
+        var rates = await _unitOfWork.ExchangeRates.GetPageAsync(1, 1, q => q.OrderByDescending(r => r.ApprovedAtUtc).ThenByDescending(r => r.Version),
+            r => r.ApprovedAtUtc <= cutoff, cancellationToken: cancellationToken);
+        var rate = rates.Items.FirstOrDefault();
+        if (rate is not null && request.Lines.Any(l => l.UnitCost * rate.SdgPerUsd > UsdPriceMath.MaximumLocalPrice ||
+            (l.UnitCost > 0 && decimal.Round(l.UnitCost * rate.SdgPerUsd, 4, MidpointRounding.AwayFromZero) == 0)))
+            rate = null; // keep USD intact if no representable local projection exists
         var id = Guid.NewGuid();
 
         var invoice = new PurchaseInvoice
@@ -120,9 +125,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 LineNumber = index + 1,
                 ProductId = line.ProductId,
                 Quantity = line.Quantity,
-                EnteredUsd = usd ? line.UnitCost : null,
-                // Historical USD drafts cannot post until finance sets their actual local cost.
-                UnitCost = !usd ? line.UnitCost : today ? UsdPriceMath.ToSdg(line.UnitCost, rate!.SdgPerUsd) : 0m
+                EnteredUsd = line.UnitCost,
+                UnitCost = rate is null ? null : UsdPriceMath.ToSdg(line.UnitCost, rate.SdgPerUsd)
             });
         }
 
@@ -135,7 +139,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             return referenceError;
         }
 
-        if (rate is not null && invoice.InvoiceDate == DateOnly.FromDateTime(now))
+        if (rate is not null)
             invoice.CurrencySnapshot = PurchaseCurrencyCapture.Create(invoice, rate.SdgPerUsd,
                 PurchaseRateSource.CurrentApproved, now, exchangeRateId: rate.Id);
 
@@ -185,8 +189,9 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         if (invoice is null) return Failure(PurchaseInvoiceResultStatus.NotFound, "Purchase invoice was not found.");
         if (invoice.Status is PurchaseInvoiceStatus.Posted or PurchaseInvoiceStatus.Received) return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
         if (invoice.Status != PurchaseInvoiceStatus.Draft || invoice.Lines.Count == 0) return Failure(PurchaseInvoiceResultStatus.Conflict, "Only nonempty drafts may be submitted.");
-        if (invoice.RequiresCurrencySnapshot && invoice.CurrencySnapshot is null)
-            return Failure(PurchaseInvoiceResultStatus.Conflict, "الفاتورة السابقة تنتظر اعتماد سعر الصرف الفعلي من المالك أو مسؤول المالية.");
+        if (invoice.FinanceApproved != true)
+            return Failure(PurchaseInvoiceResultStatus.Conflict, invoice.FinanceApproved == false
+                ? "أعادت المالية هذه الفاتورة. سجّل فاتورة مصححة بعد مراجعة السبب." : "تنتظر الفاتورة موافقة مسؤول المالية.");
         var error = await ValidateReferencesAsync(invoice, cancellationToken);
         if (error is not null) return error;
         invoice.Status = PurchaseInvoiceStatus.Posted;
@@ -230,8 +235,6 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 "Only submitted purchase invoices can be received.");
         }
 
-        if (invoice.RequiresCurrencySnapshot && invoice.CurrencySnapshot is null)
-            return Failure(PurchaseInvoiceResultStatus.Conflict, "لم يعتمد سعر صرف الفاتورة بعد.");
         if (invoice.Lines.Count == 0)
         {
             return Failure(
@@ -289,7 +292,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                     cancellationToken);
             }
             await StockCostAccounting.ReceiveAsync(_unitOfWork, balance, receivedQuantity,
-                group.Sum(l => l.Quantity * l.UnitCost) / receivedQuantity,
+                invoice.CurrencySnapshot is null && group.Any(l => l.EnteredUsd.HasValue) ? null : group.Sum(l => l.Quantity * l.UnitCost) / receivedQuantity,
                 $"Purchase receipt {invoice.Number}", cancellationToken);
         }
 
@@ -439,7 +442,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
     private static PurchaseInvoiceDto ToDto(PurchaseInvoice invoice)
     {
-        bool pendingUsd = invoice.RequiresCurrencySnapshot && invoice.CurrencySnapshot is null
+        bool pendingUsd = invoice.CurrencySnapshot is null
             && invoice.Lines.Any(l => l.EnteredUsd.HasValue);
         var lines = invoice.Lines
             .OrderBy(l => l.LineNumber)
@@ -465,7 +468,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             invoice.PostedAtUtc,
             pendingUsd ? null : lines.Sum(l => l.LineAmount),
             lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId,
-            CurrencyStatus = !invoice.RequiresCurrencySnapshot ? "LegacySdg" : invoice.CurrencySnapshot is null ? "PendingApproval" : "Captured" };
+            FinanceApproved = invoice.FinanceApproved, FinanceReviewReason = invoice.FinanceReviewReason,
+            CurrencyStatus = invoice.CurrencySnapshot is not null ? "Captured" : pendingUsd ? "UsdOnly" : "LegacySdg" };
     }
 
     private static PurchaseInvoiceResult Failure(

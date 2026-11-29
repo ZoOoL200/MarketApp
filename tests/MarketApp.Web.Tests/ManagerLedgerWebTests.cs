@@ -2,7 +2,7 @@ using MarketApp.Web.Components.Pages;
 namespace MarketApp.Web.Tests;
 public sealed partial class PortalWebTests
 {
-    [Theory][InlineData("BranchManager",false)][InlineData("FinanceManager",true)][InlineData("Stakeholder",true)]
+    [Theory][InlineData("BranchManager",false)][InlineData("FinanceManager",true)]
     public async Task Ledger_shows_balance_but_only_finance_and_owner_can_manage(string role,bool canManage)
     {
         var branch=Guid.NewGuid();var manager=Guid.NewGuid();

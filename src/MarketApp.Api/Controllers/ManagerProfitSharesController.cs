@@ -2,7 +2,7 @@ using MarketApp.Application.Common.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace MarketApp.Api.Controllers;
-[ApiController, Route("api/branches/{branchId:guid}/manager-profit-shares"), Authorize(Roles = AppRoles.Stakeholder)]
+[ApiController, Route("api/branches/{branchId:guid}/manager-profit-shares"), Authorize(Policy="AuthenticatedUser", Roles=AppRoles.FinanceManager)]
 public sealed class ManagerProfitSharesController : ControllerBase
 {
     [HttpGet, HttpPost, ProducesResponseType(typeof(ProblemDetails), 410)]

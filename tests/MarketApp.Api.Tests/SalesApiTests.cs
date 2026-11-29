@@ -144,6 +144,7 @@ public sealed partial class SalesApiTests : IDisposable
         {
             app.UseExceptionHandler(); app.UseRouting(); app.UseCors("ManagerWeb"); app.UseRateLimiter(); app.UseAuthentication();
             app.UseWhen(context => context.Request.Headers.ContainsKey("Authorization"), branch => branch.UseMiddleware<IdentitySessionMiddleware>());
+            app.UseMiddleware<OwnerObserverMiddleware>();
             app.UseAuthorization();
             app.UseEndpoints(e => { e.MapControllers(); e.MapOpenApi().RequireAuthorization(); e.MapMarketHealth(); });
         })).Start();

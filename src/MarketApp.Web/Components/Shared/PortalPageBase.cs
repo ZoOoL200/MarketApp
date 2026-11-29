@@ -30,7 +30,7 @@ public abstract class PortalPageBase:ComponentBase,IDisposable
         finally{Busy=false;}
     }
     private readonly Dictionary<Guid,string> _productNames=[];
-    protected string ProductName(Guid id)=>_productNames.GetValueOrDefault(id,id.ToString());
+    protected string ProductName(Guid id)=>_productNames.GetValueOrDefault(id,"اسم المنتج غير متاح");
     protected async Task ReadProductNames(IEnumerable<Guid> ids)
     {
         foreach(var id in ids.Distinct().Where(id=>!_productNames.ContainsKey(id)))

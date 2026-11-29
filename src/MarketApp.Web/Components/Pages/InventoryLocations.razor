@@ -24,7 +24,7 @@
     <header class="products-heading">
         <div>
             <p class="market-eyebrow">إدارة المخزون</p>
-            <h1>مواقع المخزون</h1>
+            <h1>المخازن ومواقع التخزين</h1>
             <p class="market-muted">
                 إدارة المخازن المركزية ومواقع التخزين التابعة للفروع.
             </p>
@@ -38,12 +38,12 @@
                 تحديث
             </button>
 
-            <button type="button"
+            <AuthorizeView Roles="WarehouseOperator,BranchManager"><button type="button"
                     class="market-button"
                     disabled="@(_busy || !_loaded || _showForm)"
                     @onclick="StartCreate">
-                إضافة موقع
-            </button>
+                إضافة مخزن
+            </button></AuthorizeView>
         </div>
     </header>
 
@@ -72,11 +72,11 @@
 
     @if (_showForm && _loaded)
     {
-        <section class="supplier-editor"
+        <section data-focus-on-open class="supplier-editor"
                  aria-labelledby="location-editor-title">
 
             <h2 id="location-editor-title">
-                @(_editingId.HasValue ? "تعديل الموقع" : "إضافة موقع")
+                @(_editingId.HasValue ? "تعديل الموقع" : "إضافة مخزن")
             </h2>
 
             <EditForm Model="@_model"
@@ -328,12 +328,12 @@
                             </div>
                         </dl>
 
-                        <button type="button"
+                        <AuthorizeView Roles="WarehouseOperator,BranchManager"><button type="button"
                                 class="market-button market-button-secondary"
                                 disabled="@(_busy || _showForm)"
                                 @onclick="() => StartEdit(location)">
                             تعديل البيانات والحالة
-                        </button>
+                        </button></AuthorizeView>
                     </article>
                 }
             </div>
@@ -417,7 +417,7 @@
     protected override async Task OnInitializedAsync()
     {
         var permissions = (await AuthenticationState.GetAuthenticationStateAsync()).User;
-        _canCentral = permissions.IsInRole("Stakeholder") || permissions.IsInRole("WarehouseOperator");
+        _canCentral = permissions.IsInRole("WarehouseOperator");
         var state = await AuthenticationState.GetAuthenticationStateAsync();
 
         _sessionKey = state.User
