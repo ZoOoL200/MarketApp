@@ -49,6 +49,13 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(UsdUrl+"/activate",ActivationRequest(p))).StatusCode);
         p=await UsdPreview();Assert.False(p.CanActivate);Assert.NotNull(p.Rows.Single().Issue);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(UsdUrl+"/activate",ActivationRequest(p))).StatusCode);
+        var row = p.Rows.Single();
+        var correction = new EditUsdPriceDto { BaselineUsd = .05m, MinimumUsd = .08m,
+            ExpectedRevision = row.Revision, ExchangeRateId = p.ExchangeRateId, Reason = "Repair legacy floor" };
+        Assert.Equal(HttpStatusCode.OK, (await _client.PutAsJsonAsync(UsdUrl + "/prices/" + row.Id, correction)).StatusCode);
+        var corrected = await UsdPreview();
+        Assert.True(corrected.CanActivate);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync(UsdUrl + "/activate", ActivationRequest(corrected))).StatusCode);
     }
     [Theory][InlineData("BranchManager")][InlineData("Seller")][InlineData("SystemAuditor")][InlineData("SystemAdmin")]
     public async Task Usd_values_are_private_to_financial_roles(string role)
@@ -150,13 +157,58 @@ public sealed partial class SalesApiTests
             var auditor=new Microsoft.AspNetCore.Identity.IdentityRole<Guid>{Id=Guid.NewGuid(),Name=AppRoles.SystemAuditor,NormalizedName="SYSTEMAUDITOR"};
             db.Roles.AddRange(finance,auditor);db.UserRoles.AddRange(new(){UserId=_owner,RoleId=finance.Id},new(){UserId=_otherSeller,RoleId=auditor.Id});await db.SaveChangesAsync();
         }
-        var p=await ActivateUsd();Role(AppRoles.FinanceManager,_owner);
-        Assert.Equal(HttpStatusCode.Conflict,(await _client.PutAsJsonAsync(Base+$"/product-prices/{_product}/minimum-selling-price",new UpdateBranchPriceDto{Price=90,ExpectedRevision=p.Rows.Single().Revision,Reason="Test floor alert"})).StatusCode);
+        var p = await ActivateUsd();
+        var row = p.Rows.Single();
+        var belowFloor = new EditUsdPriceDto { BaselineUsd = row.BaselineUsd, MinimumUsd = .045m,
+            ExpectedRevision = row.Revision, ExchangeRateId = p.ExchangeRateId, Reason = "Test floor alert" };
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PutAsJsonAsync(UsdUrl + "/prices/" + row.Id, belowFloor)).StatusCode);
         await using var final=NewDb();var audit=await final.AuditEvents.SingleAsync(x=>x.EntityType=="PriceProtection");var outbox=await final.NotificationOutbox.SingleAsync(x=>x.AuditEventId==audit.Id);
         await MarketApp.Infrastructure.Monitoring.NotificationDispatcher.DispatchAsync(final,outbox.Id);
         var notices=await final.UserNotifications.Where(x=>x.AuditEventId==audit.Id).ToListAsync();
         Assert.Equal("/usd-pricing",notices.Single(x=>x.UserId==_owner).Link);Assert.Equal("/audit",notices.Single(x=>x.UserId==_otherSeller).Link);Assert.Equal("/pricing",notices.Single(x=>x.UserId==_manager).Link);
     }
+    [Fact]
+    public async Task Usd_first_branch_price_requires_finance_and_current_rate_and_records_one_revision()
+    {
+        var preview = await ActivateUsd();
+        var url = $"{UsdUrl}/branches/{_otherBranch}/products/{_product}";
+        var edit = new EditUsdPriceDto { BaselineUsd = 2, MinimumUsd = 3, ExchangeRateId = Guid.NewGuid(),
+            ExpectedRevision = 0, Reason = "Initial branch price" };
+        Role(AppRoles.BranchManager, _manager);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync(url, edit)).StatusCode);
+        Role(AppRoles.FinanceManager, _owner);
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(url, edit)).StatusCode);
+        edit.ExchangeRateId = preview.ExchangeRateId;
+        var response = await _client.PostAsJsonAsync(url, edit);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var row = (await response.Content.ReadFromJsonAsync<UsdPriceRow>())!;
+        Assert.Equal(1, row.Revision);
+        Assert.Equal(4000m, row.BaselineSdg);
+        Assert.Equal(6000m, row.MinimumSdg);
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(url, edit)).StatusCode);
+        await using var db = NewDb();
+        var history = await db.BranchProductPriceHistories.SingleAsync(x => x.BranchProductPriceId == row.Id);
+        Assert.Equal(preview.ExchangeRateId, history.ExchangeRateId);
+        Assert.Equal(3m, history.MinimumSellingUsd);
+        Assert.Null(history.OldMinimumSellingPrice);
+    }
+
+    [Theory]
+    [InlineData("baseline")]
+    [InlineData("minimum-selling-price")]
+    public async Task Usd_legacy_local_writes_are_retired(string field)
+    {
+        Role(AppRoles.FinanceManager, _owner);
+        var path = $"{Base}/product-prices/{_product}";
+        var response = await _client.PutAsJsonAsync($"{path}/{field}",
+            new UpdateBranchPriceDto { Price = 200, ExpectedRevision = 1, Reason = "Legacy local input" });
+        Assert.Equal(HttpStatusCode.Gone, response.StatusCode);
+        Role(AppRoles.BranchManager, _manager);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync(path)).StatusCode);
+        await using var db = NewDb();
+        Assert.Equal(1, (await db.BranchProductPrices.SingleAsync()).Revision);
+    }
+
     [PostgresFact]public async Task Usd_concurrent_activations_commit_only_once()
     {
         Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest());var p=await UsdPreview();

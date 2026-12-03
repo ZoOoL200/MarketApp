@@ -1,0 +1,225 @@
+<Window x:Class="MarketApp.Cashier.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="ماركت | الكاشير" Width="1250" Height="780" MinWidth="850" MinHeight="600"
+ WindowState="Maximized" WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
+ Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource InkBrush}"
+ FontFamily="Segoe UI" FontSize="14" PreviewKeyDown="WindowKey">
+ <Window.Resources>
+  <Style x:Key="Panel" TargetType="Border">
+   <Setter Property="CornerRadius" Value="12"/><Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/><Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Padding" Value="14"/>
+  </Style>
+  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Padding" Value="11,5"/><Setter Property="Margin" Value="2"/><Setter Property="MinHeight" Value="30"/>
+  </Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="MinHeight" Value="44"/><Setter Property="Margin" Value="0,2"/><Setter Property="Padding" Value="10,4"/>
+   <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border x:Name="NavFace" Padding="{TemplateBinding Padding}" CornerRadius="4" Background="Transparent" BorderBrush="Transparent" BorderThickness="3,1,1,1">
+     <ContentPresenter VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="NavFace" Property="Background" Value="{DynamicResource TintBrush}"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="NavFace" Property="Background" Value="{DynamicResource TintBrush}"/><Setter Property="FontWeight" Value="Bold"/><Setter TargetName="NavFace" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="NavFace" Property="BorderBrush" Value="{DynamicResource InkBrush}"/></Trigger>
+    </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="MainAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="{DynamicResource AccentBrush}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+    </Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".9"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".55"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="White"/><Setter TargetName="Face" Property="BorderThickness" Value="2"/></Trigger>
+    </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+   <Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="MinHeight" Value="35"/>
+  </Style>
+  <Style x:Key="TitleText" TargetType="TextBlock"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style x:Key="HintText" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/><Setter Property="FontSize" Value="12"/></Style>
+  <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Setter Property="Padding" Value="8,4"/></Style>
+ </Window.Resources>
+ <DockPanel Margin="14,10">
+  <Border DockPanel.Dock="Top" Background="#17274A" CornerRadius="12" Padding="16,6">
+   <DockPanel LastChildFill="True">
+    <Border DockPanel.Dock="Right" Background="{DynamicResource TintBrush}" Padding="9" CornerRadius="8" Margin="0,0,0,0">
+     <Path Width="22" Height="22" Stretch="Uniform" Stroke="{DynamicResource FocusBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"
+       Data="M2,4 L4,2 17,2 20,8 20,10 2,10 Z M4,10 L4,20 18,20 18,10 M7,20 L7,14 12,14 12,20"/>
+    </Border>
+    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Content="المظهر" ToolTip="تبديل المظهر الفاتح والداكن" Click="ThemeClick"/>
+     <Button x:Name="Logout" Visibility="Collapsed" Content="خروج" Click="LogoutClick"/>
+    </StackPanel>
+    <StackPanel VerticalAlignment="Center" Margin="10,0"><TextBlock Text="ماركت · نقطة البيع" Foreground="White" FontWeight="Bold" FontSize="20"/>
+     <TextBlock x:Name="Operator" Foreground="#E4EBFF" Text="تسجيل دخول البائع"/></StackPanel>
+   </DockPanel>
+  </Border>
+  <TextBlock x:Name="Status" DockPanel.Dock="Bottom" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"
+   Foreground="{DynamicResource InkBrush}" Margin="4,6,4,0"/>
+  <Grid x:Name="Forms" Margin="0,10,0,0">
+   <Border x:Name="LoginPanel" Style="{StaticResource Panel}" Width="380" Padding="30" VerticalAlignment="Center">
+    <StackPanel><TextBlock Text="دخول البائع" Style="{StaticResource TitleText}" Margin="0,0,0,16"/>
+     <DockPanel Margin="0,0,0,12">
+      <Button DockPanel.Dock="Left" Content="تغيير الخادم" Click="ServerClick"/>
+      <StackPanel VerticalAlignment="Center"><TextBlock Text="خادم المبيعات" Style="{StaticResource HintText}"/>
+       <TextBlock x:Name="ServerAddress" FlowDirection="LeftToRight" HorizontalAlignment="Right"
+         TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+      </StackPanel>
+     </DockPanel>
+     <TextBlock Text="اسم المستخدم"/><TextBox AutomationProperties.Name="اسم المستخدم" x:Name="Username" FlowDirection="LeftToRight"/>
+     <TextBlock Text="كلمة المرور" Margin="0,10,0,0"/><PasswordBox x:Name="Password" AutomationProperties.Name="كلمة المرور" Padding="8,5" KeyDown="PasswordKey"/>
+     <Button x:Name="LoginAction" Content="تسجيل الدخول" Click="LoginClick" Style="{StaticResource MainAction}" Margin="0,20,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border x:Name="ScopePanel" Visibility="Collapsed" Width="380" Padding="30" VerticalAlignment="Center" Style="{StaticResource Panel}">
+    <StackPanel><TextBlock Text="فتح نقطة البيع" Style="{StaticResource TitleText}" Margin="0,0,0,16"/>
+     <TextBlock Text="الفرع"/><ComboBox x:Name="Branches" DisplayMemberPath="Name" SelectionChanged="BranchChanged"/>
+     <TextBlock Text="الموقع المفضّل للصرف" Margin="0,12,0,0"/><ComboBox x:Name="Locations" DisplayMemberPath="Name"/>
+     <Button x:Name="OpenAction" Content="بدء البيع" Click="OpenClick" Style="{StaticResource MainAction}" Margin="0,20,0,0"/>
+    </StackPanel>
+   </Border>
+   <Grid x:Name="SalePanel" Visibility="Collapsed">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Style="{StaticResource Panel}" Padding="8" Margin="0,0,8,0">
+     <StackPanel>
+      <RadioButton x:Name="SaleNav" Content="عملية بيع جديدة" Click="NavigateClick"/>
+      <RadioButton x:Name="HistoryNav" Content="سجل المبيعات" Click="NavigateClick"/>
+      <RadioButton x:Name="QueueNav" Content="فواتير المزامنة" Click="NavigateClick"/>
+      <RadioButton x:Name="ReturnsNav" Content="المرتجعات" Visibility="Collapsed" Click="NavigateClick"/>
+     </StackPanel>
+    </Border>
+    <Grid Grid.Column="1" x:Name="CheckoutPane">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*" MinWidth="249"/></Grid.ColumnDefinitions>
+    <Border Style="{StaticResource Panel}">
+     <DockPanel x:Name="CatalogPanel">
+      <StackPanel DockPanel.Dock="Top">
+       <DockPanel><Button DockPanel.Dock="Left" x:Name="Refresh" Click="RefreshClick" Content="تحديث الرصيد"/>
+        <TextBlock Text="عملية بيع جديدة" Style="{StaticResource TitleText}" VerticalAlignment="Center"/></DockPanel>
+       <Border Background="{DynamicResource TintBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="8,4" Margin="0,4,0,5">
+        <DockPanel><TextBlock DockPanel.Dock="Left" Text="F2" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0"/>
+         <TextBlock DockPanel.Dock="Right" Text="مسح / بحث" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+         <TextBox x:Name="Search" MaxLength="200" FlowDirection="LeftToRight" TextChanged="SearchChanged" KeyDown="SearchKey"
+          AutomationProperties.Name="مسح الباركود أو البحث بالاسم أو SKU" ToolTip="امسح الباركود أو اكتب SKU واضغط Enter لإضافة قطعة. للبحث اكتب اسم المنتج."/></DockPanel>
+       </Border>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Bottom">
+       <DockPanel Margin="0,3"><StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+        <Button x:Name="Prev" Content="السابق" Click="PrevClick"/><Button x:Name="Next" Content="التالي" Click="NextClick"/>
+       </StackPanel><TextBlock x:Name="PageNote" Style="{StaticResource HintText}" VerticalAlignment="Center"/></DockPanel>
+       <Border Background="{DynamicResource TintBrush}" CornerRadius="8" Padding="7" >
+        <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding SelectedItem, ElementName=Products}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+        <StackPanel><TextBlock x:Name="PriceHint" TextWrapping="Wrap"/>
+         <TextBlock x:Name="EditorError" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource ErrorBrush}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+         <WrapPanel VerticalAlignment="Center">
+          <TextBlock Text="الكمية" Margin="4" VerticalAlignment="Center"/><TextBox Width="55" x:Name="Quantity" AutomationProperties.Name="الكمية" Text="1" KeyDown="EditorKey" TextChanged="DraftChanged"/>
+          <TextBlock Text="السعر · ج.س" Margin="4" VerticalAlignment="Center"/><TextBox Width="86" x:Name="Price" AutomationProperties.Name="السعر بالجنيه السوداني" KeyDown="EditorKey" TextChanged="DraftChanged"/>
+          <Button Content="إضافة / تحديث" Click="AddClick"/><Button x:Name="PrintLabel" Content="طباعة الباركود" Click="PrintLabelClick" IsEnabled="False"/>
+          <Button x:Name="UndoEdit" Content="تراجع" Click="UndoClick" Visibility="Collapsed"/>
+         </WrapPanel>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+      <ListBox x:Name="Products" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+       SelectionChanged="ProductChanged" ScrollViewer.VerticalScrollBarVisibility="Auto">
+       <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0,1"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+         <Border x:Name="Tile" CornerRadius="6" Padding="6,5" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource CardBrush}">
+          <ContentPresenter HorizontalAlignment="Stretch"/></Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource TintBrush}"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource TintBrush}"/><Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource InkBrush}"/></Trigger>
+         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+       </Style></ListBox.ItemContainerStyle>
+       <ListBox.ItemTemplate><DataTemplate><Grid TextElement.Foreground="{DynamicResource InkBrush}">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MaxWidth="137"/></Grid.ColumnDefinitions>
+         <Border CornerRadius="5" Height="39" Background="{DynamicResource TintBrush}" VerticalAlignment="Top">
+          <Grid><Path Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.4"
+           Data="M2,6 L12,1 22,6 22,18 12,23 2,18 Z M2,6 L12,11 22,6 M12,11 L12,23">
+           <Path.Style><Style TargetType="Path"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Photo}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Path.Style></Path>
+           <Image Stretch="Uniform" Source="{Binding Photo}"/></Grid>
+         </Border>
+         <StackPanel Grid.Column="1" Margin="8,0">
+          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+          <TextBlock Text="{Binding InventoryLabel}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+         </StackPanel>
+         <StackPanel Grid.Column="2"><TextBlock Text="{Binding PriceLabel}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Data.Sku}" Style="{StaticResource HintText}" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis" ToolTip="{Binding Data.Sku}"/>
+         </StackPanel>
+        </Grid></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+     </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Style="{StaticResource Panel}">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top">
+       <DockPanel><TextBlock x:Name="BasketCount" DockPanel.Dock="Left" Style="{StaticResource HintText}" VerticalAlignment="Center"/>
+        <TextBlock Text="الفاتورة الحالية" Style="{StaticResource TitleText}"/></DockPanel>
+       <WrapPanel Margin="0,3"><Button x:Name="EditLine" Content="تعديل الصنف" Click="EditClick"/><Button x:Name="SplitLine" Content="توزيع الصرف" Click="SplitClick"/><Button x:Name="RemoveLine" Content="إزالة" Click="RemoveClick"/></WrapPanel>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+       <Border CornerRadius="8" Background="{DynamicResource TintBrush}" Padding="9,5"><DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal"><TextBlock x:Name="Total" FontSize="23" FontWeight="Bold" VerticalAlignment="Center"/>
+         <TextBlock Text="ج.س" Margin="5,0" Style="{StaticResource HintText}" VerticalAlignment="Center"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="إجمالي الفاتورة" FontWeight="SemiBold"/>
+         <TextBlock x:Name="ModeNote" Style="{StaticResource HintText}" TextWrapping="Wrap"/></StackPanel>
+       </DockPanel></Border>
+       <Button x:Name="Confirm" Content="تأكيد البيع" Click="ConfirmClick" Style="{StaticResource MainAction}" Margin="0,5,0,2"/>
+       <WrapPanel><Button x:Name="ModeButton" Content="البيع دون اتصال" Click="ModeClick"/>
+        <Button x:Name="PrintLast" Content="طباعة آخر إيصال" Click="PrintLastClick" IsEnabled="False"/></WrapPanel>
+      </StackPanel>
+      <Grid><ListBox x:Name="Basket" SelectionChanged="BasketSelectionChanged" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+       <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="4,3">
+        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+        <DockPanel><TextBlock DockPanel.Dock="Left" Text="{Binding AmountLabel}" FontWeight="Bold"/>
+         <TextBlock Text="{Binding QuantityPrice}"/></DockPanel>
+        <TextBlock Text="{Binding Distribution}" FontSize="12" TextWrapping="Wrap"/>
+       </StackPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox><TextBlock x:Name="EmptyBasket" Text="امسح أول منتج لبدء الفاتورة" IsHitTestVisible="False" Style="{StaticResource HintText}" VerticalAlignment="Center" HorizontalAlignment="Center"/></Grid>
+     </DockPanel>
+    </Border>
+    </Grid>
+    <Border x:Name="HistoryPane" Visibility="Collapsed" Grid.Column="1" Style="{StaticResource Panel}">
+     <DockPanel><WrapPanel DockPanel.Dock="Top" Margin="0,0,0,3">
+       <TextBlock x:Name="RegisterHeading" VerticalAlignment="Center" FontWeight="SemiBold" Margin="2,0,6,0" Text="مبيعاتي اليوم" ToolTip="يوم البيع بتوقيت السودان"/>
+       <StackPanel x:Name="RegisterDayTools" Orientation="Horizontal">
+        <DatePicker x:Name="RegisterDate" Width="133" Language="en-GB" SelectedDateChanged="RegisterDateChanged" VerticalAlignment="Center" AutomationProperties.Name="تاريخ المبيعات بتوقيت السودان"/>
+        <Button Click="TodayClick" Content="اليوم"/>
+       </StackPanel>
+       <Button x:Name="SyncQueue" Content="مزامنة الآن" Click="SyncClick"/>
+       <Button x:Name="ExportQueue" Content="تصدير للمراجعة" Click="ExportClick" Visibility="Collapsed"/>
+       <TextBox x:Name="ReceiptSearch" Width="136" Margin="6,2,0,2" MaxLength="100" FlowDirection="LeftToRight" ToolTip="رقم الفاتورة أو مرجع الإيصال المؤقت" AutomationProperties.Name="رقم الإيصال"/>
+       <Button Content="بحث وطباعة" Click="FindReceiptClick"/>
+      </WrapPanel>
+      <Grid><DataGrid x:Name="TodaySales" SelectionChanged="RegisterSelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource LineBrush}" BorderThickness="0">
+       <DataGrid.Columns><DataGridTextColumn Header="وقت البيع" Binding="{Binding Time}" Width="*"/>
+        <DataGridTextColumn Header="الفاتورة" Binding="{Binding Number}" Width="2*"/>
+        <DataGridTextColumn Header="الإجمالي · ج.س" Binding="{Binding Total,StringFormat=N2}" Width="*"/>
+        <DataGridTextColumn Header="مصدر البيع" Binding="{Binding Channel}" Width="*"/>
+        <DataGridTemplateColumn Header="الإيصال" Width="Auto"><DataGridTemplateColumn.CellTemplate>
+         <DataTemplate><Button Content="طباعة" Click="PrintRegisterClick" AutomationProperties.Name="طباعة إيصال الفاتورة"/></DataTemplate>
+        </DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn></DataGrid.Columns>
+      </DataGrid><TextBlock x:Name="EmptyRegister" IsHitTestVisible="False" Margin="0,24,0,0" Style="{StaticResource HintText}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></DockPanel>
+    </Border>
+    <Border x:Name="ReturnsPane" Visibility="Collapsed" Grid.Column="1" Style="{StaticResource Panel}">
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Top" Text="المرتجعات المسجلة" Style="{StaticResource TitleText}"/>
+      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+       <Button x:Name="PreviousReturns" Content="السابق" Click="ReturnPageClick"/>
+       <Button x:Name="NextReturns" Content="التالي" Click="ReturnPageClick"/>
+      </StackPanel>
+      <DataGrid x:Name="ReturnsGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" HeadersVisibility="Column">
+       <DataGrid.Columns>
+        <DataGridTextColumn Header="رقم الإرجاع" Binding="{Binding Number}" Width="2*"/>
+        <DataGridTextColumn Header="تاريخ الإرجاع" Binding="{Binding Date}" Width="*"/>
+        <DataGridTextColumn Header="المبلغ · ج.س" Binding="{Binding Refund,StringFormat=N2}" Width="*"/>
+       </DataGrid.Columns>
+      </DataGrid>
+     </DockPanel>
+    </Border>
+   </Grid>
+  </Grid>
+ </DockPanel>
+</Window>

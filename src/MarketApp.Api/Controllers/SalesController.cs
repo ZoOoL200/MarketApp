@@ -65,7 +65,23 @@ public sealed class SalesController(ISalesService service, ISalesQueries queries
         var result = await service.SyncAsync(branchId, request.OriginalSellerUserId, request.Submission, ct, Actor);
         return result.AlreadyProcessed ? Ok(result.Sale) : CreatedAtAction(nameof(Get), new { branchId, saleId = result.Sale.Id }, result.Sale);
     }
-    private static object Observer(SaleDto s)=>new{s.Id,s.Number,s.ClientSaleId,s.BranchId,s.InventoryLocationId,s.SoldByUserId,s.SoldAtUtc,s.CreatedAtUtc,s.Notes,s.IsOffline,s.ReconciledAtUtc,lines=s.Lines.Select(l=>new{l.Id,l.ProductId,l.ProductName,l.Sku,l.Quantity,l.ReturnedQuantity})};
+    private static object Observer(SaleDto s)=>new{s.Id,s.Number,s.ClientSaleId,s.BranchId,s.InventoryLocationId,s.SoldByUserId,s.SoldAtUtc,s.CreatedAtUtc,s.Notes,s.IsOffline,s.ReconciledAtUtc,lines=s.Lines.Select(l=>new{l.Id,l.ProductId,l.ProductName,l.Sku,l.Quantity,l.ReturnedQuantity,l.SourceLocationId,l.SourceLocationName})};
+    [HttpGet("sales/register-today"), Authorize(Policy="AuthenticatedUser", Roles=AppRoles.Seller)]
+    public async Task<IActionResult> RegisterToday(Guid branchId, [FromQuery] PageQuery page, [FromQuery] DateOnly? day, CancellationToken ct)
+    {
+        if (!await access.CanAccessAsync(User, branchId, ct)) return Forbid();
+        return Ok(await queries.RegisterDayAsync(branchId, Actor, day, page, ct));
+    }
+    [HttpGet("sales/register-receipt"), Authorize(Roles = AppRoles.Seller)]
+    [ProducesResponseType(typeof(SaleDto), 200)]
+    public async Task<IActionResult> RegisterReceipt(Guid branchId, [FromQuery] string number, CancellationToken ct)
+    {
+        if (!await access.CanAccessAsync(User, branchId, ct)) return Forbid();
+        if (string.IsNullOrWhiteSpace(number) || number.Length > 100) return BadRequest();
+        var sale = await queries.RegisterReceiptAsync(branchId, Actor, number.Trim(), ct);
+        return sale is null ? NotFound() : Ok(sale);
+    }
+
     [HttpGet("sales")]
     [ProducesResponseType(typeof(PagedResult<SaleDto>), 200)]
     public async Task<IActionResult> List(Guid branchId, [FromQuery] PageQuery page, CancellationToken ct)

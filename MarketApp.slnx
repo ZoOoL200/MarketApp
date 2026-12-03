@@ -1,5 +1,7 @@
 <Solution>
-  <Folder Name="/src/" />
+  <Folder Name="/src/">
+    <Project Path="src/MarketApp.Cashier/MarketApp.Cashier.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MarketApp.Web.Tests/MarketApp.Web.Tests.csproj" />
   </Folder>

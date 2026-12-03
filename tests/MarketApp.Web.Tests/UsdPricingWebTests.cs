@@ -18,6 +18,21 @@ public sealed partial class PortalWebTests
         var html=await RenderScope<UsdPricing>(stub,["FinanceManager"]);
         Assert.Contains("البيع أقل من الأساس",html);Assert.Contains("لا يحددان نطاق التحويل",html);Assert.Contains("اعتماد التحويل مرة واحدة",html);Assert.Contains("disabled",html);
     }
+    [Fact]
+    public async Task Usd_active_empty_catalog_offers_first_branch_price_without_existing_rows()
+    {
+        using var stub = new ApiStub { Respond = request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            return request.RequestUri!.AbsolutePath.EndsWith("/status")
+                ? (object)new UsdActivationStatus(true, null)
+                : new UsdActivationPreview(true, Guid.NewGuid(), 2000, new string('A', 64), [], false);
+        } };
+        var html = await RenderScope<UsdPricing>(stub, ["FinanceManager"]);
+        Assert.Contains("تسعير منتج في فرع", html);
+        Assert.Contains("لا توجد أسعار مطابقة", html);
+    }
+
     [Fact]public async Task Exchange_page_warns_that_new_rate_changes_future_selling_prices_after_activation()
     {
         using var stub=new ApiStub{Respond=r=>r.RequestUri!.AbsolutePath.EndsWith("/current")?(object)new CurrentExchangeRateDto(1,null,true):new{items=Array.Empty<object>(),totalCount=0,pageNumber=1,pageSize=25}};

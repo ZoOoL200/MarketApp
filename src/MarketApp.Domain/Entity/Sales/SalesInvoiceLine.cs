@@ -21,6 +21,8 @@ public class SalesInvoiceLine
     public Guid SalesInvoiceId { get; set; }
     public SalesInvoice SalesInvoice { get; set; } = null!;
     public int LineNumber { get; set; }
+    public Guid SourceLocationId { get; set; }
+    public string SourceLocationName { get; set; } = "";
     public Guid ProductId { get; set; }
     public Product Product { get; set; } = null!;
     public string ProductNameSnapshot { get; set; } = "";

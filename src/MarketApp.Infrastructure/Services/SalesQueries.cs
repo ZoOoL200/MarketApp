@@ -48,15 +48,43 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
             .Select(x => new CatalogStockDto(x.ProductId, x.InventoryLocationId, x.Quantity)).ToListAsync(ct);
         return new(items, count, page.PageNumber, page.PageSize);
     }
+    public async Task<PagedResult<RegisterSaleDto>> RegisterDayAsync(Guid branchId, Guid sellerId, DateOnly? businessDay, PageQuery page, CancellationToken ct)
+    {
+        var zone = SaleReceiptNumber.BranchZone;
+        var today = SaleReceiptNumber.BusinessDay(DateTime.UtcNow);
+        var requested = businessDay ?? today;
+        if (requested > today || requested == DateOnly.MinValue)
+            throw new RequestException(400, "اختر اليوم أو تاريخ بيع سابقًا صالحًا.");
+        var day = requested.ToDateTime(TimeOnly.MinValue);
+        var start = TimeZoneInfo.ConvertTimeToUtc(day, zone);
+        var end = TimeZoneInfo.ConvertTimeToUtc(day.AddDays(1), zone);
+        var sales = db.SalesInvoices.AsNoTracking().Where(s => s.BranchId == branchId && s.SoldByUserId == sellerId
+            && s.SoldAtUtc >= start && s.SoldAtUtc < end);
+        var count = await sales.CountAsync(ct);
+        var rows = await Page(sales.OrderByDescending(s => s.SoldAtUtc).ThenBy(s => s.Id), page)
+            .Select(s => new RegisterSaleDto(s.Number, s.SoldAtUtc, s.Lines.Sum(l => l.Quantity * l.SellingUnitPrice), s.IsOffline))
+            .ToListAsync(ct);
+        return new(rows, count, page.PageNumber, page.PageSize);
+    }
+
     public async Task<PagedResult<SaleDto>> SalesAsync(Guid branchId, Guid? sellerId, PageQuery page, CancellationToken ct)
     {
         var q = db.SalesInvoices.AsNoTracking().Where(s => s.BranchId == branchId && (sellerId == null || s.SoldByUserId == sellerId));
         var term=page.Search?.Trim();
-        if(!string.IsNullOrEmpty(term))q=q.Where(s=>s.Number.Contains(term));
+        if(!string.IsNullOrEmpty(term))q=q.Where(s=>s.Number.Contains(term) || s.OfflineReference == term);
         var count = await q.CountAsync(ct);
         var items = await Page(q.OrderByDescending(s => s.SoldAtUtc).ThenBy(s => s.Id), page).Include(s => s.Lines).ToListAsync(ct);
         return new(items.Select(SalesService.ToDto).ToList(), count, page.PageNumber, page.PageSize);
     }
+    public async Task<SaleDto?> RegisterReceiptAsync(Guid branchId, Guid sellerId, string number, CancellationToken ct)
+    {
+        var matches = await db.SalesInvoices.AsNoTracking().Include(s => s.Lines)
+            .Where(s => s.BranchId == branchId && s.SoldByUserId == sellerId &&
+                (s.Number == number || s.OfflineReference == number)).Take(2).ToListAsync(ct);
+        if (matches.Count > 1) throw new RequestException(409, "يطابق المرجع أكثر من فاتورة قديمة. راجع سجل الفرع حسب وقت البيع.");
+        return matches.Count == 0 ? null : SalesService.ToDto(matches[0]);
+    }
+
     public async Task<SaleDto?> SaleAsync(Guid branchId, Guid saleId, Guid? sellerId, CancellationToken ct)
     {
         var sale = await db.SalesInvoices.AsNoTracking().Include(s => s.Lines).SingleOrDefaultAsync(s =>

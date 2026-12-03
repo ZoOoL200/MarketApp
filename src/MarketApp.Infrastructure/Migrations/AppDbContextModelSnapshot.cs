@@ -1696,8 +1696,22 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<string>("Number")
                         .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("OfflineReference")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<string>("ReceiptBranchCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateOnly?>("ReceiptDay")
+                        .HasColumnType("date");
+
+                    b.Property<long?>("ReceiptSequence")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime?>("ReconciledAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1733,6 +1747,17 @@ namespace MarketApp.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("BranchId", "SoldAtUtc", "Id");
+
+                    b.HasIndex("BranchId", "OfflineReference")
+                        .HasDatabaseName("IX_Sale_OfflineReference");
+
+                    b.HasIndex("BranchId", "ReceiptDay", "ReceiptSequence")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Sale_Branch_Day_Sequence");
+
+                    b.HasIndex("ReceiptBranchCode", "ReceiptDay", "ReceiptSequence")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Sale_Code_Day_Sequence");
 
                     b.ToTable("SalesInvoices", null, t =>
                         {
@@ -1826,6 +1851,14 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<Guid>("SourceLocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceLocationName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -1840,11 +1873,14 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.HasIndex("PurchaseCostRecordedByUserId");
 
+                    b.HasIndex("SourceLocationId");
+
                     b.HasIndex("SalesInvoiceId", "LineNumber")
                         .IsUnique();
 
-                    b.HasIndex("SalesInvoiceId", "ProductId")
-                        .IsUnique();
+                    b.HasIndex("SalesInvoiceId", "ProductId", "SourceLocationId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SalesLines_Product_Source");
 
                     b.ToTable("SalesInvoiceLines", null, t =>
                         {
@@ -2807,6 +2843,12 @@ namespace MarketApp.Infrastructure.Migrations
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Sales.SalesInvoiceLine", b =>
                 {
+                    b.HasOne("MarketApp.Domain.Entity.Main.InventoryLocation", null)
+                        .WithMany()
+                        .HasForeignKey("SourceLocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("MarketApp.Domain.Entity.Pricing.ExchangeRate", null)
                         .WithMany()
                         .HasForeignKey("ExchangeRateIdSnapshot")

@@ -14,5 +14,8 @@ public sealed class UsdPricingController(UsdPricingService service):ControllerBa
     [HttpGet("status")]public Task<UsdActivationStatus> Status(CancellationToken ct)=>service.StatusAsync(ct);
     [HttpGet("preview")]public Task<UsdActivationPreview> Preview(CancellationToken ct)=>service.PreviewAsync(ct);
     [HttpPost("activate")]public Task<UsdActivationDto> Activate(ActivateUsdPricingDto request,CancellationToken ct)=>service.ActivateAsync(Actor,request,ct);
+    [HttpPost("branches/{branchId:guid}/products/{productId:guid}")]
+    public Task<UsdPriceRow> Create(Guid branchId, Guid productId, EditUsdPriceDto request, CancellationToken ct) =>
+        service.CreateAsync(branchId, productId, Actor, request, ct);
     [HttpPut("prices/{id:guid}")]public Task<UsdPriceRow> Edit(Guid id,EditUsdPriceDto request,CancellationToken ct)=>service.EditAsync(id,Actor,request,ct);
 }

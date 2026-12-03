@@ -138,6 +138,7 @@ public sealed partial class SalesApiTests : IDisposable
             services.AddScoped<PurchaseCurrencyService>();
             services.AddScoped<BulkPricingService>();
             services.AddScoped<ProductReportService>();
+            services.AddScoped<SalesActivityReports>();
             services.AddScoped<IInventoryOperationsQueries, InventoryOperationsQueries>();
             services.AddScoped<IBranchAccessService, BranchAccessService>();
         }).Configure(app =>
@@ -217,6 +218,8 @@ public sealed partial class SalesApiTests : IDisposable
     [InlineData(-1, 170, HttpStatusCode.BadRequest)]
     [InlineData(1.0001, 170, HttpStatusCode.BadRequest)]
     [InlineData(1, 99.9999, HttpStatusCode.Conflict)]
+    [InlineData(1, 100, HttpStatusCode.Conflict)]
+    [InlineData(1, 149.9999, HttpStatusCode.Conflict)]
     [InlineData(11, 170, HttpStatusCode.Conflict)]
     public async Task Rejects_bad_sale_without_changing_stock(decimal quantity, decimal price, HttpStatusCode status)
     {
@@ -234,11 +237,9 @@ public sealed partial class SalesApiTests : IDisposable
         using var db = NewDb(); Assert.Empty(await db.SalesInvoices.ToListAsync());
     }
     [Theory]
-    [InlineData(100, true)]
-    [InlineData(149.9999, true)]
     [InlineData(150, false)]
     [InlineData(175, false)]
-    public async Task Seller_gets_advisory_per_line_with_original_prices(decimal price, bool warned)
+    public async Task Accepted_sale_keeps_its_original_price_snapshot(decimal price, bool warned)
     {
         var sale = await Post(Request(1, price));
         Assert.Equal(warned, Assert.Single(sale.Lines).BelowRecommendedPrice);

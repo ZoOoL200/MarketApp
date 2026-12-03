@@ -87,28 +87,73 @@ public sealed class UsdPricingService(AppDbContext db)
             ExchangeRateId=rate.Id,ConvertedPrices=prices.Count,ActivatedAtUtc=now,ActivatedByUserId=actor};
         db.UsdPricingActivations.Add(activation);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return ToDto(activation);
     }
-    public async Task<UsdPriceRow> EditAsync(Guid id,Guid actor,EditUsdPriceDto request,CancellationToken ct)
+    private static void ValidateInput(EditUsdPriceDto request)
     {
-        if(request.BaselineUsd is null&&request.MinimumUsd is null||string.IsNullOrWhiteSpace(request.Reason)||request.Reason.Trim().Length is <3 or >500
-            ||new[]{request.BaselineUsd,request.MinimumUsd}.Any(x=>x.HasValue&&(x.Value<0||decimal.Round(x.Value,12)!=x.Value)))
-            throw new RequestException(400,"أدخل سعراً موجباً أو صفراً حتى 12 منزلة عشرية وسبب التعديل.");
-        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
-        if(!await db.UsdPricingActivations.AnyAsync(ct))throw new RequestException(409,"فعّل التسعير بالدولار أولاً.");
-        var rate=await RateAsync(ct);
-        var p=await db.BranchProductPrices.Include(x=>x.Branch).Include(x=>x.Product).ThenInclude(x=>x.Category).SingleOrDefaultAsync(x=>x.Id==id,ct)
-            ??throw new RequestException(404,"السعر غير موجود.");
-        if(!p.Branch.IsActive||!p.Product.IsActive)throw new RequestException(409,"المنتج أو الفرع غير نشط.");
-        if(p.Revision!=request.ExpectedRevision||rate.Id!=request.ExchangeRateId)throw new RequestException(409,"تغير السعر أو سعر الصرف. حدّث المعاينة.");
-        if(p.BaselineUsd.HasValue&&!request.BaselineUsd.HasValue||p.MinimumSellingUsd.HasValue&&!request.MinimumUsd.HasValue)
-            throw new RequestException(400,"لا يمكن إزالة سعر سبق اعتماده؛ أدخل قيمة جديدة.");
-        if(p.BaselineUsd!=request.BaselineUsd||p.MinimumSellingUsd!=request.MinimumUsd)
-        {
-            db.BranchProductPriceHistories.Add(UsdPriceMath.Apply(p,request.BaselineUsd,request.MinimumUsd,rate,actor,
-                request.Reason.Trim(),BranchPriceChangeType.UsdManual,DateTime.UtcNow,p.BaselineUsd!=request.BaselineUsd));
-            await db.SaveChangesAsync(ct);
-        }
-        await tx.CommitAsync(ct);return Row(p,rate,true);
+        if (request.BaselineUsd is null && request.MinimumUsd is null ||
+            string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length is < 3 or > 500 ||
+            new[] { request.BaselineUsd, request.MinimumUsd }.Any(x =>
+                x.HasValue && (x.Value < 0 || decimal.Round(x.Value, 12) != x.Value)))
+            throw new RequestException(400, "أدخل السعر بالدولار حتى 12 منزلة عشرية وسبب التعديل.");
     }
+
+    private async Task ApplyManualAsync(BranchProductPrice price, EditUsdPriceDto request,
+        ExchangeRate rate, Guid actor, CancellationToken ct)
+    {
+        if (price.Revision != request.ExpectedRevision || rate.Id != request.ExchangeRateId)
+            throw new RequestException(409, "تغيّر السعر أو سعر الصرف. حدّث المعاينة.");
+        if ((price.BaselineUsd.HasValue || price.BaselineUnitPrice.HasValue) && request.BaselineUsd is null ||
+            (price.MinimumSellingUsd.HasValue || price.MinimumSellingPrice.HasValue) && request.MinimumUsd is null)
+            throw new RequestException(400, "لا يمكن إزالة سعر سبق اعتماده.");
+        if (price.BaselineUsd == request.BaselineUsd && price.MinimumSellingUsd == request.MinimumUsd) return;
+        var history = UsdPriceMath.Apply(price, request.BaselineUsd, request.MinimumUsd, rate, actor,
+            request.Reason.Trim(), BranchPriceChangeType.UsdManual, DateTime.UtcNow, price.BaselineUsd != request.BaselineUsd);
+        db.BranchProductPriceHistories.Add(history);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<UsdPriceRow> EditAsync(Guid id, Guid actor, EditUsdPriceDto request, CancellationToken ct)
+    {
+        ValidateInput(request);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var rate = await RateAsync(ct);
+        var price = await db.BranchProductPrices.Include(x => x.Branch).Include(x => x.Product).ThenInclude(x => x.Category)
+            .SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new RequestException(404, "السعر غير موجود.");
+        var active = await db.UsdPricingActivations.AnyAsync(ct);
+        // A legacy price that blocks activation must be repairable using USD as well.
+        if (!active && Row(price, rate, false).Issue is null)
+            throw new RequestException(409, "فعّل التسعير بالدولار أولاً.");
+        if (active && (!price.Branch.IsActive || !price.Product.IsActive))
+            throw new RequestException(409, "المنتج أو الفرع غير نشط.");
+        await ApplyManualAsync(price, request, rate, actor, ct);
+        await tx.CommitAsync(ct);
+        return Row(price, rate, active);
+    }
+
+    public async Task<UsdPriceRow> CreateAsync(Guid branchId, Guid productId, Guid actor,
+        EditUsdPriceDto request, CancellationToken ct)
+    {
+        ValidateInput(request);
+        if (request.BaselineUsd is null || request.MinimumUsd is null || request.ExpectedRevision != 0)
+            throw new RequestException(400, "أدخل سعر الأساس والحد الأدنى معًا لأول تسعير في الفرع.");
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (!await db.UsdPricingActivations.AnyAsync(ct)) throw new RequestException(409, "فعّل التسعير بالدولار أولاً.");
+        var rate = await RateAsync(ct);
+        var branch = await db.Branches.SingleOrDefaultAsync(x => x.Id == branchId && x.IsActive, ct)
+            ?? throw new RequestException(404, "الفرع غير موجود أو غير نشط.");
+        var product = await db.Products.Include(x => x.Category).SingleOrDefaultAsync(x => x.Id == productId && x.IsActive, ct)
+            ?? throw new RequestException(404, "المنتج غير موجود أو غير نشط.");
+        if (await db.BranchProductPrices.AnyAsync(x => x.BranchId == branchId && x.ProductId == productId, ct))
+            throw new RequestException(409, "سبق تسعير هذا المنتج في الفرع. حدّث المعاينة لتعديل السعر الموجود.");
+        if (await db.BranchProductPrices.CountAsync(ct) >= MaximumRows)
+            throw new RequestException(409, "بلغ دليل أسعار الفروع حد المعاينة المدعوم.");
+        var price = new BranchProductPrice { Revision = 0, BranchId = branchId, ProductId = productId,
+            Branch = branch, Product = product };
+        db.BranchProductPrices.Add(price);
+        await ApplyManualAsync(price, request, rate, actor, ct);
+        await tx.CommitAsync(ct);
+        return Row(price, rate, true);
+    }
+
     // Shares the exchange-rate approval transaction; no partially repriced catalog.
     public async Task RepriceAsync(ExchangeRate rate,Guid actor,CancellationToken ct)
     {

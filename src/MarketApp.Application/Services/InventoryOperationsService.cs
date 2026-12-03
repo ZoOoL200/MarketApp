@@ -56,7 +56,6 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
         if (previous is not null) { CheckReplay(previous.RequestHash, hash); return ToDto(previous, originals); }
         if (request.Lines.Any(l => !l.Restock)) throw Invalid("Damaged goods are not accepted. Every accepted return must restore stock.");
         if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw Conflict("Branch is inactive.");
-        if (!await work.InventoryLocations.AnyAsync(l => l.Id == invoice.InventoryLocationId && l.BranchId == branchId && l.IsActive, ct)) throw Conflict("Original stock location is inactive.");
         var value = new SalesReturn { ClientReturnId = request.ClientReturnId, SalesInvoiceId = saleId,
             BranchId = branchId, CreatedByUserId = actorId, Reason = request.Reason.Trim(), RequestHash = hash };
         value.Number = $"SR-{value.Id:N}";
@@ -69,8 +68,10 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
             value.Lines.Add(item);
             if (line.Restock)
             {
-                var change = await ChangeStock(original.ProductId, invoice.InventoryLocationId, line.Quantity, ct, original.PurchaseUnitCostSnapshot, true);
-                await work.StockMovements.AddAsync(new() { ProductId = original.ProductId, InventoryLocationId = invoice.InventoryLocationId,
+                if (!await work.InventoryLocations.AnyAsync(l => l.Id == original.SourceLocationId && l.BranchId == branchId && l.IsActive, ct))
+                    throw Conflict("Original stock location is inactive.");
+                var change = await ChangeStock(original.ProductId, original.SourceLocationId, line.Quantity, ct, original.PurchaseUnitCostSnapshot, true);
+                await work.StockMovements.AddAsync(new() { ProductId = original.ProductId, InventoryLocationId = original.SourceLocationId,
                     MovementType = StockMovementType.SalesReturn, QuantityBefore = change.Before, QuantityAfter = change.After, QuantityChange = line.Quantity, SalesReturnLineId = item.Id }, ct);
             }
         }

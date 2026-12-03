@@ -11,6 +11,14 @@ namespace MarketApp.Application.Tests;
 // These fakes exercise application decisions, not database transactions or xmin.
 internal sealed class FakeUnitOfWork : IUnitOfWork
 {
+    public async Task<long> NextSaleSequenceAsync(Guid branchId, string code, DateOnly day, CancellationToken ct)
+    {
+        var rows = await SalesInvoices.GetAllAsync(i => i.ReceiptDay == day && (i.BranchId == branchId || i.ReceiptBranchCode == code), cancellationToken: ct);
+        return (rows.Max(i => i.ReceiptSequence) ?? 0) + 1;
+    }
+    public bool IsRetryableSaleConflict(Exception error) => false;
+    public void ClearRolledBackSale() => throw new InvalidOperationException();
+
     private readonly Dictionary<Type, object> _repositories = [];
     public IGeneralRepository<MarketApp.Domain.Entity.Inventory.StockCostHistory> StockCostHistories => Repo<MarketApp.Domain.Entity.Inventory.StockCostHistory>();
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.BranchExpense> BranchExpenses => Repo<MarketApp.Domain.Entity.Sales.BranchExpense>();

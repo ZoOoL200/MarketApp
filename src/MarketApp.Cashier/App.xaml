@@ -1,0 +1,16 @@
+<Application x:Class="MarketApp.Cashier.App"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ ThemeMode="System" StartupUri="MainWindow.xaml">
+ <Application.Resources>
+  <SolidColorBrush x:Key="FocusBrush" Color="#002FA7"/>
+  <SolidColorBrush x:Key="CanvasBrush" Color="#F7F7F8"/>
+  <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="TintBrush" Color="#EDF1FC"/>
+  <SolidColorBrush x:Key="LineBrush" Color="#CFDCE0"/>
+  <SolidColorBrush x:Key="InkBrush" Color="#162138"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#495973"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#002FA7"/>
+  <SolidColorBrush x:Key="ErrorBrush" Color="#A32631"/>
+ </Application.Resources>
+</Application>

@@ -34,6 +34,7 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
         invoice.Lines.Sum(l => l.Quantity * l.SellingUnitPrice), invoice.Lines.OrderBy(l => l.LineNumber)
             .Select(l => new SaleLineDto(l.Id, l.ProductId, l.ProductNameSnapshot, l.ProductSkuSnapshot,
                 l.Quantity, l.SellingUnitPrice, l.Quantity * l.SellingUnitPrice) { ReturnedQuantity = l.ReturnedQuantity,
+                    SourceLocationId = l.SourceLocationId, SourceLocationName = l.SourceLocationName,
                     BelowRecommendedPrice = l.SellingUnitPrice < l.MinimumSellingPriceSnapshot }).ToList())
         { IsOffline = invoice.IsOffline, ReconciledByUserId = invoice.ReconciledByUserId, ReconciledAtUtc = invoice.ReconciledAtUtc };
     public Task<PostedSaleDto> SellAsync(Guid branchId, Guid actorId, CreateSaleDto request, CancellationToken ct = default)
@@ -49,6 +50,21 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
     private async Task<PostedSaleDto> PostAsync(Guid branchId, Guid actorId, CreateSaleDto request,
         DateTime? reportedSoldAtUtc, Guid? reconciledBy, CancellationToken ct)
     {
+        var receivedAtUtc = DateTime.UtcNow;
+        for (int attempt = 0; ; attempt++)
+        {
+            try { return await PostOnceAsync(branchId, actorId, request, reportedSoldAtUtc, reconciledBy, receivedAtUtc, ct); }
+            catch (Exception ex) when (attempt < 4 && work.IsRetryableSaleConflict(ex))
+            {
+                work.ClearRolledBackSale();
+                await Task.Delay(Random.Shared.Next(5, 25) * (attempt + 1), ct);
+            }
+        }
+    }
+
+    private async Task<PostedSaleDto> PostOnceAsync(Guid branchId, Guid actorId, CreateSaleDto request,
+        DateTime? reportedSoldAtUtc, Guid? reconciledBy, DateTime receivedAtUtc, CancellationToken ct)
+    {
         Validate(request);
         if (request.ClientSaleId == Guid.Empty || request.InventoryLocationId == Guid.Empty || actorId == Guid.Empty)
             throw Invalid("ClientSaleId, InventoryLocationId and authenticated seller are required.");
@@ -58,8 +74,16 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             Validate(line); Scale(line.Quantity, 3); Scale(line.SellingUnitPrice, 4);
             if (line.ProductId == Guid.Empty) throw Invalid("Every line needs a product.");
         }
-        if (request.Lines.Select(l => l.ProductId).Distinct().Count() != request.Lines.Count)
-            throw Invalid("Combine repeated products into one line.");
+        Guid Source(CreateSaleLineDto line) => line.SourceLocationId ?? request.InventoryLocationId;
+        if (request.Lines.GroupBy(l => (l.ProductId, Source(l))).Any(g => g.Count() > 1))
+            throw Invalid("Combine repeated quantities for the same product and location.");
+        foreach (var group in request.Lines.GroupBy(l => l.ProductId))
+        {
+            if (group.Select(l => (l.PriceRevision, l.SellingUnitPrice)).Distinct().Count() > 1)
+                throw Invalid("Use one unit price and price revision per product.");
+            if (group.Sum(l => l.Quantity) > 1000000m)
+                throw Invalid("The total quantity of a product exceeds the permitted range.");
+        }
         var hash = reportedSoldAtUtc is null
             ? Hash(new { branchId, actorId, request })
             : Hash(new { branchId, actorId, request, reportedSoldAtUtc });
@@ -68,12 +92,18 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
         var previous = await invoices.FindAsync(i => i.BranchId == branchId && i.ClientSaleId == request.ClientSaleId,
             includes: [i => i.Lines], cancellationToken: ct);
         if (previous is not null) { CheckReplay(previous.RequestHash, hash); return new(true, ToDto(previous)); }
-        var now = DateTime.UtcNow;
+        var now = receivedAtUtc;
         if (reportedSoldAtUtc is DateTime reported && (reported.Kind != DateTimeKind.Utc || reported > now.AddMinutes(5) || reported < now.AddDays(-30)))
             throw Invalid("SoldAtUtc must be UTC (Z), within the last 30 days, and no more than five minutes ahead.");
-        if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw Conflict("Branch is missing or inactive.");
-        if (!await work.InventoryLocations.AnyAsync(l => l.Id == request.InventoryLocationId && l.BranchId == branchId && l.IsActive, ct))
-            throw Conflict("Choose an active inventory location belonging to this branch.");
+        var branch = await work.Branches.FindAsync(b => b.Id == branchId && b.IsActive, cancellationToken: ct)
+            ?? throw Conflict("Branch is missing or inactive.");
+        var sourceNames = new Dictionary<Guid, string>();
+        foreach (var id in request.Lines.Select(Source).Append(request.InventoryLocationId).Distinct())
+        {
+            var source = await work.InventoryLocations.FindAsync(l => l.Id == id && l.BranchId == branchId && l.IsActive,
+                cancellationToken: ct) ?? throw Conflict("اختر موقع صرف نشطًا تابعًا لهذا الفرع.");
+            sourceNames.Add(id, source.Name);
+        }
         var invoice = new SalesInvoice
         {
             ClientSaleId = request.ClientSaleId, BranchId = branchId, InventoryLocationId = request.InventoryLocationId,
@@ -82,9 +112,17 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             ReconciledAtUtc = reconciledBy.HasValue ? now : null,
             CreatedAtUtc = now, Notes = request.Notes?.Trim()
         };
-        invoice.Number = $"SI-{invoice.Id:N}";
-        foreach (var line in request.Lines.OrderBy(l => l.ProductId))
+        var day = SaleReceiptNumber.BusinessDay(invoice.SoldAtUtc);
+        var sequence = await work.NextSaleSequenceAsync(branchId, branch.Code, day, ct);
+        invoice.ReceiptBranchCode = branch.Code;
+        invoice.ReceiptDay = day;
+        invoice.ReceiptSequence = sequence;
+        invoice.Number = SaleReceiptNumber.Format(branch.Code, day, sequence);
+        if (invoice.IsOffline)
+            invoice.OfflineReference = SaleReceiptNumber.PrintedReference(invoice.Notes, invoice.ClientSaleId, day);
+        foreach (var line in request.Lines.OrderBy(l => l.ProductId).ThenBy(Source))
         {
+            var sourceId = Source(line);
             var product = await work.Products.FindAsync(p => p.Id == line.ProductId && p.IsActive, cancellationToken: ct)
                 ?? throw Conflict("A product is missing or inactive.");
             var price = await work.BranchProductPrices.FindAsync(p => p.BranchId == branchId && p.ProductId == line.ProductId,
@@ -117,10 +155,10 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             if ((baselineUsd.HasValue || minimumUsd.HasValue) &&
                 (sdgPerUsd is null or <= 0 || exchangeRateId is null || exchangeRateId == Guid.Empty))
                 throw Conflict("سعر الصرف المرتبط بهذا السعر غير مكتمل. حدّث الأسعار قبل تسجيل البيع.");
-            // Current or historical revision, as resolved above. The recommendation is advisory.
-            if (line.SellingUnitPrice < baseline)
-                throw new PriceFloorException(branchId, product.Id, "لا يمكن البيع بهذا السعر.");
-            var balance = await work.StockBalances.FindAsync(b => b.ProductId == product.Id && b.InventoryLocationId == invoice.InventoryLocationId,
+            // Enforce the floor from the price revision effective for this sale.
+            if (line.SellingUnitPrice < Math.Max(minimum, baseline))
+                throw new PriceFloorException(branchId, product.Id, "سعر البيع أقل من الحد المسموح للصنف.");
+            var balance = await work.StockBalances.FindAsync(b => b.ProductId == product.Id && b.InventoryLocationId == sourceId,
                 trackChanges: true, cancellationToken: ct);
             if (balance is null || balance.Quantity < line.Quantity) throw Conflict("Insufficient stock. The sale was not posted.");
             decimal? purchaseCost = balance.AveragePurchaseUnitCost;
@@ -128,11 +166,11 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             {
                 var costs = await work.StockCostHistories.GetPageAsync(1, 1,
                     q => q.OrderByDescending(h => h.EffectiveAtUtc).ThenByDescending(h => h.Id),
-                    h => h.ProductId == product.Id && h.InventoryLocationId == invoice.InventoryLocationId && h.EffectiveAtUtc <= historicalTime,
+                    h => h.ProductId == product.Id && h.InventoryLocationId == sourceId && h.EffectiveAtUtc <= historicalTime,
                     cancellationToken: ct);
                 purchaseCost = costs.Items.FirstOrDefault()?.AveragePurchaseUnitCost;
                 if (reconciledBy is null && await work.StockCostHistories.AnyAsync(h => h.ProductId == product.Id &&
-                    h.InventoryLocationId == invoice.InventoryLocationId && h.EffectiveAtUtc > historicalTime, ct))
+                    h.InventoryLocationId == sourceId && h.EffectiveAtUtc > historicalTime, ct))
                     throw Conflict("Inventory cost changed. Keep this offline sale unchanged for stakeholder reconciliation.");
             }
             else if (purchaseCost is null)
@@ -142,6 +180,7 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             var item = new SalesInvoiceLine
             {
                 SalesInvoiceId = invoice.Id, LineNumber = request.Lines.IndexOf(line) + 1, ProductId = product.Id,
+                SourceLocationId = sourceId, SourceLocationName = sourceNames[sourceId],
                 ProductNameSnapshot = product.Name, ProductSkuSnapshot = product.Sku, Quantity = line.Quantity,
                 PurchaseUnitCostSnapshot = purchaseCost,
                 BaselineUsdSnapshot=baselineUsd,MinimumSellingUsdSnapshot=minimumUsd,SdgPerUsdSnapshot=sdgPerUsd,ExchangeRateIdSnapshot=exchangeRateId,
@@ -149,7 +188,7 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
                 SellingUnitPrice = line.SellingUnitPrice, PriceRevisionSnapshot = line.PriceRevision
             };
             invoice.Lines.Add(item);
-            await work.StockMovements.AddAsync(new() { ProductId = product.Id, InventoryLocationId = invoice.InventoryLocationId,
+            await work.StockMovements.AddAsync(new() { ProductId = product.Id, InventoryLocationId = sourceId,
                 MovementType = StockMovementType.Sale, QuantityBefore = quantityBefore, QuantityAfter = balance.Quantity, QuantityChange = -line.Quantity, SalesInvoiceLineId = item.Id, OccurredAtUtc = now }, ct);
         }
         await invoices.AddAsync(invoice, ct);

@@ -42,3 +42,6 @@ public record BranchReportDto(Guid BranchId, DateTime FromUtc, DateTime ToUtc, i
     public decimal ExpensesTotal { get; init; }
     public decimal NetProfit { get; init; }
 }
+
+// Transport for local cashier handoff. The reconciliation endpoint independently validates the original sale.
+public sealed record RegisterReviewFile(Guid BranchId, string ReceiptNumber, string SellerName, ReconcileSaleDto Request);

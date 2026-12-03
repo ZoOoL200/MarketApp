@@ -82,6 +82,30 @@ public class UnitOfWork : IUnitOfWork
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.ManagerProfitShare> ManagerProfitShares { get; }
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.SalesInvoice> SalesInvoices { get; }
 
+    // The serializable sale transaction covers both indexed lookups and the invoice insert.
+    // Both keys matter if a branch code was edited or reassigned during the day.
+    public async Task<long> NextSaleSequenceAsync(Guid branchId, string code, DateOnly day, CancellationToken ct)
+    {
+        var sales = _context.SalesInvoices.Where(i => i.ReceiptDay == day);
+        var branchLast = await sales.Where(i => i.BranchId == branchId).MaxAsync(i => i.ReceiptSequence, ct);
+        var codeLast = await sales.Where(i => i.ReceiptBranchCode == code).MaxAsync(i => i.ReceiptSequence, ct);
+        return checked(Math.Max(branchLast ?? 0, codeLast ?? 0) + 1);
+    }
+
+    public bool IsRetryableSaleConflict(Exception error)
+    {
+        for (Exception? cause = error; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is DbUpdateConcurrencyException) return true;
+            if (cause is PostgresException pg && (pg.SqlState is "40001" or "40P01" ||
+                pg.SqlState == "23505" && pg.ConstraintName is ("UX_Sale_Branch_Day_Sequence" or
+                    "UX_Sale_Code_Day_Sequence" or "IX_SalesInvoices_Number" or "IX_SalesInvoices_BranchId_ClientSaleId"))) return true;
+        }
+        return false;
+    }
+
+    public void ClearRolledBackSale() => _context.ChangeTracker.Clear();
+
     public async Task<IUnitOfWorkTransaction> BeginSerializableAsync(CancellationToken ct = default)
         => new UnitOfWorkTransaction(await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct));
 
