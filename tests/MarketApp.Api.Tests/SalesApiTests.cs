@@ -271,6 +271,9 @@ public sealed partial class SalesApiTests : IDisposable
     {
         var body = await _client.GetStringAsync(Base + "/catalog?search=SKU-1");
         Assert.Contains("SKU-1", body); Assert.DoesNotContain("baseline", body, StringComparison.OrdinalIgnoreCase);
+        var catalog = System.Text.Json.JsonSerializer.Deserialize<MarketApp.Application.Common.PagedResult<CatalogProductDto>>(
+            body, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Equal("Test", Assert.Single(catalog!.Items).CategoryName);
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync(Base + "/catalog/stock")).StatusCode);
     }
     private async Task<AuthResponseDto> Login()

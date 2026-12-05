@@ -5,11 +5,27 @@
 @using MarketApp.Application.DTOs.Branches
 @using MarketApp.Application.DTOs.Sales
 @attribute [Authorize(Roles="Stakeholder,FinanceManager,BranchManager")]
-<PageTitle>المبيعات والمرتجعات | ماركت</PageTitle><h1>المبيعات والمرتجعات</h1><AuthorizeView Roles="BranchManager"><a class="market-button" href="/sales/new">فاتورة بيع جديدة</a></AuthorizeView><AuthorizeView Roles="FinanceManager"><a class="market-button market-button-secondary" href="/sales/register-review">مراجعة بيع الكاشير دون اتصال</a></AuthorizeView><PortalMessages Error="@Error" Busy="@Busy"/>
-<fieldset class="purchase-panel" disabled="@Busy"><label>الفرع <select @bind="branchId" @bind:after="Search"><option value="@Guid.Empty">اختر الفرع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label><label>@(showReturns ? "رقم الإرجاع" : "رقم الفاتورة أو مرجع الإيصال المؤقت") <input @bind="search" maxlength="200"/></label><label class="portal-checkbox"><input type="checkbox" @bind="showReturns" @bind:after="Search"/> سجل المرتجعات</label><button class="market-button" @onclick="Search">بحث وتحديث</button></fieldset>
+<PageTitle>المبيعات والمرتجعات | ماركت</PageTitle><h1>المبيعات والمرتجعات</h1><AuthorizeView Roles="BranchManager"><a class="market-button" href="/sales/new"><MarketIcon Name="plus" /> فاتورة بيع جديدة</a></AuthorizeView><AuthorizeView Roles="FinanceManager"><a class="market-button market-button-secondary" href="/sales/register-review">مراجعة بيع الكاشير دون اتصال</a></AuthorizeView><PortalMessages Error="@Error" Busy="@Busy"/>
+<div class="monitor-tabs" role="group" aria-label="نوع السجل">
+    <button type="button" class="@(!showReturns ? "active" : "")" aria-pressed="@(!showReturns ? "true" : "false")" disabled="@Busy" @onclick="()=>Switch(false)"><MarketIcon Name="cart" /> المبيعات</button>
+    <button type="button" class="@(showReturns ? "active" : "")" aria-pressed="@(showReturns ? "true" : "false")" disabled="@Busy" @onclick="()=>Switch(true)"><MarketIcon Name="return" /> المرتجعات</button>
+</div>
+<form @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+<fieldset class="purchase-panel ux-filter"><label>الفرع <select disabled="@Busy" @bind="branchId" @bind:after="Search"><option value="@Guid.Empty">اختر الفرع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label><label>@(showReturns ? "رقم الإرجاع" : "رقم الفاتورة أو مرجع الإيصال المؤقت") <input type="search" dir="ltr" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200"/></label><button disabled="@Busy" class="market-button"><MarketIcon Name="search" /> بحث وتحديث</button></fieldset></form>
 @if(sales is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>مصدر البيع</th><th></th></tr></thead><tbody>@foreach(var s in sales.Items){<tr><td><bdi>@s.Number</bdi></td><td>@Date(s.SoldAtUtc)</td><td>@((HasRole("Stakeholder") && !HasRole("FinanceManager"))?"—":Amount(s.Total))</td><td>@(s.IsOffline?"مزامنة بيع سابق":"متصل")</td><td><a class="market-button market-button-secondary" href="@($"/sales/{branchId}/{s.Id}")">التفاصيل والإرجاع</a></td></tr>}</tbody></table></div><PortalPager Page="@(page)" Total="@sales.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
 @if(returns is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الإرجاع</th><th>التاريخ</th><th>المبلغ</th><th>السبب</th><th></th></tr></thead><tbody>@foreach(var x in returns.Items){<tr><td><bdi>@x.Number</bdi></td><td>@Date(x.CreatedAtUtc)</td><td>@((HasRole("Stakeholder") && !HasRole("FinanceManager"))?"—":Amount(x.Refund))</td><td>@x.Reason</td><td><a href="@($"/sales/{branchId}/{x.SalesInvoiceId}")">الفاتورة الأصلية</a></td></tr>}</tbody></table></div><PortalPager Page="@(page)" Total="@returns.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
 @code{
+    private Task QueueSearch() => ScheduleSearch(Search);
+    private Task SubmitSearch() => SearchNow(Search);
+
+Task Switch(bool returnsTab)
+{
+    if (showReturns == returnsTab || Busy) return Task.CompletedTask;
+    CancelSearch();
+    showReturns = returnsTab;
+    search = "";
+    return Search();
+}
 List<BranchDto> branches=[];Guid branchId;int page=1;string search="";bool showReturns;PagedResult<SaleDto>? sales;PagedResult<ReturnDto>? returns;
 protected override async Task LoadAsync(){branches=await Api.AllAsync<BranchDto>(SessionKey,(HasRole("FinanceManager")?"api/finance/branch-choices":"api/branches"),Lifetime.Token);if(branches.Count>0){branchId=branches[0].Id;await Read();}}
 async Task Read(){sales=null;returns=null;if(branchId==Guid.Empty)return;var path=$"api/branches/{branchId}/{(showReturns?"sales-returns":"sales")}?PageNumber={page}&PageSize=25&Search={Uri.EscapeDataString(search)}";if(showReturns)returns=await Api.GetAsync<PagedResult<ReturnDto>>(SessionKey,path,Lifetime.Token);else sales=await Api.GetAsync<PagedResult<SaleDto>>(SessionKey,path,Lifetime.Token);}

@@ -26,7 +26,7 @@ public sealed class TransferReviewsController(AppDbContext db) : ControllerBase
         if (!User.IsInRole(finance?AppRoles.FinanceManager:AppRoles.WarehouseOperator)) return Forbid();
         var q=db.StockTransfers.AsNoTracking().Where(t=>t.Status==StockTransferStatus.Draft &&
             (t.SourceLocation.BranchId==null && t.DestinationLocation.BranchId!=null ||
-             t.SourceLocation.BranchId!=null && t.DestinationLocation.BranchId==null));
+             t.SourceLocation.BranchId!=null && t.DestinationLocation.BranchId==null && t.FinalLocationId!=null));
         q=finance?q.Where(t=>t.FinanceReviewerId==null):q.Where(t=>t.FinanceReviewerId!=null &&
             t.DestinationLocation.BranchId==null && t.CentralReviewerId==null);
         var count=await q.CountAsync(ct);
@@ -34,9 +34,21 @@ public sealed class TransferReviewsController(AppDbContext db) : ControllerBase
             .OrderBy(t=>t.CreatedAtUtc).ThenBy(t=>t.Id).Skip((page-1)*10).Take(10).ToListAsync(ct);
         var ids=batch.Where(t=>t.FinalLocationId.HasValue).Select(t=>t.FinalLocationId!.Value).ToArray();
         var names=await db.InventoryLocations.Where(l=>ids.Contains(l.Id)).ToDictionaryAsync(l=>l.Id,l=>l.Name,ct);
+        var productIds = batch.SelectMany(t => t.Lines).Select(l => l.ProductId).Distinct().ToList();
+        var costs = new Dictionary<Guid, decimal?>();
+        if (finance)
+        {
+            costs = await db.PurchaseInvoiceLines.AsNoTracking()
+                .Where(l => productIds.Contains(l.ProductId) && l.PurchaseInvoice.ReceivedAtUtc != null)
+                .GroupBy(l => l.ProductId)
+                .Select(g => new { Id = g.Key, Price = g.OrderByDescending(l => l.PurchaseInvoice.ReceivedAtUtc)
+                    .ThenByDescending(l => l.PurchaseInvoiceId).ThenByDescending(l => l.LineNumber)
+                    .Select(l => l.EnteredUsd).First() })
+                .ToDictionaryAsync(l => l.Id, l => l.Price, ct);
+        }
         var items=batch.Select(t=>new TransferReviewRow(t.Id,t.Number,t.SourceLocation.Name,t.DestinationLocation.Name,
             t.FinalLocationId is Guid f?names.GetValueOrDefault(f):null,t.DestinationLocation.BranchId!=null || t.FinalLocationId!=null,
-            t.Lines.GroupBy(l=>l.ProductId).Select(g=>new TransferReviewLine(g.Key,g.First().Product.Name,g.Sum(l=>l.Quantity))).ToList())).ToList();
+            t.Lines.GroupBy(l=>l.ProductId).Select(g=>new TransferReviewLine(g.Key,g.First().Product.Name,g.Sum(l=>l.Quantity), costs.GetValueOrDefault(g.Key))).ToList())).ToList();
         return Ok(new PagedResult<TransferReviewRow>(items,count,page,10));
     }
 

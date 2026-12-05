@@ -27,7 +27,7 @@
 <h2>فاتورة <bdi>@details.Invoice.Number</bdi></h2>
 <p>@details.Invoice.SupplierName · @details.Invoice.InvoiceDate · @Decision(details.Invoice)</p>
 <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>تكلفة الوحدة (USD)</th><th>المقابل المسجل (ج.س)</th></tr></thead><tbody>
-@foreach(var l in details.Lines){<tr><td>@l.ProductName</td><td>@l.Quantity</td><td>@Money(l.UnitCostUsd)</td><td>@Money(l.UnitCostSdg)</td></tr>}
+@foreach(var l in details.Lines){<tr><td>@l.ProductName</td><td>@(l.Quantity.ToString("N2"))</td><td>@Money(l.UnitCostUsd)</td><td>@Money(l.UnitCostSdg)</td></tr>}
 </tbody></table></div><p>إجمالي الفاتورة: <bdi>@Money(details.Invoice.TotalUsd) USD</bdi> · المقابل المسجل بالجنيه: @Money(details.Invoice.TotalSdg)</p>
 @if(details.Invoice.TotalSdg is null){<p>لا يوجد مقابل مسجل بالجنيه. يمكنك اتخاذ القرار بناءً على تكلفة الشراء بالدولار.</p>}
 @if(details.Invoice.TotalUsd is null){<p>فاتورة قديمة: راجع تكلفتها الأصلية بالجنيه.</p>}
@@ -45,7 +45,7 @@ const string Path="api/finance/purchase-costs";
 PagedResult<PurchaseCostSummary>? list; PurchaseCostDetails? details;
 bool pendingOnly=true; int page=1,version; string search="",reason=""; Guid? loadedRoute;
 string? lastQuery; DateTime? from,to;
-static string Money(decimal? value)=>value?.ToString("N4")??"غير متاح";
+static string Money(decimal? value)=>value?.ToString("N2")??"غير متاح";
 static string Decision(PurchaseCostSummary row)=>row.FinanceApproved switch {true=>"معتمدة",false=>"معادة للمشتريات",_ when row.Status=="Draft"=>"بانتظار المالية",_=>"سابقة للمراجعة المالية"};
 protected override async Task LoadAsync(){await ReadList();if(InvoiceId is Guid id){details=await Read(id);loadedRoute=id;}}
 protected override async Task OnParametersSetAsync(){if(SessionKey is not null && InvoiceId is Guid id && loadedRoute!=id){await Select(id);loadedRoute=id;}}

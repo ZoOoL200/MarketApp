@@ -33,50 +33,26 @@
                     class="market-button market-button-secondary"
                     disabled="@(_busy || EditorOpen)"
                     @onclick="RefreshAsync">
-                تحديث
+                <MarketIcon Name="exchange" /> تحديث
             </button>
 
             <AuthorizeView Roles="PurchasingManager"><button type="button"
                     class="market-button"
                     disabled="@(_busy || !_loaded || EditorOpen)"
                     @onclick="StartCreate">
-                إضافة تصنيف
+                <MarketIcon Name="plus" /> إضافة تصنيف
             </button></AuthorizeView>
         </div>
     </header>
 
-    @if (_error is not null)
+    @if (!EditorOpen)
     {
-        <div class="categories-alert categories-alert-error"
-             role="alert">
-            @_error
-        </div>
-    }
-
-    @if (_success is not null)
-    {
-        <div class="categories-alert categories-alert-success"
-             role="status">
-            @_success
-        </div>
-    }
-
-    @if (_busy)
-    {
-        <p class="market-muted" role="status">
-            جارٍ تنفيذ الطلب...
-        </p>
+        <PortalMessages Error="@_error" Success="@_success" Busy="@_busy" />
     }
 
     @if (_showForm && _loaded)
     {
-        <section class="category-editor"
-                 aria-labelledby="category-editor-title">
-
-            <h2 id="category-editor-title">
-                @(_editingId.HasValue ? "تعديل التصنيف" : "إضافة تصنيف")
-            </h2>
-
+        <WorkspaceDialog Title="@(_editingId.HasValue ? "تعديل التصنيف" : "إضافة تصنيف")" Busy="@_busy" Error="@_error" OnClose="CancelDialog">
             <EditForm Model="@_model"
                       OnValidSubmit="SaveAsync"
                       @key="_model">
@@ -108,21 +84,18 @@
 
                         <button type="button"
                                 class="market-button market-button-secondary"
-                                @onclick="CloseEditor">
+                                @onclick="CancelDialog">
                             إلغاء
                         </button>
                     </div>
                 </fieldset>
             </EditForm>
-        </section>
+        </WorkspaceDialog>
     }
 
     @if (_deleteTarget is not null && _loaded)
     {
-        <section class="category-delete"
-                 aria-labelledby="category-delete-title">
-
-            <h2 id="category-delete-title">تأكيد حذف التصنيف</h2>
+        <WorkspaceDialog Title="تأكيد حذف التصنيف" Busy="@_busy" Error="@_error" OnClose="CancelDialog">
 
             <p>
                 هل تريد حذف التصنيف
@@ -145,11 +118,11 @@
                 <button type="button"
                         class="market-button market-button-secondary"
                         disabled="@_busy"
-                        @onclick="CloseEditor">
+                        @onclick="CancelDialog">
                     إلغاء
                 </button>
             </div>
-        </section>
+        </WorkspaceDialog>
     }
 
     @if (_loaded)
@@ -191,7 +164,7 @@
                                                 class="market-button market-button-secondary"
                                                 disabled="@(_busy || EditorOpen)"
                                                 @onclick="() => StartEdit(category)">
-                                            تعديل
+                                            <MarketIcon Name="edit" /> تعديل
                                         </button>
 
                                         <button type="button"
@@ -343,6 +316,13 @@
 
         ClearMessages();
         _deleteTarget = category;
+    }
+
+    private void CancelDialog()
+    {
+        if (_busy) return;
+        ClearMessages();
+        CloseEditor();
     }
 
     private void CloseEditor()

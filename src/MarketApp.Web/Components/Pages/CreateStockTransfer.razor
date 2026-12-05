@@ -14,6 +14,7 @@
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy" />
 @if(uncertain){<p role="alert">لم نتأكد من نتيجة الإنشاء. راجع قائمة التحويلات قبل إنشاء فاتورة أخرى لمنع التكرار.</p>}
 <fieldset class="purchase-panel" disabled="@(Busy || uncertain)">
+    <div class="portal-form-grid">
     <label>المصدر <select @bind="sourceId" @bind:after="SourceChanged"><option value="@Guid.Empty">اختر المصدر</option>@foreach(var l in locations.Where(l=>l.CanSource)){<option value="@l.Id">@Location(l)</option>}</select></label>
     <label>الوجهة <select @bind="destinationId" @bind:after="DestinationChanged"><option value="@Guid.Empty">اختر الوجهة</option>@foreach(var l in Destinations){<option value="@l.Id">@Location(l)</option>}</select></label>
     @if(Source?.BranchId is not null && Destination is {BranchId:null})
@@ -21,16 +22,18 @@
         <label>بعد استلام المركزي <select @bind="finalId"><option value="@Guid.Empty">تنتهي الشحنة في المركزي</option>
         @foreach(var l in onward.Where(l=>l.BranchId!=Source.BranchId)){<option value="@l.Id">@Location(l)</option>}</select></label>
     }
+    </div>
     <p>لا يتغير الرصيد عند الحفظ. تعتمد المالية أسعار التحويل بين الفروع بالدولار قبل الشحن.</p>
     @if(sourceId!=Guid.Empty && destinationId!=Guid.Empty)
     {
         <ProductPicker Selected="AddProduct" />
+        <h2 role="status">بنود التحويل (@lines.Count)</h2>
         <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>رصيد المصدر الآن</th><th>الكمية</th><th>حذف</th></tr></thead><tbody>
-        @foreach(var line in lines){<tr @key="line.ProductId"><td>@ProductName(line.ProductId)</td><td>@line.Available</td><td><input type="number" min="0.001" max="1000000000" step="0.001" @bind="line.Quantity" aria-label="الكمية" /></td><td><button type="button" class="market-button market-button-secondary" @onclick="()=>lines.Remove(line)">حذف</button></td></tr>}
+        @foreach(var line in lines){<tr @key="line.ProductId"><td>@ProductName(line.ProductId)</td><td>@(line.Available.ToString("N2"))</td><td><DecimalInput TValue="decimal" min="0.001" max="1000000000" step="0.001" @bind-Value="line.Quantity" aria-label="@($"كمية {ProductName(line.ProductId)}")" /></td><td><button type="button" class="market-button market-button-secondary" @onclick="()=>lines.Remove(line)">حذف</button></td></tr>}
         </tbody></table></div>
     }
     <label>ملاحظات <textarea maxlength="1000" @bind="notes"></textarea></label>
-    <button type="button" class="market-button" disabled="@(lines.Count==0 || sourceId==Guid.Empty || destinationId==Guid.Empty)" @onclick="Create">حفظ المسودة</button>
+    <button type="button" class="market-button" disabled="@(lines.Count==0 || sourceId==Guid.Empty || destinationId==Guid.Empty)" @onclick="Create"><MarketIcon Name="receipt" /> حفظ المسودة</button>
 </fieldset>
 @code {
     List<TransferLocationDto> locations=[]; List<Line> lines=[];

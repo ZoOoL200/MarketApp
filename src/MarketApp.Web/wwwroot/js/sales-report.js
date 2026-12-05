@@ -17,11 +17,35 @@
         if (e.target.name === 'period') this.chooseDate(this.fields.date.value || today());
         this.refresh();
       }, {signal:this.events.signal});
+      this.addEventListener('click', event => {
+        const step = event.target.closest('[data-step]');
+        if (step) this.move(Number(step.dataset.step));
+        const day = event.target.closest('[data-day]');
+        if (day) {
+          this.fields.period.value = 'day';
+          this.chooseDate(day.dataset.day);
+          this.fields.date.focus();
+          this.refresh();
+        }
+      }, {signal:this.events.signal});
       this.querySelector('.sr-retry').addEventListener('click', () =>
         this.fields.branch.length ? this.refresh() : this.start(), {signal:this.events.signal});
       this.start();
     }
     disconnectedCallback() { this.events?.abort(); this.request?.abort(); }
+    move(offset) {
+      const current = this.fields.date.value;
+      const monthly = this.fields.period.value === 'month';
+      if (!offset || !current) this.chooseDate(today());
+      else {
+        const date = new Date(current + (monthly ? '-01' : '') + 'T12:00:00Z');
+        if (monthly) date.setUTCMonth(date.getUTCMonth() + offset);
+        else date.setUTCDate(date.getUTCDate() + offset);
+        if (date.getUTCFullYear() < 2000 || date.getUTCFullYear() > 2099) return;
+        this.chooseDate(date.toISOString().slice(0,10));
+      }
+      this.refresh();
+    }
     chooseDate(value) {
       const monthly = this.fields.period.value === 'month';
       const date = this.fields.date;
@@ -29,6 +53,7 @@
       date.min = monthly ? '2000-01' : '2000-01-01';
       date.max = monthly ? '2099-12' : '2099-12-31';
       date.value = monthly ? value.slice(0,7) : value.length === 7 ? value+'-01' : value;
+      this.set('[data-step="0"]', monthly ? 'هذا الشهر' : 'اليوم');
       this.set('[data-date-label]', monthly ? 'الشهر' : 'تاريخ البيع');
     }
     set(selector, value) { this.querySelector(selector).textContent = value; }
@@ -75,6 +100,9 @@
       } catch (err) { this.failed(err,signal); }
     }
     async refresh() {
+      const field = this.fields.date;
+      this.querySelector('[data-step="-1"]').disabled = field.value === field.min;
+      this.querySelector('[data-step="1"]').disabled = field.value === field.max;
       if (!this.fields.branch.value) return;
       const signal = this.begin('جارٍ تحميل التقرير…');
       if (!this.form.checkValidity()) {
@@ -102,7 +130,15 @@
       if (period === 'month') for (const day of report.days) {
         const row = table.insertRow();
         const header = document.createElement('th');
-        header.scope = 'row'; header.textContent = day.day.slice(-2); row.append(header);
+        header.scope = 'row';
+        const drill = document.createElement('button');
+        drill.type = 'button';
+        drill.className = 'ux-day';
+        drill.dataset.day = day.day;
+        drill.textContent = day.day.slice(-2);
+        drill.setAttribute('aria-label', 'تقرير يوم ' + labelDate(day.day));
+        header.append(drill);
+        row.append(header);
         for (const [value,count] of [[day.grossSdg,day.salesCount],[day.refundsSdg,day.returnsCount],[day.netSdg,null]]) {
           const cell = row.insertCell(), n = document.createElement('bdi');
           n.dir='ltr'; n.textContent=money.format(value); cell.append(n);

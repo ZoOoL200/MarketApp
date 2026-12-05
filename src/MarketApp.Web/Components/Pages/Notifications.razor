@@ -6,9 +6,9 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Monitoring
 <PageTitle>مركز الإشعارات | ماركت</PageTitle>
-<div class="monitor-heading"><div><p class="market-eyebrow">ابقَ على اطلاع</p><h1>مركز الإشعارات</h1><p class="market-muted">قراءة التنبيه لا تعتمد العملية ولا تؤكد استلام البضائع.</p></div><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh">تحديث</button></div>
+<div class="monitor-heading"><div><p class="market-eyebrow">ابقَ على اطلاع</p><h1>مركز الإشعارات</h1><p class="market-muted">قراءة التنبيه لا تعتمد العملية ولا تؤكد استلام البضائع.</p></div><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh"><MarketIcon Name="exchange" /> تحديث</button></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
-<div class="monitor-tabs" role="group" aria-label="تصفية الإشعارات">@foreach(var f in Filters){<button class="@(filter==f.Key?"active":"")" aria-pressed="@(filter==f.Key)" disabled="@Busy" @onclick="()=>Filter(f.Key)">@f.Value</button>}</div>
+<div class="monitor-tabs" role="group" aria-label="تصفية الإشعارات">@foreach(var f in Filters){<button class="@(filter==f.Key?"active":"")" aria-pressed="@(filter==f.Key ? "true" : "false")" disabled="@Busy" @onclick="()=>Filter(f.Key)">@f.Value</button>}</div>
 @if(data is not null){
  @if(data.TotalCount==0){<div class="workspace-empty"><h2>لا توجد إشعارات في هذه القائمة</h2><p>ستظهر هنا التنبيهات الموجهة إلى حسابك.</p></div>}
  <div class="notification-list">
@@ -27,7 +27,7 @@
                  </span>
              </div>
              <p class="market-muted">@Date(n.CreatedAtUtc)</p>
-             <div class="monitor-actions">@if(unread){<button class="market-button market-button-secondary" disabled="@Busy" @onclick='()=>Change(n.Id,"read")'>تمييز كمقروء</button>}@if(n.Severity!="Information"&&n.AcknowledgedAtUtc is null){<button class="market-button" disabled="@Busy" @onclick='()=>Change(n.Id,"acknowledge")'>تأكيد الاطلاع</button>}@if(n.ArchivedAtUtc is null){<button class="market-button market-button-secondary" disabled="@(Busy||(n.Severity!="Information"&&n.AcknowledgedAtUtc is null))" @onclick='()=>Change(n.Id,"archive")'>أرشفة</button>}else{<button class="market-button market-button-secondary" disabled="@Busy" @onclick='()=>Change(n.Id,"restore")'>إعادة إلى القائمة</button>}@if(CanOpen(n.Link)){<button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Open(n,n.Link)">فتح العملية</button>}@if(HasRole("SystemAuditor")){<button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>OpenAudit(n)">سجل العملية</button>}</div></div></article>}</div>
+             <div class="monitor-actions">@if(unread){<button class="market-button market-button-secondary" disabled="@Busy" @onclick='()=>Change(n.Id,"read")'><MarketIcon Name="check" /> تمييز كمقروء</button>}@if(n.Severity!="Information"&&n.AcknowledgedAtUtc is null){<button class="market-button" disabled="@Busy" @onclick='()=>Change(n.Id,"acknowledge")'>تأكيد الاطلاع</button>}@if(n.ArchivedAtUtc is null){<button class="market-button market-button-secondary" disabled="@(Busy||(n.Severity!="Information"&&n.AcknowledgedAtUtc is null))" @onclick='()=>Change(n.Id,"archive")'><MarketIcon Name="archive" /> أرشفة</button>}else{<button class="market-button market-button-secondary" disabled="@Busy" @onclick='()=>Change(n.Id,"restore")'><MarketIcon Name="return" /> إعادة إلى القائمة</button>}@if(CanOpen(n.Link)){<button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Open(n,n.Link)">فتح العملية</button>}@if(HasRole("SystemAuditor")){<button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>OpenAudit(n)"><MarketIcon Name="audit" /> سجل العملية</button>}</div></div></article>}</div>
  <PortalPager Page="page" Total="data.TotalCount" Busy="Busy" Changed="Page"/>
 }
 @code{
@@ -40,5 +40,14 @@
      if(n.ReadAtUtc is null){await Api.PostAsync<NotificationDto>(SessionKey,$"api/notifications/{n.Id}/read",null,Lifetime.Token);await Inbox.NotifyAsync();}
      Navigation.NavigateTo(target);
  });
- Task Change(Guid id,string operation)=>RunAsync(async()=>{await Api.PostAsync<NotificationDto>(SessionKey,$"api/notifications/{id}/{operation}",null,Lifetime.Token);await Inbox.NotifyAsync();await Read();Success="تم تحديث حالة الإشعار.";});
+ Task Change(Guid id,string operation)=>RunAsync(async()=>{await Api.PostAsync<NotificationDto>(SessionKey,$"api/notifications/{id}/{operation}",null,Lifetime.Token);await Inbox.NotifyAsync();
+     await Read();
+     if (page > 1 && data?.Items.Count == 0) { page--; await Read(); }
+     Success = operation switch
+     {
+         "archive" => "نُقل الإشعار إلى الأرشيف.",
+         "restore" => "أُعيد الإشعار إلى الواردة.",
+         "acknowledge" => "تم تأكيد الاطلاع.",
+         _ => "تم تمييز الإشعار كمقروء."
+     };});
 }

@@ -62,6 +62,13 @@ public partial class MainWindow
             await LoadRegisterAsync(day);
             Status.Text = "";
         }
+        catch
+        {
+            RegisterSummary.Text = "تعذّر تحديث السجل. أعد اختيار اليوم للمحاولة.";
+            TodaySales.ItemsSource = null;
+            EmptyRegister.Visibility = Visibility.Collapsed;
+            throw;
+        }
         finally { SetRegisterPicker(historyDay); }
     });
 
@@ -71,8 +78,46 @@ public partial class MainWindow
     private static readonly TimeZoneInfo Sudan = SaleReceiptNumber.BranchZone;
     private static DateTime LocalTime(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(utc, Sudan);
 
+    private int receiptSearchVersion;
+
+    private async void ReceiptSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (seller == null || branch == null || !HistoryPane.IsVisible) return;
+        DisplayRegister();
+        var version = receiptSearchVersion;
+        var number = ReceiptSearch.Text.Trim();
+        if (number.Length == 0 || showQueue || offline || TodaySales.Items.Count > 0) return;
+
+        // A complete invoice or offline reference can also identify a sale outside this day.
+        await Task.Delay(280);
+        while (busy && version == receiptSearchVersion && HistoryPane.IsVisible)
+            await Task.Delay(50);
+        if (!HistoryPane.IsVisible || version != receiptSearchVersion || offline) return;
+        await RunAsync(async () =>
+        {
+            try
+            {
+                var path = $"{SalesPath}/sales/register-receipt?number={Uri.EscapeDataString(number)}";
+                var sale = await api.GetAsync<SaleDto>(path);
+                if (version != receiptSearchVersion) return;
+                var time = LocalTime(sale.SoldAtUtc);
+                RegisterHeading.Text = $"نتيجة البحث · {time:yyyy-MM-dd}";
+                RegisterSummary.Text = $"فاتورة واحدة · {sale.Total:N2} ج.س";
+                TodaySales.ItemsSource = new[] { new RegisterRow(sale.Number, time.ToString("HH:mm"),
+                    sale.Total, sale.IsOffline ? "تمت المزامنة" : "متصل", null) };
+                EmptyRegister.Visibility = Visibility.Collapsed;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+            {
+                if (version == receiptSearchVersion) EmptyRegister.Text = "لا توجد فاتورة مطابقة.";
+            }
+            Status.Text = "";
+        }, keepSearchFocus: true);
+    }
+
     private void DisplayRegister()
     {
+        receiptSearchVersion++;
         var day = historyDay?.ToDateTime(TimeOnly.MinValue) ?? LocalTime(DateTime.UtcNow).Date;
         var local = MyQueue.Where(q => showQueue || LocalTime(q.Submission.SoldAtUtc).Date == day)
             .Select(q => (q.Submission.SoldAtUtc, Row: new RegisterRow(q.Receipt.Number,
@@ -82,12 +127,23 @@ public partial class MainWindow
             .Select(s => (s.SoldAtUtc, Row: new RegisterRow(s.Number, LocalTime(s.SoldAtUtc).ToString("HH:mm"),
                 s.Total, s.IsOffline ? "تمت المزامنة" : "متصل", null)));
         var registerRows = local.Concat(posted).OrderByDescending(x => x.SoldAtUtc).Select(x => x.Row).ToList();
+        var term = ReceiptSearch.Text.Trim();
+        if (term.Length > 0)
+            registerRows = registerRows.Where(r => r.Number.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
         TodaySales.ItemsSource = registerRows;
+        var postedRows = registerRows.Where(row => row.LocalId == null).ToList();
+        int waiting = registerRows.Count - postedRows.Count;
+        RegisterSummary.Text = showQueue
+            ? $"{waiting} فاتورة محلية  ·  {registerRows.Sum(row => row.Total):N2} ج.س"
+            : $"الفواتير المسجلة: {postedRows.Count}  ·  الإجمالي قبل المرتجعات: {postedRows.Sum(row => row.Total):N2} ج.س";
+        if (!showQueue && waiting > 0) RegisterSummary.Text += $"  ·  معلّقة خارج الإجمالي: {waiting}";
+        if (!showQueue && offline) RegisterSummary.Text += "  ·  المتاح على الجهاز فقط";
         EmptyRegister.Visibility = registerRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyRegister.Text = showQueue ? "لا توجد فواتير معلّقة." : "لا توجد مبيعات مسجلة لهذا اليوم.";
+        EmptyRegister.Text = term.Length > 0 ? "لا توجد نتائج مطابقة في هذا السجل." : showQueue ? "لا توجد فواتير معلّقة." : "لا توجد مبيعات مسجلة لهذا اليوم.";
+        if (term.Length > 0) RegisterSummary.Text = "نتائج البحث · " + RegisterSummary.Text;
         RegisterDayTools.Visibility = showQueue ? Visibility.Collapsed : Visibility.Visible;
         RegisterHeading.Text = showQueue ? "فواتيري بانتظار المزامنة" : historyDay == null ? "مبيعاتي اليوم" : $"مبيعاتي · {day:yyyy-MM-dd}";
-        QueueNav.Content = $"فواتير المزامنة ({MyQueue.Count()})";
+        QueueNav.Content = $"المزامنة ({MyQueue.Count()})";
         SyncQueue.Visibility = showQueue ? Visibility.Visible : Visibility.Collapsed;
         ExportQueue.Visibility = showQueue ? Visibility.Visible : Visibility.Collapsed;
         SyncQueue.IsEnabled = MyQueue.Any() && pending == null;
@@ -99,9 +155,9 @@ public partial class MainWindow
     {
         ModeButton.IsEnabled = pending == null;
         Confirm.Content = pending != null ? "التحقق بإعادة إرسال نفس الفاتورة" :
-            offline ? "حفظ البيع محليًا" : "تأكيد البيع";
-        ModeButton.Content = offline ? "العودة إلى البيع المتصل" : "البيع دون اتصال";
-        ModeNote.Text = offline ? "دون اتصال · الحفظ على هذا الجهاز" : "متصل";
+            offline ? "حفظ البيع محليًا  ·  F9" : "إتمام البيع  ·  F9";
+        ModeButton.Content = offline ? "استعادة الاتصال" : "البيع دون اتصال";
+        ShowConnection();
         RegisterDayTools.IsEnabled = !offline;
     }
 
@@ -112,9 +168,9 @@ public partial class MainWindow
         {
             await LoadCatalog();
             await RefreshRegisterAsync();
-            offline = false;
+            manualOffline = offline = false;
         }
-        else offline = true;
+        else manualOffline = offline = true;
         UpdateMode();
         Status.Text = offline ? "سيُحفظ البيع على هذا الجهاز حتى المزامنة." : "البيع المتصل نشط.";
     });
@@ -159,6 +215,7 @@ public partial class MainWindow
 
     private async void FindReceiptClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
+        receiptSearchVersion++;
         string number = ReceiptSearch.Text.Trim();
         if (number.Length == 0) { Status.Text = "أدخل الرقم المطبوع على الإيصال."; return; }
         var matches = MyQueue.Where(q => q.Receipt.Number == number).Take(2).ToList();
@@ -176,20 +233,11 @@ public partial class MainWindow
 
     private void QueueOffline(CreateSaleDto sale)
     {
+        if (Remaining <= TimeSpan.Zero) throw new InvalidOperationException("انتهت مهلة البيع. اتصل بالخادم وحدّث الأسعار.");
         var now = DateTime.UtcNow;
         string number = SaleReceiptNumber.OfflineReference(sale.ClientSaleId, SaleReceiptNumber.BusinessDay(now));
-        foreach (var row in rows)
-        {
-            var product = catalog.SingleOrDefault(p => p.Id == row.Id);
-            if (product == null || product.Data.PriceRevision != row.Revision ||
-                product.Data.MinimumSellingPrice is not decimal floor || row.UnitPrice < floor ||
-                row.Parts.Any(part =>
-                {
-                    int i = sources.FindIndex(s => s.Id == part.LocationId);
-                    return i < 0 || product.Balances[i] < part.Units;
-                }))
-                throw new InvalidOperationException("راجع الرصيد والسعر وتوزيع الصرف قبل الحفظ المحلي.");
-        }
+        if (!rows.All(LineIsCurrent))
+            throw new InvalidOperationException("راجع الرصيد والسعر وتوزيع الصرف قبل الحفظ المحلي.");
         sale.Notes = SaleReceiptNumber.OfflineNotePrefix + number;
         var lines = rows.Select(r => new ReceiptLine(r.Name, catalog.Single(p => p.Id == r.Id).Data.Sku,
             r.Units, r.UnitPrice, r.Subtotal)).ToList();
@@ -199,6 +247,9 @@ public partial class MainWindow
         outbox.Add(queued);
         ApplyLocalDebit(sale);
         rows.Clear();
+        Products.SelectedItem = null;
+        Search.Clear();
+        ProductQuery.Clear();
         SetLastReceipt(receipt);
         LoadEditor();
         DisplayRegister();
@@ -215,7 +266,9 @@ public partial class MainWindow
         }
     }
 
-    private async void SyncClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
+    private async void SyncClick(object sender, RoutedEventArgs e) => await RunAsync(SyncRegister);
+
+    private async Task SyncRegister()
     {
         int posted = 0;
         try
@@ -243,10 +296,10 @@ public partial class MainWindow
             await RefreshRegisterAsync();
             Status.Text = MyQueue.Any() ? $"اعتمد الخادم {posted} فاتورة. افتح المعلّقة للاطلاع على سبب التعذر."
                 : $"اكتملت المزامنة · {posted} فاتورة.";
-            if (!MyQueue.Any()) offline = false;
+            if (!MyQueue.Any()) manualOffline = offline = false;
         }
         finally { DisplayRegister(); }
-    });
+    }
 
     private void RegisterSelectionChanged(object sender, SelectionChangedEventArgs e)
     {

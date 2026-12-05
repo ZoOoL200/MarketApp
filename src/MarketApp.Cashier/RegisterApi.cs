@@ -42,6 +42,18 @@ internal sealed class RegisterApi(RegisterServer server, HttpMessageHandler? han
         }
     }
 
+    public async Task<bool> ReachableAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        try
+        {
+            using var response = await http.GetAsync("api/branch-requests/policy", timeout.Token);
+            return (int)response.StatusCode < 500;
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (HttpRequestException) { return false; }
+    }
+
     public async Task<T> GetAsync<T>(string path)
     {
         await RefreshAsync();

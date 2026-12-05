@@ -8,6 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="WadAlUstaz.png" />
     <InternalsVisibleTo Include="MarketApp.Cashier.WorkflowTests" />
     <ProjectReference Include="../MarketApp.Application/MarketApp.Application.csproj" />
   </ItemGroup>

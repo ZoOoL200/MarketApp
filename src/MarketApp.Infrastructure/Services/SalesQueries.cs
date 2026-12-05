@@ -23,13 +23,14 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
         var query = db.Products.AsNoTracking().Where(p => p.IsActive && (string.IsNullOrEmpty(term) ||
             p.Sku == code || p.Name.Contains(term)));
         var count = await query.CountAsync(ct);
-        var products = await Page(query.OrderBy(p => p.Name).ThenBy(p => p.Id), page).Include(p => p.Photos).ToListAsync(ct);
+        var products = await Page(query.OrderBy(p => p.Name).ThenBy(p => p.Id), page)
+            .Include(p => p.Category).Include(p => p.Photos).ToListAsync(ct);
         var ids = products.Select(p => p.Id).ToArray();
         var prices = await db.BranchProductPrices.AsNoTracking().Where(p => p.BranchId == branchId && ids.Contains(p.ProductId)).ToDictionaryAsync(p => p.ProductId, ct);
         return new(products.Select(p => new CatalogProductDto(p.Id, p.Name, p.Sku,
             prices.GetValueOrDefault(p.Id)?.MinimumSellingPrice, prices.GetValueOrDefault(p.Id)?.Revision ?? 0,
             p.Photos.Where(x => x.IsReady && x.DeletedAtUtc == null).OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-                .Select(ProductPhotoDto.FromEntity).ToList()) { SuggestedSellingPrice=prices.GetValueOrDefault(p.Id) is {SuggestedUsd:decimal u,SdgPerUsd:decimal r,MinimumSellingPrice:decimal m} && r>0 && u<=1000000000m/r ? Math.Max(m, decimal.Round(u*r,4,MidpointRounding.AwayFromZero)) : null }).ToList(), count, page.PageNumber, page.PageSize);
+                .Select(ProductPhotoDto.FromEntity).ToList()) { CategoryName = p.Category?.Name, SuggestedSellingPrice=prices.GetValueOrDefault(p.Id) is {SuggestedUsd:decimal u,SdgPerUsd:decimal r,MinimumSellingPrice:decimal m} && r>0 && u<=1000000000m/r ? Math.Max(m, decimal.Round(u*r,4,MidpointRounding.AwayFromZero)) : null }).ToList(), count, page.PageNumber, page.PageSize);
     }
     public async Task<PagedResult<CatalogLocationDto>> LocationsAsync(Guid branchId, PageQuery page, CancellationToken ct)
     {

@@ -19,6 +19,20 @@ public abstract class PortalPageBase:ComponentBase,IDisposable
     protected override async Task OnInitializedAsync(){User=(await Authentication.GetAuthenticationStateAsync()).User;SessionKey=User.FindFirst(WebSessionStore.ClaimType)?.Value;await RunAsync(LoadAsync);}
     protected virtual Task LoadAsync()=>Task.CompletedTask;
     protected bool HasRole(string role)=>User.IsInRole(role);
+    private readonly LiveSearch liveSearch = new();
+
+    protected Task ScheduleSearch(Func<Task> search) =>
+        liveSearch.QueueAsync(search, () => Busy, Lifetime.Token);
+
+    protected Task SearchNow(Func<Task> search)
+    {
+        if (Busy) return Task.CompletedTask;
+        liveSearch.Cancel();
+        return search();
+    }
+
+    protected void CancelSearch() => liveSearch.Cancel();
+
     protected async Task RunAsync(Func<Task> work)
     {
         if(Busy)return;Busy=true;Error=null;Success=null;

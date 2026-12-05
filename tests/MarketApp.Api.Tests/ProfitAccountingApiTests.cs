@@ -55,8 +55,9 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Both_profit_margins_are_frozen_and_salary_only_reduces_branch_net()
     {
-        var sale = await Post(); Role(AppRoles.BranchManager, _manager);
+        var sale = await Post(); Role(AppRoles.FinanceManager, _owner);
         await PostExpense(Expense());
+        Role(AppRoles.BranchManager, _manager);
         var branch = await Report(); Assert.Equal(140, branch.GrossProfit); Assert.Equal(100, branch.ExpensesTotal); Assert.Equal(40, branch.NetProfit);
         Role(AppRoles.FinanceManager, _owner);
         var owner = await OwnerProfit(); Assert.Equal(40, owner.GrossProfit); Assert.Equal(160, owner.NetPurchaseCost); Assert.Equal(0, owner.MissingCostEntries);
@@ -109,6 +110,7 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
         Role(AppRoles.BranchManager, _manager);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync($"/api/branches/{_otherBranch}/expenses", request)).StatusCode);
+        Role(AppRoles.FinanceManager, _owner);
         var expense = await PostExpense(request); Assert.Equal(expense.Id, (await PostExpense(request)).Id);
         request.Amount = 99; Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
         Assert.Equal(-100, (await Report()).NetProfit);
@@ -117,20 +119,20 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync(voidUrl, reason)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(voidUrl, new VoidExpenseDto { Reason = "Different reason" })).StatusCode);
         Assert.Equal(0, (await Report()).ExpensesTotal);
-        await using var db = NewDb(); var saved = Assert.Single(await db.BranchExpenses.ToListAsync()); Assert.NotNull(saved.VoidedAtUtc); Assert.Equal(_manager, saved.VoidedByUserId);
+        await using var db = NewDb(); var saved = Assert.Single(await db.BranchExpenses.ToListAsync()); Assert.NotNull(saved.VoidedAtUtc); Assert.Equal(_owner, saved.VoidedByUserId);
     }
     [Theory]
     [InlineData(0)] [InlineData(-1)] [InlineData(1.00001)]
     public async Task Invalid_expense_amounts_are_rejected(decimal amount)
     {
-        Role(AppRoles.BranchManager, _manager);
+        Role(AppRoles.FinanceManager, _owner);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/expenses", Expense(amount))).StatusCode);
         await using var db = NewDb(); Assert.Empty(await db.BranchExpenses.ToListAsync());
     }
     [Fact]
     public async Task Salary_employee_must_be_assigned_seller_and_dates_are_validated()
     {
-        Role(AppRoles.BranchManager, _manager); var request = Expense(); request.EmployeeUserId = _manager;
+        Role(AppRoles.FinanceManager, _owner); var request = Expense(); request.EmployeeUserId = _manager;
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
         request.EmployeeUserId = null; request.OccurredAtUtc = DateTime.UtcNow.AddDays(1);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
@@ -209,7 +211,9 @@ public sealed partial class SalesApiTests
         var sale = await Post(); var boundary = DateTime.UtcNow.AddHours(-1);
         await using (var db = NewDb()) { (await db.SalesInvoices.SingleAsync()).SoldAtUtc = boundary.AddHours(-1); await db.SaveChangesAsync(); }
         Role(AppRoles.BranchManager, _manager); Assert.Equal(HttpStatusCode.OK, (await ReturnSale(sale, ReturnRequest(sale))).StatusCode);
+        Role(AppRoles.FinanceManager, _owner);
         var request = Expense(); request.OccurredAtUtc = boundary; await PostExpense(request);
+        Role(AppRoles.BranchManager, _manager);
         var later = await Report(boundary, DateTime.UtcNow.AddHours(1)); Assert.Equal(-70, later.GrossProfit); Assert.Equal(-170, later.NetProfit);
         var earlier = await Report(boundary.AddDays(-1), boundary); Assert.Equal(140, earlier.GrossProfit); Assert.Equal(0, earlier.ExpensesTotal);
         Role(AppRoles.FinanceManager, _owner); Assert.Equal(-20, (await OwnerProfit(from: boundary, to: DateTime.UtcNow.AddHours(1))).GrossProfit);

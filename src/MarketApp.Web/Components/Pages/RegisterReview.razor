@@ -15,7 +15,7 @@
     <label>ملف الفاتورة المصدّر من الكاشير <InputFile accept=".json" OnChange="ReadFile"/></label>
     @if (file is not null)
     {
-        <h2>إيصال <bdi>@file.ReceiptNumber</bdi></h2>
+        <h2 data-focus-on-open>إيصال <bdi>@file.ReceiptNumber</bdi></h2>
         <p>@branchName · البائع في الملف: @file.SellerName · @Date(file.Request.Submission.SoldAtUtc)</p>
         <div class="purchase-table-wrap"><table class="purchase-table">
             <thead><tr><th>الصنف</th><th>موقع الصرف</th><th>الكمية</th><th>سعر الوحدة · ج.س</th></tr></thead>
@@ -23,7 +23,7 @@
                 @foreach (var line in file.Request.Submission.Sale.Lines)
                 {
                     var locationId = line.SourceLocationId ?? file.Request.Submission.Sale.InventoryLocationId;
-                    <tr><td>@ProductName(line.ProductId)</td><td>@locations[locationId]</td><td>@line.Quantity</td><td>@Amount(line.SellingUnitPrice)</td></tr>
+                    <tr><td>@ProductName(line.ProductId)</td><td>@locations[locationId]</td><td>@(line.Quantity.ToString("N2"))</td><td>@Amount(line.SellingUnitPrice)</td></tr>
                 }
             </tbody>
         </table></div>

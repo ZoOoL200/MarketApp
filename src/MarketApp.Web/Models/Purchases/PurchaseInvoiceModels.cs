@@ -81,13 +81,13 @@ public static class PurchaseInvoiceDisplay
             : "—";
 
     public static string Quantity(decimal value) =>
-        value.ToString("#,0.###", CultureInfo.InvariantCulture);
+        value.ToString("#,0.00", CultureInfo.InvariantCulture);
 
     public static string UnitCost(decimal value) =>
-        value.ToString("N4", CultureInfo.InvariantCulture);
+        value.ToString("N2", CultureInfo.InvariantCulture);
 
     public static string Amount(decimal value) =>
-        value.ToString("#,0.00#####", CultureInfo.InvariantCulture);
+        value.ToString("#,0.00", CultureInfo.InvariantCulture);
 
     public static string Text(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "غير مسجل" : value;

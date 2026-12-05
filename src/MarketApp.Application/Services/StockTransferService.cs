@@ -226,7 +226,7 @@ public class StockTransferService : IStockTransferService
                 !await _unitOfWork.InventoryLocations.AnyAsync(l=>l.Id==finalId && l.IsActive && l.BranchId!=null &&
                     l.Branch != null && l.Branch.IsActive,cancellationToken))
                 return Failure(StockTransferResultStatus.Conflict,"المخزن النهائي غير نشط. ألغِ المسودة وأنشئ مساراً صالحاً.");
-            if (source is not null && destination is not null && source.BranchId != destination.BranchId)
+            if (source is not null && destination is not null && source.BranchId != destination.BranchId && (destination.BranchId != null || transfer.FinalLocationId != null))
             {
                 if (transfer.FinanceReviewerId is null)
                     return Failure(StockTransferResultStatus.Conflict, "بانتظار موافقة المالية قبل الشحن.");

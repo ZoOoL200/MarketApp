@@ -46,7 +46,11 @@ public record SaleDto(Guid Id, string Number, Guid ClientSaleId, Guid BranchId,
 public record RegisterSaleDto(string Number, DateTime SoldAtUtc, decimal Total, bool IsOffline);
 public record PostedSaleDto(bool AlreadyProcessed, SaleDto Sale);
 public record CatalogProductDto(Guid Id, string Name, string Sku,
-    decimal? MinimumSellingPrice, int PriceRevision, IReadOnlyList<ProductPhotoDto> Photos) { public decimal? SuggestedSellingPrice { get; init; } }
+    decimal? MinimumSellingPrice, int PriceRevision, IReadOnlyList<ProductPhotoDto> Photos)
+{
+    public decimal? SuggestedSellingPrice { get; init; }
+    public string? CategoryName { get; init; }
+}
 public record CatalogStockDto(Guid ProductId, Guid InventoryLocationId, decimal Quantity);
 
 public record CatalogLocationDto(Guid Id, string Name, string Code);

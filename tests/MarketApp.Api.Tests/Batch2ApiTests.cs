@@ -111,7 +111,7 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync("/api/stock-adjustments", Adjustment())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/stock-adjustments")).StatusCode);
         Role(AppRoles.BranchManager, _manager);
-        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync("/api/stock-adjustments", Adjustment())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync("/api/stock-adjustments", Adjustment())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/branches/{_otherBranch}/sales-returns")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync($"/api/branches/{_otherBranch}/sales/{sale.Id}/returns", ReturnRequest(sale))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(ReportUrl(DateTime.UtcNow.AddDays(-1), DateTime.UtcNow).Replace(_branch.ToString(), _otherBranch.ToString()))).StatusCode);
@@ -120,7 +120,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Adjustments_are_audited_idempotent_and_cannot_make_negative_stock()
     {
-        Role(AppRoles.BranchManager, _manager); var request = Adjustment();
+        Role(AppRoles.BranchManager+","+AppRoles.FinanceManager, _manager); var request = Adjustment();
         var response = await _client.PostAsJsonAsync("/api/stock-adjustments", request);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var result = (await response.Content.ReadFromJsonAsync<AdjustmentDto>())!;
@@ -140,7 +140,7 @@ public sealed partial class SalesApiTests
     [InlineData(0)] [InlineData(0.0001)] [InlineData(1000001)]
     public async Task Invalid_adjustment_quantity_is_rejected(decimal delta)
     {
-        Role(AppRoles.BranchManager, _manager);
+        Role(AppRoles.BranchManager+","+AppRoles.FinanceManager, _manager);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/stock-adjustments", Adjustment(delta))).StatusCode);
         Assert.Equal(10, await Stock());
     }

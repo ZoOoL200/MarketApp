@@ -34,50 +34,26 @@
                     class="market-button market-button-secondary"
                     disabled="@(_busy || _showForm)"
                     @onclick="RefreshAsync">
-                تحديث
+                <MarketIcon Name="exchange" /> تحديث
             </button>
 
             <AuthorizeView Roles="SystemAdmin"><button type="button"
                     class="market-button"
                     disabled="@(_busy || !_loaded || _showForm)"
                     @onclick="StartCreate">
-                إضافة فرع
+                <MarketIcon Name="plus" /> إضافة فرع
             </button></AuthorizeView>
         </div>
     </header>
 
-    @if (_error is not null)
+    @if (!_showForm)
     {
-        <div class="categories-alert categories-alert-error"
-             role="alert">
-            @_error
-        </div>
-    }
-
-    @if (_success is not null)
-    {
-        <div class="categories-alert categories-alert-success"
-             role="status">
-            @_success
-        </div>
-    }
-
-    @if (_busy)
-    {
-        <p class="market-muted" role="status">
-            جارٍ تنفيذ الطلب...
-        </p>
+        <PortalMessages Error="@_error" Success="@_success" Busy="@_busy" />
     }
 
     @if (_showForm && _loaded)
     {
-        <section data-focus-on-open class="supplier-editor"
-                 aria-labelledby="branch-editor-title">
-
-            <h2 id="branch-editor-title">
-                @(_editingId.HasValue ? "تعديل الفرع" : "إضافة فرع")
-            </h2>
-
+        <WorkspaceDialog Title="@(_editingId.HasValue ? "تعديل الفرع" : "إضافة فرع")" Busy="@_busy" Error="@_error" OnClose="CancelDialog">
             <EditForm Model="@_model"
                       OnValidSubmit="SaveAsync"
                       @key="_model">
@@ -173,13 +149,13 @@
 
                         <button type="button"
                                 class="market-button market-button-secondary"
-                                @onclick="CloseEditor">
+                                @onclick="CancelDialog">
                             إلغاء
                         </button>
                     </div>
                 </fieldset>
             </EditForm>
-        </section>
+        </WorkspaceDialog>
     }
     <form class="directory-search"
           role="search"
@@ -199,8 +175,8 @@
                    maxlength="200"
                    autocomplete="off"
                    dir="auto"
-                   disabled="@(_busy || _showForm)"
-                   @bind="_searchInput"
+                   disabled="@_showForm"
+                   @bind="_searchInput" @bind:after="QueueSearch"
                    @bind:event="oninput" />
         </div>
 
@@ -209,7 +185,7 @@
             <button type="submit"
                     class="market-button"
                     disabled="@(_busy || _showForm)">
-                بحث
+                <MarketIcon Name="search" /> بحث
             </button>
 
             <button type="button"
@@ -363,6 +339,9 @@
     private bool _loaded;
     private bool _showForm;
 
+    private readonly LiveSearch _liveSearch = new();
+    private Task QueueSearch() => _liveSearch.QueueAsync(SearchAsync, () => _busy, _lifetime.Token);
+
     private string _searchInput = string.Empty;
     private string _appliedSearch = string.Empty;
 
@@ -372,6 +351,7 @@
         {
             return;
         }
+        _liveSearch.Cancel();
 
         var search = _searchInput.Trim();
 
@@ -381,7 +361,6 @@
             return;
         }
 
-        _searchInput = search;
         _appliedSearch = search;
         _pageNumber = 1;
 
@@ -394,6 +373,7 @@
         {
             return;
         }
+        _liveSearch.Cancel();
 
         _searchInput = string.Empty;
         _appliedSearch = string.Empty;
@@ -546,6 +526,13 @@
         };
 
         _showForm = true;
+    }
+
+    private void CancelDialog()
+    {
+        if (_busy) return;
+        ClearMessages();
+        CloseEditor();
     }
 
     private void CloseEditor()

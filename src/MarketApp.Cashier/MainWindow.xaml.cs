@@ -47,6 +47,14 @@ public partial class MainWindow : Window
             "AppsUseLightTheme", 1) is int light && light == 0;
         ApplyTheme();
         InitializeComponent();
+        Closing += (_, args) =>
+        {
+            if (heldDraft.Count > 0 && MessageBox.Show(this,
+                "ستفقد الفاتورة المعلّقة عند الإغلاق. هل تريد المتابعة؟", "إغلاق الكاشير",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                args.Cancel = true;
+        };
+        monitor.Tick += MonitorConnection;
         try
         {
             api = registerApi ?? new RegisterApi(RegisterServer.Load());
@@ -59,8 +67,17 @@ public partial class MainWindow : Window
         }
         ServerAddress.Text = serverReady ? api.Server.Address.AbsoluteUri : "اختر الخادم";
         Basket.ItemsSource = rows;
-        Loaded += (_, _) => Username.Focus();
-        Closed += (_, _) => { photoLoad?.Cancel(); api.Dispose(); };
+        Loaded += (_, _) =>
+        {
+            CompactNav.IsChecked = ActualWidth < 1100;
+            Username.Focus();
+        };
+        SizeChanged += (_, args) =>
+        {
+            if (args.WidthChanged && args.NewSize.Width < 1020 && args.PreviousSize.Width >= 1020)
+                CompactNav.IsChecked = true;
+        };
+        Closed += (_, _) => { monitor.Stop(); photoLoad?.Cancel(); api.Dispose(); };
     }
 
     private void ServerClick(object sender, RoutedEventArgs e)
@@ -97,31 +114,80 @@ public partial class MainWindow : Window
             brush.Freeze();
             app.Resources[key] = brush;
         }
-        Brush("CanvasBrush", "#F7F7F8", "#101A23");
-        Brush("CardBrush", "#FFFFFF", "#192831");
-        Brush("TintBrush", "#EDF1FC", "#23324F");
-        Brush("LineBrush", "#CFDCE0", "#3F555F");
-        Brush("InkBrush", "#162138", "#EFF8F4");
-        Brush("MutedBrush", "#495973", "#B5CDC6");
-        Brush("FocusBrush", "#002FA7", "#A9BFFF");
-        Brush("AccentBrush", "#002FA7", "#264DB8");
+        Brush("CanvasBrush", "#EDF9F1", "#101B16");
+        Brush("CardBrush", "#FFFFFF", "#1B2A24");
+        Brush("TintBrush", "#DFF7E8", "#184936");
+        Brush("LineBrush", "#D9E4DE", "#41594E");
+        Brush("InkBrush", "#172C25", "#EDF8F2");
+        Brush("MutedBrush", "#52685D", "#B1C8BD");
+        Brush("FocusBrush", "#096345", "#87DFB4");
+        Brush("AccentBrush", "#08784C", "#096345");
         Brush("ErrorBrush", "#A32631", "#FFB8BE");
     }
 
     private void WindowKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F2 && CheckoutPane.IsVisible && CatalogPanel.IsEnabled)
+        if (ReviewOverlay.IsVisible)
         {
-            Search.Focus();
-            Search.SelectAll();
+            if (e.Key == Key.Escape) { e.Handled = true; CloseReview(); }
+            return;
+        }
+        if (e.Key == Key.F2 && LabelsPane.IsVisible)
+        {
+            e.Handled = true;
+            LabelQuery.Focus();
+            LabelQuery.SelectAll();
+            return;
+        }
+        if (busy || !CheckoutPane.IsVisible || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (e.Key == Key.F9 && !e.IsRepeat && Confirm.IsEnabled && pending == null && !Price.IsKeyboardFocused && !Quantity.IsKeyboardFocused)
+        {
+            e.Handled = true;
+            ReviewClick(Confirm, e);
+            return;
+        }
+        if (!CatalogPanel.IsEnabled) return;
+        if (e.Key == Key.Escape)
+        {
+            if (LineEditor.IsVisible) FinishEditing();
+            else ClearSearchClick(sender, e);
             e.Handled = true;
         }
+        else if (e.Key == Key.F2)
+        {
+            FocusScanner();
+            e.Handled = true;
+        }
+    }
+
+    private void UsernameKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        Password.Focus();
+    }
+
+    private void ClearSearchClick(object sender, RoutedEventArgs e)
+    {
+        Products.SelectedItem = null;
+        Search.Clear();
+        ProductQuery.Clear();
+        Status.Text = "";
+        FocusScanner();
+    }
+
+    private void ProductKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.FocusedElement is Button || Products.SelectedItem is not ProductChoice product) return;
+        e.Handled = true;
+        AddOne(product);
     }
 
     private void FocusScanner()
     {
         if (busy) { focusScannerAfterRun = true; return; }
         if (!CheckoutPane.IsVisible || pending != null) return;
+        if (draftChanged) { Quantity.Focus(); return; }
         Search.Focus();
         Search.SelectAll();
     }
@@ -133,11 +199,20 @@ public partial class MainWindow : Window
         AddClick(sender, e);
     }
 
-    private async Task RunAsync(Func<Task> action)
+    private async Task RunAsync(Func<Task> action, bool keepSearchFocus = false)
     {
         if (busy) return;
         busy = true;
-        Forms.IsEnabled = Logout.IsEnabled = false;
+        BusyBar.Visibility = Visibility.Visible;
+        BusyBar.IsIndeterminate = true;
+        Logout.IsEnabled = false;
+        if (keepSearchFocus)
+        {
+            WorkspaceNav.IsEnabled = BranchTools.IsEnabled = false;
+            RegisterDayTools.IsEnabled = false;
+        }
+        else
+            Forms.IsEnabled = false;
         Status.Text = "جارٍ الاتصال…";
         try { await action(); }
         catch (HttpRequestException e) when (e.StatusCode == null)
@@ -147,6 +222,13 @@ public partial class MainWindow : Window
         finally
         {
             busy = false;
+            BusyBar.IsIndeterminate = false;
+            BusyBar.Visibility = Visibility.Collapsed;
+            if (keepSearchFocus)
+            {
+                WorkspaceNav.IsEnabled = BranchTools.IsEnabled = true;
+                RegisterDayTools.IsEnabled = !offline;
+            }
             Forms.IsEnabled = Logout.IsEnabled = true;
             if (focusScannerAfterRun)
             {
@@ -170,10 +252,10 @@ public partial class MainWindow : Window
         await api.LoginAsync(Username.Text.Trim(), Password.Password);
         Password.Clear();
         seller = await api.GetAsync<UserDetailsDto>("api/auth/profile");
-        if (!seller.Roles.Contains("Seller"))
+        if (!seller.Roles.Contains("Seller") && !IsManager)
         {
             await api.LogoutAsync();
-            throw new InvalidOperationException("تحتاج إلى حساب بائع لفتح الكاشير.");
+            throw new InvalidOperationException("تحتاج إلى دور بائع أو مدير فرع لفتح الكاشير.");
         }
         var available = await api.PagesAsync<BranchDto>("api/branches?IsActive=true");
         selectingBranch = true;
@@ -231,22 +313,28 @@ public partial class MainWindow : Window
                 {
                     var id = l.SourceLocationId ?? pending.InventoryLocationId;
                     var name = sources.FirstOrDefault(x => x.Id == id)?.Name ?? "الموقع المحفوظ";
-                    return new Portion(id, name, checked((int)l.Quantity));
+                    return new Portion(id, name, l.Quantity);
                 }).ToList();
                 rows.Add(new(group.Key, product?.Name ?? "صنف من الفاتورة المعلقة",
                     first.SellingUnitPrice, first.PriceRevision, parts));
             }
         Operator.Text = $"{seller!.FullName}   ·   {branch.Name}   ·   {location.Name}";
         ReturnsNav.Visibility = CanReadReturns ? Visibility.Visible : Visibility.Collapsed;
+        BranchNav.Visibility = IsManager ? Visibility.Visible : Visibility.Collapsed;
+        BranchSite.ItemsSource = sources;
+        BranchSite.SelectedIndex = 0;
         SelectWorkspace(SaleNav);
         ScopePanel.Visibility = Visibility.Collapsed;
         SalePanel.Visibility = Visibility.Visible;
         UpdateBasket();
+        monitor.Start();
         FocusScanner();
     });
 
     private async Task LoadCatalog()
     {
+        var policy = await api.GetAsync<RegisterPolicyDto>("api/branch-requests/policy");
+        if (policy.Hours is < 1 or > 24) throw new InvalidOperationException("مهلة البيع غير صالحة.");
         var stock = await api.PagesAsync<CatalogStockDto>($"{SalesPath}/catalog/stock");
         var balances = stock.ToDictionary(x => (x.ProductId, x.InventoryLocationId), x => x.Quantity);
         foreach (var entry in outbox)
@@ -256,9 +344,13 @@ public partial class MainWindow : Window
                 balances[key] = Math.Max(0, balances.GetValueOrDefault(key) - line.Quantity);
             }
         var products = await api.PagesAsync<CatalogProductDto>($"{SalesPath}/catalog");
+        allowedAge = TimeSpan.FromHours(policy.Hours);
+        priceAge.Restart();
+        validUntil = DateTime.UtcNow + allowedAge;
         catalog = products.Select(p => new ProductChoice(p,
             sources.Select(l => balances.GetValueOrDefault((p.Id, l.Id))).ToArray(), sources)).ToList();
-        FilterProducts();
+        RebuildCategories();
+        if (LabelsPane.IsVisible) RefreshLabels();
         Status.Text = "تم تحديث الأصناف وأرصدة مواقع الفرع.";
     }
 
@@ -268,15 +360,26 @@ public partial class MainWindow : Window
     {
         await LoadCatalog();
         await RefreshRegisterAsync();
+        FocusScanner();
     });
 
-    private void SearchChanged(object sender, TextChangedEventArgs e) => FilterProducts();
+    private void SearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (Search.Text.Length > 0 && ProductQuery.Text.Length > 0)
+        {
+            ProductQuery.Clear();
+            return;
+        }
+        if (Categories?.SelectedIndex > 0 && (Search.Text.Length > 0 || ProductQuery.Text.Length > 0))
+            Categories.SelectedIndex = 0;
+        else FilterProducts();
+    }
     private void FilterProducts()
     {
-        if (Products == null) return;
-        string term = Search.Text.Trim();
-        filtered = catalog.Where(p => p.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-            || p.Data.Sku.Contains(term, StringComparison.OrdinalIgnoreCase))
+        if (Products == null || Categories == null) return;
+        string term = (Search.Text.Length > 0 ? Search.Text : ProductQuery.Text).Trim();
+        var category = Categories.SelectedIndex > 0 ? Categories.SelectedItem as string : null;
+        filtered = catalog.Where(p => (category == null || p.Data.CategoryName == category) && Matches(p, term))
             .OrderByDescending(p => term.Length > 0 && p.Data.Sku.Equals(term, StringComparison.OrdinalIgnoreCase)).ToList();
         pageIndex = 0;
         ShowPage();
@@ -296,6 +399,8 @@ public partial class MainWindow : Window
         visibleProducts = page;
         Products.ItemsSource = page;
         if (page.Count > 0) Products.ScrollIntoView(page[0]);
+        EmptyCatalog.Visibility = page.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyCatalog.Text = catalog.Count == 0 ? "لا توجد أصناف في هذا الفرع." : "لا توجد نتائج. جرّب اسمًا آخر أو امسح البحث.";
         PageNote.Text = filtered.Count == 0 ? "لا توجد أصناف مطابقة" :
             $"{filtered.Count} صنف · الصفحة {pageIndex + 1} من {(filtered.Count + PageSize - 1) / PageSize}";
         Prev.IsEnabled = pageIndex > 0;
@@ -334,22 +439,37 @@ public partial class MainWindow : Window
     private void PrintLabelClick(object sender, RoutedEventArgs e)
     {
         if (Products.SelectedItem is not ProductChoice product) return;
+        PrintFor(product);
+    }
+
+    private void PrintFor(ProductChoice product)
+    {
         try
         {
-            if (SkuLabel.Print(product.Data.Sku))
-                Status.Text = $"أُرسل ملصق {product.Data.Sku} إلى الطابعة.";
+            int copies = SkuLabel.Print(this, product.Data.Sku);
+            if (copies > 0)
+                Status.Text = $"أُرسل ملصق {product.Data.Sku} إلى الطابعة. عدد النسخ: {copies}";
         }
         catch (Exception ex) { Status.Text = $"تعذرت طباعة الملصق. {ex.Message}"; }
+        finally
+        {
+            if (LabelsPane.IsVisible) { LabelQuery.Focus(); LabelQuery.SelectAll(); }
+            else FocusScanner();
+        }
     }
     private void DraftChanged(object sender, TextChangedEventArgs e)
     {
-        if (Products?.SelectedItem == null || UndoEdit == null) return;
+        if (Products?.SelectedItem == null || UndoEdit == null || LineEditor.Visibility != Visibility.Visible) return;
         EditorError.Visibility = Visibility.Collapsed;
         draftChanged = true;
         UpdateBasket();
     }
-    private void UndoClick(object sender, RoutedEventArgs e) { LoadEditor(); FocusScanner(); }
-    private void ProductChanged(object sender, SelectionChangedEventArgs e) => LoadEditor();
+    private void UndoClick(object sender, RoutedEventArgs e) => FinishEditing();
+    private void ProductChanged(object sender, SelectionChangedEventArgs e)
+    {
+        LineEditor.Visibility = Visibility.Collapsed;
+        LoadEditor();
+    }
     private void LoadEditor()
     {
         if (UndoEdit == null || Total == null || EmptyBasket == null || Confirm == null) return;
@@ -358,10 +478,11 @@ public partial class MainWindow : Window
         if (Products.SelectedItem is not ProductChoice p)
         { PriceHint.Text = ""; Price.Clear(); draftChanged = false; UpdateBasket(); return; }
         var row = rows.FirstOrDefault(x => x.Id == p.Id);
-        Quantity.Text = (row?.Units ?? 1).ToString();
+        SaveLine.Content = row == null ? "إضافة للفاتورة" : "حفظ التعديل";
+        Quantity.Text = (row?.Units ?? 1).ToString("0.00#");
         Price.Text = (row?.UnitPrice ?? DefaultPrice(p))?.ToString("0.00") ?? "";
         PriceHint.Text = p.Data.MinimumSellingPrice is decimal min
-            ? $"المتاح {decimal.Floor(p.Available):0} قطعة  ·  الحد الأدنى {CashFloor(min):N2} ج.س"
+            ? $"المتاح {p.Available:0.00} قطعة  ·  الحد الأدنى {CashFloor(min):N2} ج.س"
             : "لم يُحدد حد أدنى للبيع.";
         draftChanged = false;
         UpdateBasket();
@@ -374,14 +495,42 @@ public partial class MainWindow : Window
 
     private void SearchKey(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || pending != null) return;
+        if (pending != null) return;
+        if (e.Key == Key.Down && Products.Items.Count > 0)
+        {
+            e.Handled = true;
+            Products.SelectedIndex = 0;
+            Products.ScrollIntoView(Products.SelectedItem);
+            Products.UpdateLayout();
+            (Products.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem)?.Focus();
+            return;
+        }
+        if (e.Key != Key.Enter) return;
         e.Handled = true;
-        var match = catalog.FirstOrDefault(p => p.Data.Sku.Equals(Search.Text.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (match == null) { Status.Text = "اختر الصنف من النتائج أو امسح رمز SKU كاملًا."; return; }
+        string code = ((TextBox)sender).Text.Trim();
+        var match = catalog.FirstOrDefault(p => p.Data.Sku.Equals(code, StringComparison.OrdinalIgnoreCase));
+        if (match == null)
+        {
+            Status.Text = "اختر الصنف من النتائج أو امسح رمز SKU كاملًا.";
+            FocusScanner();
+            return;
+        }
+        AddOne(match);
+    }
+
+    private void AddOne(ProductChoice match)
+    {
+        if (pending != null || busy || draftChanged) return;
+        if (match.Available <= 0 || match.Data.MinimumSellingPrice == null)
+        {
+            Status.Text = match.Available <= 0 ? "نفد رصيد هذا المنتج في الفرع." : "لم يُحدّد سعر البيع لهذا المنتج.";
+            FocusScanner();
+            return;
+        }
         var existing = rows.FirstOrDefault(x => x.Id == match.Id);
         Products.SelectedItem = match;
         if (StoreLine(match, (existing?.Units ?? 0) + 1, existing?.UnitPrice ?? DefaultPrice(match)))
-        { FocusScanner(); }
+            FinishEditing();
     }
     internal static string NormalizeNumber(string input)
     {
@@ -397,6 +546,8 @@ public partial class MainWindow : Window
 
     private void ShowEditorError(TextBox field, string message)
     {
+        LineEditor.Visibility = Visibility.Visible;
+        UndoEdit.Visibility = Visibility.Visible;
         EditorError.Text = Status.Text = message;
         EditorError.Visibility = Visibility.Visible;
         field.Focus();
@@ -406,15 +557,15 @@ public partial class MainWindow : Window
     private void AddClick(object sender, RoutedEventArgs e)
     {
         if (Products.SelectedItem is not ProductChoice p) { Status.Text = "اختر صنفًا أولًا."; Search.Focus(); return; }
-        if (!int.TryParse(NormalizeNumber(Quantity.Text), NumberStyles.None, CultureInfo.InvariantCulture, out var units)) { ShowEditorError(Quantity, "أدخل كمية صحيحة."); return; }
+        if (!decimal.TryParse(NormalizeNumber(Quantity.Text), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var units)) { ShowEditorError(Quantity, "أدخل كمية صحيحة."); return; }
         if (!decimal.TryParse(NormalizeNumber(Price.Text), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var price))
         { ShowEditorError(Price, "أدخل سعرًا صالحًا."); return; }
-        if (StoreLine(p, units, price)) FocusScanner();
+        if (StoreLine(p, units, price)) FinishEditing();
     }
-    private bool StoreLine(ProductChoice p, int units, decimal? price)
+    private bool StoreLine(ProductChoice p, decimal units, decimal? price)
     {
         if (pending != null) return false;
-        if (units < 1 || units > 1000000 || units > p.Balances.Sum(decimal.Floor))
+        if (units <= 0 || decimal.Round(units, 3) != units || units > 1000000 || units > p.Available)
         { ShowEditorError(Quantity, "الكمية المطلوبة تتجاوز الرصيد أو خارج النطاق."); return false; }
         if (p.Data.MinimumSellingPrice is not decimal min || price is not decimal amount
             || amount < min || amount > 1000000000m || decimal.Round(amount, 2) != amount)
@@ -425,29 +576,30 @@ public partial class MainWindow : Window
         CartRow updated = new(p.Id, p.Name, amount, p.Data.PriceRevision, parts);
         if (row == null) rows.Add(updated); else rows[rows.IndexOf(row)] = updated;
         EditorError.Visibility = Visibility.Collapsed;
-        Quantity.Text = units.ToString();
+        SaveLine.Content = "حفظ التعديل";
+        Quantity.Text = units.ToString("0.00#");
         draftChanged = false;
         Basket.SelectedItem = updated;
-        Basket.ScrollIntoView(updated);
+        RevealLine(updated);
         UpdateBasket();
         Status.Text = $"تم تحديث {p.Name} في الفاتورة.";
         return true;
     }
 
-    private List<Portion> Allocate(ProductChoice product, int units, IReadOnlyList<Portion> existing)
+    private List<Portion> Allocate(ProductChoice product, decimal units, IReadOnlyList<Portion> existing)
     {
-        var result = new int[sources.Count];
-        int remaining = units;
+        var result = new decimal[sources.Count];
+        decimal remaining = units;
         // Retain the seller's choices, then take any extra units from the preferred source first.
         for (int i = 0; i < sources.Count; i++)
         {
-            int previous = existing.FirstOrDefault(p => p.LocationId == sources[i].Id)?.Units ?? 0;
-            result[i] = (int)Math.Min(Math.Min(previous, remaining), decimal.Floor(product.Balances[i]));
+            decimal previous = existing.FirstOrDefault(p => p.LocationId == sources[i].Id)?.Units ?? 0;
+            result[i] = Math.Min(Math.Min(previous, remaining), product.Balances[i]);
             remaining -= result[i];
         }
         for (int i = 0; remaining > 0 && i < sources.Count; i++)
         {
-            int extra = (int)Math.Min(remaining, decimal.Floor(product.Balances[i]) - result[i]);
+            decimal extra = Math.Min(remaining, product.Balances[i] - result[i]);
             result[i] += extra;
             remaining -= extra;
         }
@@ -468,7 +620,11 @@ public partial class MainWindow : Window
         var product = catalog.FirstOrDefault(p => p.Id == row.Id);
         if (product == null) { Status.Text = "هذا الصنف غير متاح."; return; }
         var dialog = new AllocationWindow(row, sources, product.Balances) { Owner = this };
-        if (dialog.ShowDialog() != true || !FitsInvoice(row, dialog.Parts.Count)) return;
+        if (dialog.ShowDialog() != true || !FitsInvoice(row, dialog.Parts.Count))
+        {
+            FocusScanner();
+            return;
+        }
         var updated = row with { Parts = dialog.Parts };
         rows[rows.IndexOf(row)] = updated;
         Basket.SelectedItem = updated;
@@ -476,50 +632,87 @@ public partial class MainWindow : Window
         FocusScanner();
     }
 
+    private void AdjustUnits(int delta)
+    {
+        if (pending != null || draftChanged || Basket.SelectedItem is not CartRow row) return;
+        decimal units = row.Units + delta;
+        if (units <= 0) return;
+        var product = catalog.FirstOrDefault(item => item.Id == row.Id);
+        if (product == null) { Status.Text = "الصنف غير متاح. حدّث الرصيد."; return; }
+        Search.Text = product.Data.Sku;
+        Products.SelectedItem = product;
+        LoadEditor();
+        if (StoreLine(product, units, row.UnitPrice)) FinishEditing();
+    }
+
     private void EditClick(object sender, RoutedEventArgs e)
     {
         if (Basket.SelectedItem is not CartRow row) return;
         var p = catalog.FirstOrDefault(x => x.Id == row.Id);
         if (p == null) { Status.Text = "هذا الصنف لم يعد متاحًا."; return; }
-        Search.Text = p.Data.Sku; Products.SelectedItem = p; Quantity.Focus(); Quantity.SelectAll();
+        Search.Text = p.Data.Sku;
+        Products.SelectedItem = p;
+        LoadEditor();
+        LineEditor.Visibility = Visibility.Visible;
+        UndoEdit.Visibility = Visibility.Visible;
+        Quantity.Focus();
+        Quantity.SelectAll();
     }
     private void RemoveClick(object sender, RoutedEventArgs e)
     {
         if (Basket.SelectedItem is CartRow row) rows.Remove(row);
-        LoadEditor();
-        FocusScanner();
+        FinishEditing();
+        UpdateBasket();
     }
-    private void BasketSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateLineActions();
-
-    private void UpdateLineActions()
+    private void CartAction(object sender, RoutedEventArgs e)
     {
-        if (RemoveLine != null)
-            EditLine.IsEnabled = SplitLine.IsEnabled = RemoveLine.IsEnabled = pending == null && Basket?.SelectedItem is CartRow;
+        if (busy || pending != null || draftChanged || sender is not Button { DataContext: CartRow line, Tag: string action }) return;
+        Basket.SelectedItem = line;
+        switch (action)
+        {
+            case "Plus": AdjustUnits(1); break;
+            case "Minus": AdjustUnits(-1); break;
+            case "Edit": EditClick(sender, e); break;
+            case "Split": SplitClick(sender, e); break;
+            case "Remove": RemoveClick(sender, e); break;
+        }
     }
 
     private void UpdateBasket()
     {
-        CatalogPanel.IsEnabled = Refresh.IsEnabled = pending == null;
-        UpdateLineActions();
+        CatalogPanel.IsEnabled = pending == null;
+        Basket.IsEnabled = pending == null && !draftChanged;
         Confirm.Content = pending != null ? "التحقق بإعادة إرسال نفس الفاتورة" :
-            offline ? "حفظ البيع محليًا" : "تأكيد البيع";
+            offline ? "حفظ البيع محليًا  ·  F9" : "إتمام البيع  ·  F9";
         if (ModeButton != null && SyncQueue != null)
         {
             ModeButton.IsEnabled = pending == null;
             SyncQueue.IsEnabled = seller != null && MyQueue.Any() && pending == null;
         }
-        UndoEdit.Visibility = draftChanged ? Visibility.Visible : Visibility.Collapsed;
-        Confirm.IsEnabled = rows.Count > 0 && !draftChanged;
+        UndoEdit.Visibility = VisibleWhen(draftChanged || LineEditor.Visibility == Visibility.Visible);
+        bool canChange = pending == null && !draftChanged;
+        HoldDraft.Visibility = VisibleWhen(pending == null);
+        VoidDraft.IsEnabled = canChange && rows.Count > 0;
+        HoldDraft.Content = heldDraft.Count > 0 ? "استعادة (١)" : "تعليق";
+        HoldDraft.ToolTip = heldDraft.Count == 0 ? "تعليق الفاتورة مؤقتًا خلال الجلسة" :
+            "أكمل الفاتورة الحالية أو ألغها لاستعادة المسودة";
+        HoldDraft.IsEnabled = canChange && ((rows.Count > 0) != (heldDraft.Count > 0));
+        ProductQuery.IsEnabled = Search.IsEnabled = Products.IsEnabled = Categories.IsEnabled = ClearQuery.IsEnabled = !draftChanged;
+        Refresh.IsEnabled = pending == null && !draftChanged;
+        Prev.IsEnabled = !draftChanged && pageIndex > 0;
+        Next.IsEnabled = !draftChanged && (pageIndex + 1) * PageSize < filtered.Count;
+        Confirm.IsEnabled = rows.Count > 0 && !draftChanged && (!offline || Remaining > TimeSpan.Zero || pending != null);
         Total.Text = $"{rows.Sum(r => r.Subtotal):N2}";
-        BasketCount.Text = $"{rows.Count} صنف · {rows.Sum(r => (long)r.Units)} قطعة";
+        BasketCount.Text = $"{rows.Count} صنف · {rows.Sum(r => r.Units):0.00} قطعة";
         EmptyBasket.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void ConfirmClick(object sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
+        if (draftChanged) return;
         if (pending == null)
         {
-            if (rows.Count == 0) return;
+            if (rows.Count == 0 || !ValidateDraft()) return;
             var request = new CreateSaleDto { ClientSaleId = Guid.NewGuid(), InventoryLocationId = location!.Id,
                 Lines = rows.SelectMany(r => r.Parts.Select(part => new CreateSaleLineDto
                 {
@@ -556,6 +749,9 @@ public partial class MainWindow : Window
         RememberPosted(sale);
         DisplayRegister();
         rows.Clear();
+        ProductQuery.Clear();
+        Products.SelectedItem = null;
+        Search.Clear();
         UpdateBasket();
         string receipt = $"تم البيع · {sale.Number} · {sale.Total:N2} ج.س";
         try { await RefreshRegisterAsync(); await LoadCatalog(); Status.Text = receipt; }
@@ -565,20 +761,25 @@ public partial class MainWindow : Window
 
     private async void LogoutClick(object sender, RoutedEventArgs e)
     {
-        if ((rows.Count > 0 || draftChanged) && pending == null &&
-            MessageBox.Show(this,"تجاهل مسودة الفاتورة وتسجيل الخروج؟","تسجيل الخروج",MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if ((heldDraft.Count > 0 || ((rows.Count > 0 || draftChanged) && pending == null)) &&
+            MessageBox.Show(this,"تجاهل المسودات الحالية والمعلّقة وتسجيل الخروج؟","تسجيل الخروج",MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         await RunAsync(async () =>
         {
             try { await api.LogoutAsync(); }
             finally
             {
-                historyDay = null;
+                heldDraft.Clear();
+                ProductQuery.Clear();
+                LabelQuery.Clear();
+                LabelRows.ItemsSource = null;
+                Categories.ItemsSource = null;
+                monitor.Stop(); manualOffline = false; ResetBranch(); historyDay = null;
                 SetRegisterPicker(null);
                 ReceiptSearch.Clear(); outbox.Clear(); syncIssues.Clear(); postedRegisterSales.Clear(); lastReceipt = null;
                 PrintLast.IsEnabled = false; offline = showQueue = false;
                 seller = null; branch = null; location = null; pending = null; rows.Clear(); catalog.Clear();
                 FilterProducts();
-                TodaySales.ItemsSource = null; sources.Clear(); Password.Clear(); Search.Clear(); Status.Text = ""; Operator.Text = "تسجيل دخول البائع";
+                TodaySales.ItemsSource = null; sources.Clear(); Password.Clear(); Search.Clear(); Status.Text = ""; Operator.Text = "تسجيل الدخول";
                 SalePanel.Visibility = ScopePanel.Visibility = Logout.Visibility = Visibility.Collapsed;
                 LoginPanel.Visibility = Visibility.Visible;
             }
@@ -590,8 +791,11 @@ public partial class MainWindow : Window
         public CatalogProductDto Data { get; } = data;
         public decimal[] Balances { get; } = balances;
         public string PriceLabel => DefaultPrice(this) is decimal price ? $"{price:N2} ج.س" : "السعر غير محدد";
-        public string InventoryLabel => string.Join(" · ", locations.Select((l, i) => $"{l.Name}: {Balances[i]:0.###}"))
-            + $" · الإجمالي: {Available:0.###}";
+        public string StockSummary => Available <= 0 ? "نفد المخزون" :
+            locations.Count == 2 ? $"{locations[0].Name} {Balances[0]:0.00} · {locations[1].Name} {Balances[1]:0.00}" :
+            $"المتاح {Available:0.00}";
+        public string InventoryLabel => string.Join(" · ", locations.Select((l, i) => $"{l.Name}: {Balances[i]:0.00}"))
+            + $" · الإجمالي: {Available:0.00}";
         private BitmapSource? photo;
         public BitmapSource? Photo
         {
@@ -606,15 +810,17 @@ public partial class MainWindow : Window
         {
             Balances[locationIndex] = Math.Max(0m, Balances[locationIndex] - amount);
             PropertyChanged?.Invoke(this, new(nameof(InventoryLabel)));
+            PropertyChanged?.Invoke(this, new(nameof(StockSummary)));
         }
     }
-    public sealed record Portion(Guid LocationId, string Name, int Units);
+    public sealed record Portion(Guid LocationId, string Name, decimal Units);
     public sealed record CartRow(Guid Id, string Name, decimal UnitPrice, int Revision, IReadOnlyList<Portion> Parts)
     {
-        public int Units => Parts.Sum(p => p.Units);
+        public decimal Units => Parts.Sum(p => p.Units);
+        public bool CanDecrease => Units > 1;
         public decimal Subtotal => Units * UnitPrice;
-        public string QuantityPrice => $"{Units} × {UnitPrice:N2}";
+        public string QuantityPrice => $"{Units:0.00} × {UnitPrice:N2}";
         public string AmountLabel => $"{Subtotal:N2} ج.س";
-        public string Distribution => string.Join("، ", Parts.Select(p => $"{p.Name} × {p.Units}"));
+        public string Distribution => string.Join("، ", Parts.Select(p => $"{p.Name} × {p.Units:0.00}"));
     }
 }

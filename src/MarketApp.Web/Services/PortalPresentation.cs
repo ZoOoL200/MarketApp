@@ -7,19 +7,45 @@ public static class PortalPresentation
     public static string GroupFor(string url) => url switch
     {
         "products" or "categories" or "suppliers" or "purchase-invoices" => "المنتجات والمشتريات",
-        "transfer-reviews" or "stock-transfers" or "stock-balances" or "stock-movements" or "stock-adjustments" or "inventory-locations" => "المخزون والتوزيع",
-        "sales-reports" or "product-reports" or "bulk-pricing" or "purchase-costs" or "usd-pricing" or "exchange-rates" or "manager-ledger" or "finance-reports" or "pricing" or "sales" or "branch-expenses" or "stakeholder-expenses" or "reports" or "accounting" => "المبيعات والمالية",
+        "branch-requests" or "transfer-reviews" or "stock-transfers" or "stock-balances" or "stock-movements" or "stock-adjustments" or "inventory-locations" => "المخزون والتوزيع",
+        "sales" or "sales-reports" or "product-reports" or "reports" => "المبيعات والتقارير",
+        "pricing" or "bulk-pricing" or "usd-pricing" or "exchange-rates" => "الأسعار والصرف",
+        "purchase-costs" or "manager-ledger" or "finance-reports" or "branch-expenses" or "stakeholder-expenses" or "accounting" => "المالية والمصروفات",
         _ => "الإدارة والحساب"
     };
     public static string IconFor(string url) => url switch
     {
-        "products" or "categories" => "box",
-        "suppliers" or "users" or "admin/stakeholders" => "users",
-        "purchase-invoices" => "receipt", "stock-transfers" => "transfer",
-        "stock-balances" or "inventory-locations" => "warehouse",
-        "stock-movements" or "stock-adjustments" => "activity", "pricing" => "tag", "sales" => "cart",
-        "bulk-pricing" or "purchase-costs" or "usd-pricing" or "exchange-rates" or "manager-ledger" or "branch-expenses" or "stakeholder-expenses" or "accounting" => "wallet",
-        "audit" => "activity", "notifications" => "activity", "finance-reports" => "wallet", "sales-reports" or "product-reports" or "reports" => "chart", "branches" => "building", "account" => "user", _ => "home"
+        "products" => "box",
+        "categories" => "grid",
+        "suppliers" => "truck",
+        "purchase-invoices" => "receipt",
+        "branch-requests" or "transfer-reviews" => "checklist",
+        "stock-transfers" => "transfer",
+        "stock-balances" => "layers",
+        "stock-movements" => "activity",
+        "pricing" => "tag",
+        "sales" => "cart",
+        "branch-expenses" => "wallet",
+        "stakeholder-expenses" => "bank",
+        "sales-reports" => "chart",
+        "product-reports" => "pie",
+        "reports" => "trend",
+        "stock-adjustments" => "sliders",
+        "accounting" => "calculator",
+        "branches" => "building",
+        "inventory-locations" => "warehouse",
+        "users" => "users",
+        "notifications" => "bell",
+        "audit" => "audit",
+        "manager-ledger" => "ledger",
+        "purchase-costs" => "clipboard",
+        "bulk-pricing" => "tags",
+        "usd-pricing" => "dollar",
+        "exchange-rates" => "exchange",
+        "finance-reports" => "ledger",
+        "account" => "user",
+        "admin/stakeholders" => "users",
+        _ => "home"
     };
     public static IEnumerable<string> RolesFor(ClaimsPrincipal user)
     {

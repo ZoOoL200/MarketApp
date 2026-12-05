@@ -35,7 +35,7 @@ public class PurchaseInvoicesController : ControllerBase
     {
         if (!User.IsInRole(AppRoles.Stakeholder)) query.CentralOnly = true;
         var p=await _purchaseService.GetPageAsync(query,ct);
-        return Ok(User.IsInRole(AppRoles.Stakeholder)?p with {Items=p.Items.Select(Observer).ToList()}:p);
+        return Ok(HideCosts?p with {Items=p.Items.Select(Observer).ToList()}:p);
     }
 
     [HttpGet("{id:guid}")]
@@ -52,9 +52,10 @@ public class PurchaseInvoicesController : ControllerBase
             return NotFound();
         }
 
-        return Ok(User.IsInRole(AppRoles.Stakeholder)?Observer(invoice):invoice);
+        return Ok(HideCosts?Observer(invoice):invoice);
     }
 
+    private bool HideCosts => !User.IsInRole(AppRoles.PurchasingManager) && !User.IsInRole(AppRoles.FinanceManager);
     private static PurchaseInvoiceDto Observer(PurchaseInvoiceDto i)=>i with { TotalAmount=null, FinanceReviewReason=null,
         Lines=i.Lines.Select(l=>l with {UnitCost=null,LineAmount=null,EnteredUsd=null}).ToList() };
     [HttpPost]
@@ -99,7 +100,7 @@ public class PurchaseInvoicesController : ControllerBase
             return Failure(result);
         }
 
-        return Ok(result.Invoice);
+        return Ok(HideCosts ? Observer(result.Invoice!) : result.Invoice);
     }
 
     [HttpPost("{id:guid}/receive")]
@@ -110,7 +111,7 @@ public class PurchaseInvoicesController : ControllerBase
         var invoice = await _purchaseService.GetByIdAsync(id, cancellationToken);
         if (invoice is null || (await _locations.GetByIdAsync(invoice.InventoryLocationId, cancellationToken))?.BranchId is not null) return NotFound();
         var result = await _purchaseService.ReceiveAsync(id, actor, cancellationToken);
-        return result.Status == PurchaseInvoiceResultStatus.Success ? Ok(result.Invoice) : Failure(result);
+        return result.Status == PurchaseInvoiceResultStatus.Success ? Ok(HideCosts ? Observer(result.Invoice!) : result.Invoice) : Failure(result);
     }
     private ObjectResult Failure(PurchaseInvoiceResult result)
     {

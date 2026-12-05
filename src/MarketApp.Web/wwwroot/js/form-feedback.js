@@ -15,7 +15,7 @@
         el.scrollIntoView({block:'center', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
     }
     function choose(scope, message) {
-        const inputs = all(scope, fields).filter(el => !el.disabled);
+        const inputs = all(scope, fields).filter(el => !el.matches(':disabled'));
         const field = inputs.find(el => el.matches('.invalid,.input-validation-error,[aria-invalid="true"]') ||
             (message && message.hasAttribute('data-valmsg-for') && el.name === message.getAttribute('data-valmsg-for')));
         if (field && message && !field.getAttribute('aria-describedby')?.split(/\s+/).includes(message.id)) {
@@ -33,8 +33,8 @@
     }
     function arm(target, submitting) {
         clear();
-        const page = target.closest('main') || document.body;
-        const form = target.closest('form,fieldset,[data-focus-on-open]');
+        const page = target.closest('dialog.ux-dialog,main') || document.body;
+        const form = target.closest('form,fieldset,[data-focus-on-open],dialog.ux-dialog');
         attempt = {page, form, submitting, seen:new Map(errors(page).map(el => [el,el.textContent]))};
         timer = setTimeout(clear, 30000);
     }
@@ -42,6 +42,7 @@
         if (!attempt) return;
         const {page,form,submitting,seen} = attempt;
         if (!page.isConnected || (form && !form.isConnected)) return clear();
+        if (page.querySelector('.monitor-loading') || document.querySelector('.market-confirm[open]')) return;
         const changed = errors(page).find(el => !seen.has(el) || seen.get(el) !== el.textContent);
         const message = changed || (submitting && form && errors(form)[0]);
         const el = form && submitting ? choose(form,message) : message && (form ? choose(form,message) : message);
@@ -50,6 +51,7 @@
     function schedule() { cancelAnimationFrame(frame); frame=requestAnimationFrame(check); }
     document.addEventListener('click', e => {
         const b = e.target.closest?.('button,input[type=submit]');
+        if (b?.closest('.market-confirm')) return;
         if (!b) return clear();
         arm(b, !!b.form && b.type==='submit');
     },true);
@@ -61,7 +63,7 @@
     },true);
     document.addEventListener('input',clear,true);
     document.addEventListener('keydown',e=>{if(e.key==='Tab'||e.key==='Escape')clear();},true);
-    new MutationObserver(()=>{if(attempt)schedule();}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','aria-invalid']});
+    new MutationObserver(()=>{if(attempt)schedule();}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','aria-invalid','disabled']});
     // Razor account pages do a full POST and render their own server-side summary.
     const summary = errors(document).find(el=>el.matches('.validation-summary-errors,.field-validation-error'));
     if(summary) requestAnimationFrame(()=>focus(choose(summary.closest('form') || document,summary)));

@@ -36,12 +36,12 @@
                     class="market-button market-button-secondary"
                     disabled="@_loading"
                     @onclick="RefreshAsync">
-                تحديث
+                <MarketIcon Name="exchange" /> تحديث
             </button>
 
             <AuthorizeView Roles="WarehouseOperator,BranchManager"><a href="/stock-transfers/new"
                class="market-button">
-                تحويل جديد
+                <MarketIcon Name="transfer" /> تحويل جديد
             </a></AuthorizeView>
         </div>
     </header>
@@ -104,7 +104,10 @@
                             <th scope="col">الوجهة</th>
                             <th scope="col">الحالة</th>
                             <th scope="col">عدد البنود</th>
+            @if (!_owner)
+            {
                             <th scope="col">إجمالي السعر الأساسي</th>
+            }
                             <th scope="col">التفاصيل</th>
                         </tr>
                     </thead>
@@ -143,9 +146,12 @@
                                     @transfer.Lines.Count
                                 </td>
 
+            @if (!_owner)
+            {
                                 <td class="purchase-numeric">
                                     <bdi>@(_owner || transfer.WaitingFor is not null || transfer.NoLocalValuation?"—":Amount(transfer.TotalBaselineAmount))</bdi>
                                 </td>
+            }
 
                                 <td>
                                     <a href="@($"/stock-transfers/{transfer.Id}")"
@@ -159,11 +165,14 @@
                 </table>
             </div>
 
+            @if (!_owner)
+            {
             <p class="market-muted">
                 إجمالي السعر الأساسي هو مجموع:
                 كمية كل بند × سعره الأساسي المسجل في التحويل.
                 وهو ليس قيمة الربح.
             </p>
+            }
         }
 
         @if (_page.TotalPages > 1)
@@ -212,7 +221,7 @@
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthenticationState.GetAuthenticationStateAsync();
-        _owner=state.User.IsInRole("Stakeholder") && !state.User.IsInRole("WarehouseOperator");
+        _owner = state.User.IsInRole("Stakeholder") || state.User.IsInRole("WarehouseOperator");
 
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;

@@ -15,7 +15,7 @@
                 </select>
             }
             <button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh">تحديث</button>
-            @if (!HasRole("Stakeholder")){            <a class="workspace-text-link" href="/reports">التقرير التفصيلي <MarketIcon Name="arrow" /></a>}
+            @if (!HasRole("Stakeholder")){            <a class="workspace-text-link" href="@($"/sales-reports?branch={branchId}")">تقرير المبيعات <MarketIcon Name="calendar" /></a> <a class="workspace-text-link" href="/reports">التقرير التفصيلي <MarketIcon Name="arrow" /></a>}
         </div>
     </div>
     @if (Busy)

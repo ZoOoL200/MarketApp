@@ -19,7 +19,12 @@ public sealed partial class PortalWebTests
         var html = await RenderScope<Notifications>(stub, ["BranchManager"]);
         Assert.Contains($"class=\"notification-card {css}\"", html);
         Assert.Contains(label, html);
-        Assert.Equal(markRead, html.Contains(">تمييز كمقروء</button>"));
-        Assert.Equal(confirm, html.Contains(">تأكيد الاطلاع</button>"));
+        // Compare visible button labels even when an icon precedes the text.
+        var labels = System.Text.RegularExpressions.Regex.Matches(
+                html, @"<button\b[^>]*>(.*?)</button>", System.Text.RegularExpressions.RegexOptions.Singleline)
+            .Select(button => System.Text.RegularExpressions.Regex.Replace(button.Groups[1].Value, "<[^>]+>", "").Trim())
+            .ToArray();
+        Assert.Equal(markRead, labels.Contains("تمييز كمقروء"));
+        Assert.Equal(confirm, labels.Contains("تأكيد الاطلاع"));
     }
 }

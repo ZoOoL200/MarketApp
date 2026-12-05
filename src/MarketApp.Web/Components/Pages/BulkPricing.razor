@@ -15,11 +15,11 @@
 <label>التصنيف<select @bind="selection.CategoryId" @bind:after="ClearPreview"><option value="">جميع التصنيفات</option>@foreach(var c in options?.Categories??[]){<option value="@c.Id">@c.Name</option>}</select></label>
 <label>الفرع<select @bind="selection.BranchId" @bind:after="ClearPreview"><option value="">جميع الفروع النشطة</option>@foreach(var b in options?.Branches??[]){<option value="@b.Id">@b.Name</option>}</select></label>
 <label>طريقة التعديل<select @bind="selection.Mode" @bind:after="ClearPreview"><option value="Percentage">زيادة أو تخفيض بالنسبة المئوية</option><option value="FixedUsd">حد أدنى موحّد للبيع بالدولار</option></select></label>
-<label>@(selection.Mode=="Percentage"?"النسبة % — السالب للتخفيض":"سعر الوحدة USD")<input type="number" step="@(selection.Mode=="Percentage"?"0.0001":"0.000000000001")" @bind="selection.Value" @bind:after="ClearPreview"/></label>
+<label>@(selection.Mode=="Percentage"?"النسبة % — السالب للتخفيض":"سعر الوحدة USD")<DecimalInput TValue="decimal" step="@(selection.Mode=="Percentage"?"0.0001":"0.000000000001")" @bind-Value="selection.Value" @bind-Value:after="ClearPreview"/></label>
 </div><p>@(selection.Mode=="Percentage"?"مثال: 10 تعني زيادة 10%، و-5 تعني تخفيض 5% لكل سعر موجود.":"نفس السعر الجديد لكل المنتجات ضمن النطاق؛ راجع الاختلافات بعناية.")</p><button class="market-button" @onclick="Preview">معاينة الأسعار دون حفظ</button></fieldset>
 @if(preview is not null)
 {
-<section data-focus-on-open class="purchase-panel"><h2>المعاينة — @ScopeLabel(previewSelection!)</h2><p>@ModeLabel(previewSelection!) · سعر الصرف: @preview.SdgPerUsd.ToString("N6") جنيه لكل دولار</p>
+<section data-focus-on-open class="purchase-panel"><h2>المعاينة — @ScopeLabel(previewSelection!)</h2><p>@ModeLabel(previewSelection!) · سعر الصرف: @preview.SdgPerUsd.ToString("N2") جنيه لكل دولار</p>
 <div class="portal-metrics"><div>أسعار مطابقة<strong>@preview.Rows.Count</strong></div><div>ستتغير<strong>@preview.ChangedCount</strong></div><div>تحتاج مراجعة<strong>@preview.Rows.Count(x=>x.Issue is not null)</strong></div></div>
 <p>التأكيد يشمل كل النتائج في جميع الصفحات. إذا تغيّر السعر أو الصرف أو نطاق المنتجات، يلزم إنشاء معاينة جديدة.</p>
 <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج / الفرع</th><th>الأساس USD</th><th>البيع السابق USD / ج.س</th><th>البيع المقترح USD / ج.س</th><th>النتيجة</th></tr></thead><tbody>
@@ -38,7 +38,7 @@
 @if(history?.TotalCount==0){<tr><td colspan="4">لا توجد تعديلات جماعية معتمدة.</td></tr>}
 </tbody></table></div><PortalPager Page="@historyPage" Total="@(history?.TotalCount??0)" Busy="@Busy" Changed="HistoryPage"/>
 </section>
-@if(receipt is not null){<section class="purchase-panel"><h2>سجل اعتماد محفوظ</h2><p>وقت الاعتماد: @Date(receipt.AppliedAtUtc)</p><p>@ScopeLabel(receipt.Selection) · @ModeLabel(receipt.Selection) · @receipt.ChangedCount سعر معدّل</p><p>جنيه لكل دولار وقت الاعتماد: @receipt.SdgPerUsd.ToString("N6") · @receipt.Reason</p><p>هذه الأسعار وقت الاعتماد، وليست بالضرورة الأسعار الحالية.</p><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج / الفرع</th><th>قبل USD / ج.س</th><th>بعد USD / ج.س</th><th>التغيير</th></tr></thead><tbody>@foreach(var row in receipt.Rows.Skip((receiptPage-1)*25).Take(25)){<tr><td>@row.ProductName<br/>@row.BranchName</td><td><bdi>@Usd(row.OldMinimumUsd) USD</bdi><br/>@Sdg(row.OldMinimumSdg) ج.س</td><td><bdi>@Usd(row.NewMinimumUsd) USD</bdi><br/>@Sdg(row.NewMinimumSdg) ج.س</td><td>@(row.Changed?"تم التعديل":"دون تغيير")</td></tr>}</tbody></table></div><PortalPager Page="@receiptPage" Total="@receipt.Rows.Count" Busy="@Busy" Changed="ReceiptPage"/></section>}
+@if(receipt is not null){<section data-focus-on-open class="purchase-panel"><h2>سجل اعتماد محفوظ</h2><p>وقت الاعتماد: @Date(receipt.AppliedAtUtc)</p><p>@ScopeLabel(receipt.Selection) · @ModeLabel(receipt.Selection) · @receipt.ChangedCount سعر معدّل</p><p>جنيه لكل دولار وقت الاعتماد: @receipt.SdgPerUsd.ToString("N2") · @receipt.Reason</p><p>هذه الأسعار وقت الاعتماد، وليست بالضرورة الأسعار الحالية.</p><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج / الفرع</th><th>قبل USD / ج.س</th><th>بعد USD / ج.س</th><th>التغيير</th></tr></thead><tbody>@foreach(var row in receipt.Rows.Skip((receiptPage-1)*25).Take(25)){<tr><td>@row.ProductName<br/>@row.BranchName</td><td><bdi>@Usd(row.OldMinimumUsd) USD</bdi><br/>@Sdg(row.OldMinimumSdg) ج.س</td><td><bdi>@Usd(row.NewMinimumUsd) USD</bdi><br/>@Sdg(row.NewMinimumSdg) ج.س</td><td>@(row.Changed?"تم التعديل":"دون تغيير")</td></tr>}</tbody></table></div><PortalPager Page="@receiptPage" Total="@receipt.Rows.Count" Busy="@Busy" Changed="ReceiptPage"/></section>}
 @code {
     [Parameter]public Guid? OperationId{get;set;}
     const string Path="api/finance/bulk-pricing";
@@ -51,9 +51,9 @@
     static BulkPriceSelection Copy(BulkPriceSelection s)=>new(){CategoryId=s.CategoryId,BranchId=s.BranchId,Mode=s.Mode,Value=s.Value};
     void ClearPreview(){preview=null;previewSelection=null;}
     string ScopeLabel(BulkPriceSelection s)=>(s.CategoryId.HasValue?"التصنيف: "+(options?.Categories.FirstOrDefault(x=>x.Id==s.CategoryId)?.Name??"اسم التصنيف غير متاح"):"جميع التصنيفات")+" · "+(s.BranchId.HasValue?"الفرع: "+(options?.Branches.FirstOrDefault(x=>x.Id==s.BranchId)?.Name??"اسم الفرع غير متاح"):"جميع الفروع النشطة");
-    static string ModeLabel(BulkPriceSelection s)=>s.Mode=="Percentage"?$"تغيير بنسبة {s.Value}%":$"سعر موحّد {Usd(s.Value)} USD";
-    string ConfirmMessage=>$"{ScopeLabel(previewSelection!)}. {ModeLabel(previewSelection!)}. سيتم تعديل {preview?.ChangedCount} سعر في جميع صفحات المعاينة بسعر صرف {preview?.SdgPerUsd:N6} جنيه. السبب: {reason}. هل تؤكد؟";
-    static string Usd(decimal? n)=>n?.ToString("0.############")??"غير محدد";static string Sdg(decimal? n)=>n?.ToString("N4")??"غير محدد";
+    static string ModeLabel(BulkPriceSelection s)=>s.Mode=="Percentage"?$"تغيير بنسبة {s.Value:N2}%":$"سعر موحّد {Usd(s.Value)} USD";
+    string ConfirmMessage=>$"{ScopeLabel(previewSelection!)}. {ModeLabel(previewSelection!)}. سيتم تعديل {preview?.ChangedCount} سعر في جميع صفحات المعاينة بسعر صرف {preview?.SdgPerUsd:N2} جنيه. السبب: {reason}. هل تؤكد؟";
+    static string Usd(decimal? n)=>n?.ToString("0.00")??"غير محدد";static string Sdg(decimal? n)=>n?.ToString("N2")??"غير محدد";
     Task Preview()=>RunAsync(async()=>{if(pending is not null)return;ClearPreview();var s=Copy(selection);preview=await Api.PostAsync<BulkPricePreview>(SessionKey,Path+"/preview",s,Lifetime.Token);previewSelection=s;previewPage=1;});
     Task Apply()=>RunAsync(async()=>{if(preview?.CanApply!=true||previewSelection is null||pending is not null)return;pending=new(){ClientOperationId=Guid.NewGuid(),ExchangeRateId=preview.ExchangeRateId,PreviewHash=preview.PreviewHash,Selection=Copy(previewSelection),Reason=reason};Cache.Set(PendingKey,pending,TimeSpan.FromHours(24));await Send();});
     void Confirmed(BulkPriceReceipt result){receipt=result;receiptPage=1;pending=null;Cache.Remove(PendingKey);ClearPreview();Success=$"تم اعتماد {result.ChangedCount} سعر.";}

@@ -58,7 +58,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Product_report_expenses_are_branch_only_and_product_filter_does_not_allocate_them()
     {
-        await Post();Role(AppRoles.BranchManager,_manager);await PostExpense(Expense(60));
+        await Post();Role(AppRoles.FinanceManager,_owner);await PostExpense(Expense(60));Role(AppRoles.BranchManager,_manager);
         var all=await ProductReport("&GroupBy=Branch");Assert.Equal(60,all.BranchExpensesSdg);Assert.Equal(80,all.BranchNetProfitSdg);Assert.Equal(80,all.Rows[0].BranchNetProfitSdg);Assert.Equal(60,all.Periods.Sum(x=>x.BranchExpensesSdg));
         var byProduct=await ProductReport($"&productId={_product}");Assert.True(byProduct.HasProductFilter);Assert.Null(byProduct.BranchExpensesSdg);Assert.Null(byProduct.BranchNetProfitSdg);Assert.All(byProduct.Periods,x=>Assert.Null(x.BranchNetProfitSdg));Assert.Equal(140,byProduct.Totals.BranchGrossProfitSdg);
         Guid cat;await using(var db=NewDb())cat=(await db.Products.SingleAsync()).CategoryId;
@@ -66,9 +66,11 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Product_report_expense_only_period_is_visible_and_voided_expenses_are_excluded()
     {
-        Role(AppRoles.BranchManager,_manager);var expense=await PostExpense(Expense(60));
+        Role(AppRoles.FinanceManager,_owner);var expense=await PostExpense(Expense(60));Role(AppRoles.BranchManager,_manager);
         var r=await ProductReport("&GroupBy=Branch");Assert.Single(r.Rows);Assert.Equal(0,r.Totals.NetRevenueSdg);Assert.Equal(-60,r.BranchNetProfitSdg);Assert.Equal(-60,r.Rows[0].BranchNetProfitSdg);
+        Role(AppRoles.FinanceManager,_owner);
         await _client.PostAsJsonAsync(Base+$"/expenses/{expense.Id}/void",new MarketApp.Application.DTOs.Sales.VoidExpenseDto{Reason="Duplicate expense"});
+        Role(AppRoles.BranchManager,_manager);
         Assert.Equal(0,(await ProductReport()).BranchExpensesSdg);
     }
     [Fact]public async Task Product_report_return_reverses_original_sale_values_in_return_period_only()

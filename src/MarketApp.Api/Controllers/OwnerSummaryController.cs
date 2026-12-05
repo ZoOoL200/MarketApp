@@ -17,6 +17,6 @@ public sealed class OwnerSummaryController(IAccountingQueries accounting) : Cont
     {
         var report = await accounting.StakeholderProfitAsync(branchId, fromUtc, toUtc, ct);
         var complete = report.MissingCostEntries == 0;
-        return Ok(new OwnerSummaryDto(complete ? report.GrossProfit : null, complete));
+        return Ok(new OwnerSummaryDto(complete ? report.AfterDamage : null, complete));
     }
 }

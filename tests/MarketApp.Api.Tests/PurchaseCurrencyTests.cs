@@ -97,7 +97,15 @@ public sealed partial class SalesApiTests
         await using(var db=NewDb()){
             foreach(var pair in new[]{(AppRoles.FinanceManager,_owner),(AppRoles.SystemAuditor,_otherSeller),(AppRoles.PurchasingManager,_seller)}){var role=new Microsoft.AspNetCore.Identity.IdentityRole<Guid>{Id=Guid.NewGuid(),Name=pair.Item1,NormalizedName=pair.Item1.ToUpperInvariant()};db.Roles.Add(role);db.UserRoles.Add(new(){UserId=pair.Item2,RoleId=role.Id});}await db.SaveChangesAsync();}
         await ActivateUsd();var p=await CurrencyPurchase(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)));Role(AppRoles.FinanceManager,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync($"{PurchaseCostsUrl}/{p.Id}/review",new ReviewPurchaseDto{Approve=true})).StatusCode);
-        await using var final=NewDb();var audit=await final.AuditEvents.SingleAsync(x=>x.EntityType=="PurchaseInvoice"&&x.Action=="Added");var item=await final.NotificationOutbox.SingleAsync(x=>x.AuditEventId==audit.Id);await MarketApp.Infrastructure.Monitoring.NotificationDispatcher.DispatchAsync(final,item.Id);var notices=await final.UserNotifications.Where(x=>x.AuditEventId==audit.Id).ToListAsync();Assert.Equal("/purchase-costs/"+p.Id,notices.Single(x=>x.UserId==_owner).Link);Assert.Equal("/audit",notices.Single(x=>x.UserId==_otherSeller).Link);Assert.Equal("/purchase-invoices/"+p.Id,notices.Single(x=>x.UserId==_seller).Link);Assert.All(notices,x=>Assert.DoesNotContain("1500",x.Title));
+        await using var final=NewDb();var audit=await final.AuditEvents.SingleAsync(x=>x.EntityType=="PurchaseInvoice"&&x.Action=="Added");var item=await final.NotificationOutbox.SingleAsync(x=>x.AuditEventId==audit.Id);await MarketApp.Infrastructure.Monitoring.NotificationDispatcher.DispatchAsync(final,item.Id);var notices=await final.UserNotifications.Where(x=>x.AuditEventId==audit.Id).ToListAsync();Assert.Equal("/purchase-costs/"+p.Id,notices.Single(x=>x.UserId==_owner).Link);Assert.Equal("/audit",notices.Single(x=>x.UserId==_otherSeller).Link);Assert.DoesNotContain(notices,x=>x.UserId==_seller);
+        var approval=await final.AuditEvents.SingleAsync(x=>x.EntityType=="PurchaseInvoice" && x.Action=="Modified" && x.ChangesJson.Contains("FinanceApproved"));
+        var approvalJob=await final.NotificationOutbox.SingleAsync(x=>x.AuditEventId==approval.Id);
+        await MarketApp.Infrastructure.Monitoring.NotificationDispatcher.DispatchAsync(final,approvalJob.Id);
+        var card=await final.UserNotifications.SingleAsync(x=>x.UserId==_seller && x.AuditEventId==approval.Id);
+        Assert.Equal("/purchase-invoices/"+p.Id,card.Link);
+        Assert.Contains("اعتمدت المالية",card.Title);
+        Assert.NotNull(notices.Single(x=>x.UserId==_owner).ArchivedAtUtc);
+        Assert.All(notices,x=>Assert.DoesNotContain("1500",x.Title));
     }
     [PostgresFact]public async Task Purchase_currency_concurrent_approvals_have_one_winner()
     {

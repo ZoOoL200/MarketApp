@@ -14,13 +14,6 @@ public sealed partial class SalesApiTests
         var r=await _client.PostAsJsonAsync($"/api/transfer-reviews/{id}/finance",new[]{new TransferReviewPrice(_product,b,m,s)});
         Assert.True(r.IsSuccessStatusCode,await r.Content.ReadAsStringAsync());
     }
-    private async Task ApproveInbound(Guid id)
-    {
-        Role(AppRoles.FinanceManager,_owner);
-        Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync($"/api/transfer-reviews/{id}/finance",Array.Empty<TransferReviewPrice>())).StatusCode);
-        Role(AppRoles.WarehouseOperator,_owner);
-        Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/transfer-reviews/{id}/central",null)).StatusCode);
-    }
     [Fact]
     public async Task Cross_branch_via_central_requires_one_pricing_decision_and_two_physical_receipts()
     {

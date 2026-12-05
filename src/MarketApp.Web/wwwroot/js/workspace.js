@@ -59,6 +59,85 @@
         workspace.querySelector('[data-nav-empty]').hidden = matches > 0 || !query;
     });
     mobile.addEventListener('change', () => setOpen(!mobile.matches));
+    document.addEventListener('keydown', event => {
+        if (!workspace || event.isComposing || document.querySelector('dialog[open]')) return;
+        const input = workspace.querySelector('[data-nav-search]');
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && input) {
+            event.preventDefault();
+            lastToggle = workspace.querySelector('[data-menu-toggle]');
+            setOpen(true);
+            input.focus();
+            input.select();
+        }
+        if (event.target === input && event.key === 'Enter') {
+            event.preventDefault();
+            workspace.querySelector('[data-nav-item]:not([hidden])')?.click();
+        }
+        if (event.key === 'Enter' && event.target.matches('[data-product-query]')) {
+            event.preventDefault();
+            event.target.closest('.portal-picker').querySelector('[data-product-search]').click();
+        }
+    });
+
+    // Keep focus tied to the original button while the list is filtered or refreshed.
+    let opener, dialog, restore, pager;
+    function moveTo(target) {
+        if (!target) return;
+        target.tabIndex = -1;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    }
+    document.addEventListener('click', event => {
+        const button = event.target.closest?.('button');
+        if (!button) return;
+        if (button.dataset.jump) moveTo(document.getElementById(button.dataset.jump));
+        if (!dialog) opener = button;
+        const nav = button.closest('.suppliers-pagination,.products-pagination');
+        pager = nav ? { nav, text:nav.textContent, parent:nav.parentElement } : null;
+    },true);
+
+    function updateInteraction() {
+        if (dialog && !dialog.isConnected) {
+            dialog = null;
+            opener = null;
+        }
+        const next = document.querySelector('dialog.ux-dialog:not([open])');
+        if (next) {
+            dialog = next;
+            restore = opener || document.activeElement;
+            next.addEventListener('cancel', event => {
+                event.preventDefault();
+                next.querySelector('[data-close-dialog]')?.click();
+            });
+            next.showModal();
+            next.querySelector('h2')?.focus({preventScroll:true});
+        }
+        if (!dialog && restore && !document.querySelector('dialog[open]')) {
+            if (restore.matches(':disabled') && restore.isConnected) return;
+            const target = restore.isConnected ? restore : document.querySelector('#main-content h1');
+            restore = null;
+            if (target && document.activeElement === document.body) {
+                if (target.matches('h1')) target.tabIndex = -1;
+                target.focus({preventScroll:true});
+            }
+        }
+        if (!pager) return;
+        const {nav, text, parent} = pager;
+        if (!parent.isConnected) { pager = null; return; }
+        if (nav.isConnected && nav.textContent === text) return;
+        const active = nav.isConnected ? nav : parent.querySelector('.suppliers-pagination,.products-pagination');
+        if (!active) return;
+        let result = active.previousElementSibling;
+        while (result && !result.matches('.purchase-table-wrap,.products-grid,.portal-options,.notification-list,.suppliers-grid,.categories-table-container,table'))
+            result = result.previousElementSibling;
+        pager = null;
+        moveTo(result);
+    }
+    new MutationObserver(updateInteraction).observe(document.body, {
+        childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['disabled']
+    });
+    updateInteraction();
+
     // Move to the form opened by the user, instead of leaving it below the viewport.
     const reveal = new MutationObserver(records => {
         for (const rec of records) for (const node of rec.addedNodes) {
@@ -66,7 +145,7 @@
             const panel = node.matches('[data-focus-on-open]') ? node : node.querySelector('[data-focus-on-open]');
             if (!panel) continue;
             requestAnimationFrame(() => {
-                if (!panel.isConnected) return;
+                if (!panel.isConnected || document.querySelector('dialog[open]')) return;
                 panel.setAttribute('tabindex','-1');
                 panel.focus({preventScroll:true});
                 panel.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});

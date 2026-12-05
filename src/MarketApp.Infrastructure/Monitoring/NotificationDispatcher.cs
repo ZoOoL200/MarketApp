@@ -24,6 +24,20 @@ public sealed class NotificationDispatcher(IServiceScopeFactory scopes,ILogger<N
   await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
   var item=await db.NotificationOutbox.SingleAsync(x=>x.Id==id,ct);if(item.CompletedAtUtc.HasValue)return;
   var a=await db.AuditEvents.SingleAsync(x=>x.Id==item.AuditEventId,ct);var users=await NotificationRouting.Targets(db,a,ct);
+  if ((a.EntityType is "PurchaseInvoice" or "StockTransfer" or "BranchRequest") &&
+      !string.IsNullOrEmpty(a.EntityId) && a.Severity == "Information")
+  {
+      var events = db.AuditEvents.Where(e => e.EntityType == a.EntityType && e.EntityId == a.EntityId);
+      var older = await (from n in db.UserNotifications
+                         join e in events on n.AuditEventId equals e.Id
+                         where n.Severity == "Information" && n.ArchivedAtUtc == null &&
+                               e.OccurredAtUtc < a.OccurredAtUtc
+                         select n).ToListAsync(ct);
+      foreach (var card in older) card.ArchivedAtUtc = DateTime.UtcNow;
+      var newer = await db.NotificationOutbox.AnyAsync(o => o.CompletedAtUtc != null &&
+          events.Any(e => e.Id == o.AuditEventId && e.OccurredAtUtc > a.OccurredAtUtc), ct);
+      if (newer) users.Clear();
+  }
   var existing=await db.UserNotifications.Where(x=>x.AuditEventId==a.Id).Select(x=>x.UserId).ToListAsync(ct);
   foreach(var user in users.Keys.Except(existing))db.UserNotifications.Add(new(){UserId=user,AuditEventId=a.Id,Title=NotificationRouting.Title(a),Severity=a.Severity,Link=users[user],CreatedAtUtc=a.OccurredAtUtc});
   item.CompletedAtUtc=DateTime.UtcNow;item.LastErrorCode=null;await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);

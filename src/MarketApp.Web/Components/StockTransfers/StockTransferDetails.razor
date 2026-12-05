@@ -129,6 +129,8 @@
                     <dd><bdi>@UtcTime(_transfer.ReceivedAtUtc)</bdi></dd>
                 </div>
 
+            @if (!_owner && !_warehouse)
+            {
                 <div>
                     <dt>إجمالي السعر الأساسي</dt>
                     <dd>
@@ -137,6 +139,7 @@
                         </strong>
                     </dd>
                 </div>
+            }
             </dl>
         </section>
 
@@ -173,8 +176,11 @@
                             <th scope="col">البند</th>
                             <th scope="col">المنتج</th>
                             <th scope="col">الكمية</th>
+            @if (!_owner && !_warehouse)
+            {
                             <th scope="col">السعر الأساسي</th>
                             <th scope="col">الإجمالي</th>
+            }
                             <th scope="col">الأرصدة</th>
                         </tr>
                     </thead>
@@ -199,6 +205,8 @@
                                     <bdi>@Quantity(line.Quantity)</bdi>
                                 </td>
 
+            @if (!_owner && !_warehouse)
+            {
                                 <td class="purchase-numeric">
                                     <bdi>@(_owner || _transfer.WaitingFor is not null || _transfer.NoLocalValuation?"—":UnitPrice(line.BaselineUnitPrice))</bdi>
                                 </td>
@@ -206,6 +214,7 @@
                                 <td class="purchase-numeric">
                                     <bdi>@(_owner || _transfer.WaitingFor is not null || _transfer.NoLocalValuation?"—":Amount(line.BaselineAmount))</bdi>
                                 </td>
+            }
 
                                 <td>
                                     <button type="button"
@@ -306,7 +315,7 @@
         }
 
         <section class="purchase-panel">
-            <h2>إجراءات التحويل</h2>
+            <h2><MarketIcon Name="transfer" /> إجراءات التحويل</h2>
 
             @if (_processing)
             {
@@ -320,7 +329,7 @@
             }
             else if (_pendingAction is StockTransferAction pending)
             {
-                <h3>@ActionTitle(pending)</h3>
+                <h3 data-focus-on-open>@ActionTitle(pending)</h3>
 
                 <p>@ActionDescription(pending)</p>
 
@@ -957,10 +966,10 @@
             : "—";
 
     private static string Quantity(decimal value) =>
-        value.ToString("#,0.###", CultureInfo.InvariantCulture);
+        value.ToString("#,0.00", CultureInfo.InvariantCulture);
 
     private static string UnitPrice(decimal value) =>
-        value.ToString("N4", CultureInfo.InvariantCulture);
+        value.ToString("N2", CultureInfo.InvariantCulture);
 
     private static string UtcTime(DateTime? value) =>
         value.HasValue ? CreatedAt(value.Value) : "—";

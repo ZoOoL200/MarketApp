@@ -78,7 +78,11 @@ public sealed class AccountingQueries(AppDbContext db) : IAccountingQueries
             t.Baseline, t.ReturnedBaseline, t.Baseline - t.ReturnedBaseline, t.Missing == 0 ? t.Cost : null,
             t.Missing == 0 ? t.Baseline - t.ReturnedBaseline - t.Cost : null, t.Missing); }).ToList();
         var missing = rows.Sum(x => x.MissingCostEntries);
+        var damage = branchId.HasValue ? 0m : (await db.BranchRequests.AsNoTracking()
+            .Where(x => x.BranchId == null && x.Kind == "Damage" && x.Status == "Approved" &&
+                x.ReviewedAtUtc >= fromUtc && x.ReviewedAtUtc < toUtc)
+            .Select(x => x.Amount).ToListAsync(ct)).Sum();
         return new(fromUtc, toUtc, branchId, rows.Sum(x => x.NetBaselineValue), missing == 0 ? rows.Sum(x => x.NetPurchaseCost) : null,
-            missing == 0 ? rows.Sum(x => x.GrossProfit) : null, missing, rows);
+            missing == 0 ? rows.Sum(x => x.GrossProfit) : null, missing, rows) { CentralDamage = damage };
     }
 }

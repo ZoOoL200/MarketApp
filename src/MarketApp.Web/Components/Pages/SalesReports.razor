@@ -10,6 +10,11 @@
             <label><input type="radio" name="period" value="month" />شهري</label>
         </div></fieldset>
         <label><span data-date-label>تاريخ البيع</span><input name="date" required type="date" dir="ltr" min="2000-01-01" max="2099-12-31" /></label>
+        <div class="ux-period" role="group" aria-label="التنقل بين الفترات">
+            <button type="button" data-step="-1">السابق</button>
+            <button type="button" data-step="0">اليوم</button>
+            <button type="button" data-step="1">التالي</button>
+        </div>
     </form>
     <p class="sr-feedback" role="status" aria-live="polite" data-status>جارٍ تحميل الفروع…</p>
     <div data-error role="alert"></div><button class="sr-retry" type="button" hidden>إعادة المحاولة</button>

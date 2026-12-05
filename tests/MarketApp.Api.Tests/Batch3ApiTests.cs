@@ -15,6 +15,37 @@ namespace MarketApp.Api.Tests;
 public sealed partial class SalesApiTests
 {
     [Fact]
+    public async Task Staff_roles_and_branches_change_together()
+    {
+        await CreateTestAdministratorAsync();
+        await LoginAsTestAdministratorAsync();
+        using var scope = _host.Services.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        if (!await manager.RoleExistsAsync(AppRoles.PurchasingManager))
+            Assert.True((await manager.CreateAsync(new IdentityRole<Guid>
+                { Id = Guid.NewGuid(), Name = AppRoles.PurchasingManager })).Succeeded);
+        var path = $"/api/users/{_seller}/access";
+        Task<HttpResponseMessage> Save(List<string> roles, List<Guid> branches) =>
+            _client.PutAsJsonAsync(path, new UpdateUserAccessDto { Roles = roles, BranchIds = branches });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save([AppRoles.SystemAdmin], [])).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save([], [])).StatusCode);
+        var response = await Save([AppRoles.PurchasingManager], []);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var updated = (await response.Content.ReadFromJsonAsync<UserDetailsDto>())!;
+        Assert.Empty(updated.BranchIds);
+        Assert.Equal(AppRoles.PurchasingManager, Assert.Single(updated.Roles));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save([AppRoles.Seller], [])).StatusCode);
+        var unchanged = (await _client.GetFromJsonAsync<UserDetailsDto>($"/api/users/{_seller}"))!;
+        Assert.Equal(AppRoles.PurchasingManager, Assert.Single(unchanged.Roles));
+        var restored = await Save([AppRoles.Seller, AppRoles.PurchasingManager], [_otherBranch]);
+        restored.EnsureSuccessStatusCode();
+        var result = (await restored.Content.ReadFromJsonAsync<UserDetailsDto>())!;
+        Assert.Equal(_otherBranch, Assert.Single(result.BranchIds));
+        Assert.Contains(AppRoles.Seller, result.Roles);
+    }
+
+    [Fact]
     public async Task Staff_access_changes_revoke_JWT_and_restrict_assignments()
     {
         var token = await Login(); Role(AppRoles.SystemAdmin, _owner);

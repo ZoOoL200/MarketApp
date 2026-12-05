@@ -32,7 +32,7 @@
                 <label>حتى نهاية يوم (UTC)<input type="date" @bind="throughDay"/></label>
                 <label>سبب الاعتماد أو التسوية<input @bind="reason" maxlength="1000"/></label>
             </div><p class="market-muted">عند اختيار اليوم الحالي تكون النهاية وقت إنشاء المعاينة. جميع المبالغ ثابتة بالجنيه، بدقة أربع منازل عشرية.</p>
-            <button class="market-button" @onclick="Preview">معاينة الحساب</button>
+            <button class="market-button" @onclick="Preview"><MarketIcon Name="calculator" /> معاينة الحساب</button>
         </fieldset>
         @if(preview is not null)
         {
@@ -54,7 +54,7 @@
         }
         <fieldset class="purchase-panel" disabled="@(Busy||pending is not null||account.AvailableSdg<=0||preview is not null)">
             <legend>تسجيل استلام المدير</legend><p>سجّل هذا القيد عند الاستلام الفعلي. لا ينفذ النظام تحويلاً بنكياً.</p>
-            <div class="portal-form-grid"><label>المبلغ بالجنيه<input type="number" min="0.0001" step="0.0001" @bind="payment"/></label><label>رقم إيصال أو مرجع الاستلام<input @bind="reference" maxlength="150"/></label><label>البيان<input @bind="paymentReason" maxlength="1000"/></label></div>
+            <div class="portal-form-grid"><label>المبلغ بالجنيه<DecimalInput TValue="decimal" min="0.0001" step="0.0001" @bind-Value="payment"/></label><label>رقم إيصال أو مرجع الاستلام<input @bind="reference" maxlength="150"/></label><label>البيان<input @bind="paymentReason" maxlength="1000"/></label></div>
             <ConfirmButton Disabled="@(Busy||pending is not null||account.AvailableSdg<=0||preview is not null)" Title="تأكيد استلام المبلغ" Message="سيخصم المبلغ من مستحق المدير. تأكد أنه استلمه فعلياً، ثم أكد." OnConfirmed="Pay">تسجيل الاستلام</ConfirmButton>
         </fieldset>
     }
@@ -78,7 +78,7 @@
     object? pending; string? pendingPath;
     bool CanManage=>HasRole("FinanceManager");
     string Path=>$"api/manager-ledger/{branchId}";
-    static string Money(decimal n)=>n.ToString("N4");
+    static string Money(decimal n)=>n.ToString("N2");
     static string Kind(string k)=>k switch{"Settlement"=>"اعتماد / تسوية","Payment"=>"استلام","Reversal"=>"عكس استلام",_=>k};
     protected override async Task LoadAsync(){branches=await Api.GetAsync<List<FinanceChoice>>(SessionKey,"api/manager-ledger/branches",Lifetime.Token);if(branches.Count>0){branchId=branches[0].Id;await Read();}}
     Task ChangeBranch()=>RunAsync(async()=>{preview=null;prepared=null;reverseId=Guid.Empty;page=1;account=null;entries=[];await Read();});

@@ -8,7 +8,7 @@
   <Label Target="{Binding ElementName=Address}" Padding="0" Foreground="{DynamicResource InkBrush}" Content="عنوان خادم المبيعات (API)" FontWeight="SemiBold"/>
   <TextBox x:Name="Address" FlowDirection="LeftToRight" Margin="0,8" Padding="8" MaxLength="2048"/>
   <TextBlock Text="أدخل عنوان الخادم الذي يستضيف MarketApp قبل ‎/api‎." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
-  <TextBlock x:Name="Error" Margin="0,6" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+  <TextBlock x:Name="Error" Foreground="{DynamicResource ErrorBrush}" Margin="0,6" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
   <StackPanel Orientation="Horizontal">
    <Button Content="حفظ الخادم" Click="SaveClick" IsDefault="True" Padding="12,5"/>
    <Button Content="الخادم المحلي" Click="LocalClick" Margin="6,0" Padding="12,5"/>

@@ -37,4 +37,8 @@ public record SaleAccountingLineDto(Guid Id, Guid ProductId, decimal Quantity, d
 public record StakeholderBranchProfitDto(Guid BranchId, string BranchName, decimal BaselineSalesValue,
     decimal ReturnedBaselineValue, decimal NetBaselineValue, decimal? NetPurchaseCost, decimal? GrossProfit, int MissingCostEntries);
 public record StakeholderProfitDto(DateTime FromUtc, DateTime ToUtc, Guid? BranchId, decimal NetBaselineValue,
-    decimal? NetPurchaseCost, decimal? GrossProfit, int MissingCostEntries, IReadOnlyList<StakeholderBranchProfitDto> Branches);
+    decimal? NetPurchaseCost, decimal? GrossProfit, int MissingCostEntries, IReadOnlyList<StakeholderBranchProfitDto> Branches)
+{
+    public decimal CentralDamage { get; init; }
+    public decimal? AfterDamage => GrossProfit - CentralDamage;
+}

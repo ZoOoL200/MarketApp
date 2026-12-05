@@ -33,6 +33,13 @@ public sealed partial class PortalWebTests
     public async Task Movement_table_shows_before_delta_after_and_unknown_legacy_values()
     {
         using var stub=new ApiStub{Respond=r=>r.RequestUri!.AbsolutePath=="/api/stock/movements"?new{items=new[]{new{id=Guid.NewGuid(),productId=Guid.NewGuid(),productName="منتج",productSku="P",inventoryLocationId=Guid.NewGuid(),inventoryLocationName="المركزي",movementType="PurchaseReceipt",quantityBefore=(decimal?)3,quantityChange=4,quantityAfter=(decimal?)7,occurredAtUtc=DateTime.UtcNow},new{id=Guid.NewGuid(),productId=Guid.NewGuid(),productName="قديم",productSku="P2",inventoryLocationId=Guid.NewGuid(),inventoryLocationName="المركزي",movementType="PurchaseReceipt",quantityBefore=(decimal?)null,quantityChange=2,quantityAfter=(decimal?)null,occurredAtUtc=DateTime.UtcNow}},totalCount=2,pageNumber=1,pageSize=25}:new{items=Array.Empty<object>(),totalCount=0,pageNumber=1,pageSize=100}};
-        var html=await RenderScope<StockMovements>(stub,["WarehouseOperator"]);Assert.Contains("الكمية قبل العملية",html);Assert.Contains("تغير الكمية",html);Assert.Contains("الكمية بعد العملية",html);Assert.Contains("غير مسجل",html);Assert.Contains("<td>3</td>",html);Assert.Contains("<td>7</td>",html);
+        var html = await RenderScope<StockMovements>(stub, ["WarehouseOperator"]);
+        Assert.Contains("الكمية قبل العملية", html);
+        Assert.Contains("تغير الكمية", html);
+        Assert.Contains("الكمية بعد العملية", html);
+        Assert.Contains("غير مسجل", html);
+        Assert.Contains($"<td>{3m:F2}</td>", html);
+        Assert.Contains($"<td dir=\"ltr\">{4m:F2}</td>", html);
+        Assert.Contains($"<td>{7m:F2}</td>", html);
     }
 }

@@ -18,16 +18,20 @@ public sealed class BranchExpensesController(IAccountingService service, IAccoun
         if (!User.IsInRole(AppRoles.FinanceManager) && !await access.CanAccessAsync(User, branchId, ct)) return Forbid();
         return Ok(await queries.ExpensesAsync(branchId, page, ct));
     }
-    [HttpPost, ProducesResponseType(typeof(ExpenseDto), 200)]
+    [HttpPost, Authorize(Roles = AppRoles.FinanceManager), ProducesResponseType(typeof(ExpenseDto), 200)]
     public async Task<IActionResult> Create(Guid branchId, CreateExpenseDto request, CancellationToken ct)
     {
         if (!User.IsInRole(AppRoles.FinanceManager) && !await access.CanAccessAsync(User, branchId, ct)) return Forbid();
         return Ok(await service.CreateExpenseAsync(branchId, Actor, request, ct));
     }
-    [HttpPost("{expenseId:guid}/void"), ProducesResponseType(typeof(ExpenseDto), 200)]
+    [HttpPost("{expenseId:guid}/void"), Authorize(Roles = AppRoles.FinanceManager), ProducesResponseType(typeof(ExpenseDto), 200)]
     public async Task<IActionResult> Void(Guid branchId, Guid expenseId, VoidExpenseDto request, CancellationToken ct)
     {
         if (!User.IsInRole(AppRoles.FinanceManager) && !await access.CanAccessAsync(User, branchId, ct)) return Forbid();
+        var db = HttpContext.RequestServices.GetRequiredService<MarketApp.Infrastructure.Persistence.AppDbContext>();
+        if (db.BranchExpenses.Any(e => e.Id == expenseId && e.BranchId == branchId &&
+            db.BranchRequests.Any(r => r.Id == e.ClientExpenseId && r.Kind == "Damage")))
+            return Conflict();
         return Ok(await service.VoidExpenseAsync(branchId, expenseId, Actor, request, ct));
     }
 }

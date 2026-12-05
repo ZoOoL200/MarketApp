@@ -27,7 +27,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Stakeholder_rent_is_independent_of_both_profits_and_branch_salary_expenses()
     {
-        await Post(); Role(AppRoles.BranchManager, _manager); await PostExpense(Expense(100));
+        await Post(); Role(AppRoles.FinanceManager, _owner); await PostExpense(Expense(100)); Role(AppRoles.BranchManager, _manager);
         var from = DateTime.UtcNow.Date; var to = from.AddDays(1);
         var beforeBranch = await Report(from, to);
         Role(AppRoles.FinanceManager, _owner); var beforeOwner = await OwnerProfit();

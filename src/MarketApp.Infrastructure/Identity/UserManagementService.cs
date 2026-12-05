@@ -215,13 +215,25 @@ public class UserManagementService : IUserManagementService
                 + "It cannot alter Stakeholder or SystemAdmin access.");
         }
 
+        if (request.Roles is { } requested)
+        {
+            var actor = await _context.Users.SingleOrDefaultAsync(u => u.Id == actorId, ct);
+            if (actor is null || !actor.IsActive || !await _userManager.IsInRoleAsync(actor, AppRoles.SystemAdmin))
+                throw new RequestException(403, "An active SystemAdmin account is required.");
+
+            if (requested.Count is < 1 or > 6 || !requested.All(IsStaffRole)
+                || requested.Distinct(StringComparer.Ordinal).Count() != requested.Count)
+                throw new RequestException(400, "اختر أدوار موظف صالحة دون تكرار.");
+        }
+
+        var effectiveRoles = request.Roles ?? roles;
         var branchIds = request.BranchIds
             .Distinct()
             .ToArray();
 
         var needsBranches =
-            roles.Contains(AppRoles.BranchManager) ||
-            roles.Contains(AppRoles.Seller);
+            effectiveRoles.Contains(AppRoles.BranchManager) ||
+            effectiveRoles.Contains(AppRoles.Seller);
 
         if (request.IsActive &&
             needsBranches &&
@@ -254,7 +266,21 @@ public class UserManagementService : IUserManagementService
                 "Every assigned branch must exist and be active.");
         }
 
+        if (request.Roles is not null)
+        {
+            var remove = roles.Except(effectiveRoles).ToArray();
+            var add = effectiveRoles.Except(roles).ToArray();
+            foreach (var role in add)
+                if (!await _roleManager.RoleExistsAsync(role))
+                    throw new RequestException(409, "أحد الأدوار غير متاح حالياً.");
+            if (remove.Length > 0 && !(await _userManager.RemoveFromRolesAsync(user, remove)).Succeeded)
+                throw new RequestException(409, "تعذّر تحديث الأدوار. حدّث القائمة ثم حاول مجددًا.");
+            if (add.Length > 0 && !(await _userManager.AddToRolesAsync(user, add)).Succeeded)
+                throw new RequestException(409, "تعذّر تحديث الأدوار. حدّث القائمة ثم حاول مجددًا.");
+        }
+
         user.IsActive = request.IsActive;
+        user.ConcurrencyStamp = Guid.NewGuid().ToString();
 
         var previousAssignments = await _context.UserBranchAssignments
             .Where(assignment => assignment.UserId == userId)

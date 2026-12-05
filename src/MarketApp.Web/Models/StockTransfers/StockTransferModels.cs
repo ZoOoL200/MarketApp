@@ -77,6 +77,6 @@ public static class StockTransferDisplay
 
     public static string Amount(decimal value) =>
         value.ToString(
-            "#,0.00#####",
+            "#,0.00",
             CultureInfo.InvariantCulture);
 }

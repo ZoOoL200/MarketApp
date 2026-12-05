@@ -33,7 +33,7 @@
                     class="market-button market-button-secondary"
                     disabled="@_loading"
                     @onclick="RefreshAsync">
-                تحديث
+                <MarketIcon Name="exchange" /> تحديث
             </button>
 
             <AuthorizeView Roles="PurchasingManager"><a href="/purchase-invoices/new"
@@ -61,8 +61,7 @@
                    placeholder="اكتب كلمة البحث..."
                    autocomplete="off"
                    dir="auto"
-                   disabled="@_loading"
-                   @bind="_searchInput"
+                   @bind="_searchInput" @bind:after="QueueSearch"
                    @bind:event="oninput" />
         </div>
 
@@ -70,7 +69,7 @@
             <button type="submit"
                     class="market-button"
                     disabled="@_loading">
-                بحث
+                <MarketIcon Name="search" /> بحث
             </button>
 
             <button type="button"
@@ -154,7 +153,10 @@
                             <th scope="col">المورد</th>
                             <th scope="col">موقع الاستلام</th>
                             <th scope="col">الحالة</th>
+            @if (!_owner)
+            {
                             <th scope="col">الإجمالي</th>
+            }
                             <th scope="col">التفاصيل</th>
                         </tr>
                     </thead>
@@ -180,9 +182,12 @@
                                         @if(invoice.Status=="Draft"){<span> · @(invoice.FinanceApproved switch {true=>"معتمدة للترحيل",false=>"أعادتها المالية",_=>"بانتظار المالية"})</span>}
                                     </span>
                                 </td>
+            @if (!_owner)
+            {
                                 <td class="purchase-numeric">
                                     <bdi>@(_owner ? "—" : invoice.Lines.Count > 0 && invoice.Lines.All(l=>l.EnteredUsd.HasValue) ? Amount(invoice.Lines.Sum(l=>l.Quantity*l.EnteredUsd!.Value))+" USD" : invoice.TotalAmount?.ToString("N2")+" ج.س")</bdi>
                                 </td>
+            }
                                 <td>
                                     <a class="market-button market-button-secondary"
                                        href="@($"/purchase-invoices/{invoice.Id}")">
@@ -233,6 +238,9 @@
     private string? _sessionKey;
     private string? _error;
 
+    private readonly LiveSearch _liveSearch = new();
+    private Task QueueSearch() => _liveSearch.QueueAsync(SearchAsync, () => _loading, _lifetime.Token);
+
     private string _searchInput = string.Empty;
     private string _appliedSearch = string.Empty;
     private string _status = string.Empty;
@@ -243,7 +251,7 @@
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthenticationState.GetAuthenticationStateAsync();
-        _owner=state.User.IsInRole("Stakeholder") && !state.User.IsInRole("WarehouseOperator") && !state.User.IsInRole("PurchasingManager");
+        _owner = !state.User.IsInRole("PurchasingManager") && !state.User.IsInRole("FinanceManager");
 
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;
@@ -267,6 +275,7 @@
         {
             return;
         }
+        _liveSearch.Cancel();
 
         var search = _searchInput.Trim();
 
@@ -276,7 +285,6 @@
             return;
         }
 
-        _searchInput = search;
         _appliedSearch = search;
 
         await LoadAsync(1);
@@ -288,6 +296,7 @@
         {
             return;
         }
+        _liveSearch.Cancel();
 
         _searchInput = string.Empty;
         _appliedSearch = string.Empty;

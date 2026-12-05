@@ -7,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketApp.Infrastructure.Monitoring;
 public static class NotificationRouting
 {
- public static bool NeedsDelivery(AuditEvent a)=>true;
+ public static bool NeedsDelivery(AuditEvent a) => a.EntityType is not
+     ("PurchaseCurrencySnapshot" or "PurchaseInvoiceLine" or "StockTransferLine" or
+      "SalesInvoiceLine" or "SalesReturnLine" or "StockBalance" or "StockMovement" or "ApplicationUserBranch");
  public static string Link(AuditEvent a)=>a.EntityType switch{"BulkPriceChange"=>"/bulk-pricing/"+a.EntityId,"PurchaseCurrencySnapshot" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"PurchaseInvoice" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"StockTransfer" when Guid.TryParse(a.EntityId,out _)=>"/stock-transfers/"+a.EntityId,"PriceProtection"=>"/pricing","UsdPricingActivation"=>"/usd-pricing","ExchangeRate"=>"/exchange-rates","ManagerLedgerEntry"=>"/manager-ledger","BranchExpense"=>"/branch-expenses","StakeholderExpense"=>"/stakeholder-expenses","BranchProductPrice"=>"/pricing",_=>"/notifications"};
  private static bool Assigned(AuditEvent a,string key)
  {
@@ -15,13 +17,16 @@ public static class NotificationRouting
      return doc.RootElement.ValueKind==JsonValueKind.Object && doc.RootElement.TryGetProperty(key,out var v) &&
          v.ValueKind==JsonValueKind.Object && v.TryGetProperty("after",out var after) && after.ValueKind==JsonValueKind.String;
  }
- public static string Title(AuditEvent a)=> a.EntityType=="StockTransfer" && Assigned(a,"CentralReviewerId") ? "قبل المركزي طلب الشحن" :
+ public static string Title(AuditEvent a)=>
+  a.EntityType=="BranchRequest" ? (a.Action=="Added" ? "طلب جديد بانتظار مراجعة المالية" :
+    a.ChangesJson.Contains("\"after\":\"Approved\"") ? "اعتمدت المالية الطلب" : "رفضت المالية الطلب") :
+   a.EntityType=="StockTransfer" && Assigned(a,"CentralReviewerId") ? "قبل المركزي طلب الشحن" :
   a.EntityType=="StockTransfer" && Assigned(a,"FinanceReviewerId") ? "تحويل معتمد من المالية" : a.EntityType=="StockTransfer" ? StatusAfter<StockTransferStatus>(a) switch{
   StockTransferStatus.InTransit=>"تحويل وارد بانتظار الاستلام",StockTransferStatus.ReturnRequested=>"طلب استرجاع شحنة",
   StockTransferStatus.Received=>"تم استلام الشحنة",StockTransferStatus.Returned=>"عادت الشحنة إلى المصدر",
   StockTransferStatus.Draft=>"طلب تحويل جديد",StockTransferStatus.Cancelled=>"أُلغيت مسودة التحويل",_=>"تحديث تحويل مخزون"} :
   a.EntityType=="PurchaseInvoice" && a.Action=="Added" ? "فاتورة مشتريات جديدة بانتظار موافقة المالية" :
-  a.EntityType=="PurchaseInvoice" && ReviewDecision(a) is bool approved ? (approved ? "اعتمدت المالية فاتورة المشتريات" : "أعادت المالية فاتورة المشتريات للتصحيح") :
+  a.EntityType=="PurchaseInvoice" && ReviewDecision(a) is bool approved ? (approved ? "اعتمدت المالية فاتورة المشتريات · رحّلها إلى المخزن المركزي" : "أعادت المالية فاتورة المشتريات للتصحيح") :
   a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted?"فاتورة مشتريات مُرحّلة بانتظار الاستلام":$"{Label(a.EntityType)} — {ActionLabel(a.Action)}";
  private static bool? ReviewDecision(AuditEvent a)
  {
@@ -52,7 +57,7 @@ public static class NotificationRouting
      {
          case "StockTransfer" when Guid.TryParse(a.EntityId,out var tid):
              var places=await db.StockTransfers.Where(t=>t.Id==tid)
-                 .Select(t=>new{Source=t.SourceLocation.BranchId,Destination=t.DestinationLocation.BranchId}).SingleOrDefaultAsync(ct);
+                 .Select(t=>new{Source=t.SourceLocation.BranchId,Destination=t.DestinationLocation.BranchId,t.FinalLocationId}).SingleOrDefaultAsync(ct);
              if(places is null)break;
              void Endpoint(Guid? id){if(id is Guid b)branchIds.Add(b);else routes[AppRoles.WarehouseOperator]=branchLink;}
              bool financeApproved=Assigned(a,"FinanceReviewerId"), centralApproved=Assigned(a,"CentralReviewerId");
@@ -65,22 +70,23 @@ public static class NotificationRouting
                  case StockTransferStatus.Received: Endpoint(places.Source);break;
                  case StockTransferStatus.Returned: Endpoint(places.Destination);break;
                  case StockTransferStatus.Draft:
-                     if(places.Source!=places.Destination && !financeApproved) Finance("/transfer-reviews");
-                     else Endpoint(places.Source);
+                     if(places.Source!=places.Destination && !financeApproved && (places.Destination!=null || places.FinalLocationId!=null)) Finance("/transfer-reviews");
                      break;
                  case StockTransferStatus.Cancelled: Endpoint(places.Source);break;
              }
              break;
          case "PurchaseInvoice" when Guid.TryParse(a.EntityId,out var invoiceId):
-             routes[AppRoles.PurchasingManager]=branchLink;
-             if(a.Action=="Added")Finance("/purchase-costs/"+invoiceId);
+             if(a.Action=="Added") Finance("/purchase-costs/"+invoiceId);
+             else if(ReviewDecision(a).HasValue) routes[AppRoles.PurchasingManager]=branchLink;
              if(StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted &&
                 await db.PurchaseInvoices.AnyAsync(i=>i.Id==invoiceId && i.InventoryLocation.BranchId==null,ct))
                  routes[AppRoles.WarehouseOperator]=branchLink;
              break;
-         case "PurchaseCurrencySnapshot":
-             routes[AppRoles.PurchasingManager]=branchLink;
-             Finance("/purchase-costs/"+a.EntityId);break;
+         case "BranchRequest":
+             if(a.Action=="Added") Finance("/branch-requests");
+             else if(a.BranchId.HasValue) OwnBranch();
+             else routes[AppRoles.WarehouseOperator]="/branch-requests";
+             break;
          case "BranchExpense":case "ManagerLedgerEntry":
              Finance(branchLink);OwnBranch();break;
          case "StakeholderExpense":
@@ -88,9 +94,14 @@ public static class NotificationRouting
          case "PriceProtection":Finance("/usd-pricing");OwnBranch();break;
          case "BulkPriceChange":case "ExchangeRate":case "UsdPricingActivation":Finance(branchLink);break;
          case "BranchProductPrice":Finance("/usd-pricing");OwnBranch();break;
-         case "ApplicationUser":case "ApplicationUserBranch":case "IdentityUserRole":case "IdentityRole":
+         case "ApplicationUser" when a.Action=="Modified" && !a.ChangesJson.Contains("\"IsActive\"") && !a.ChangesJson.Contains("\"LockoutEnd\""):
+             break;
+         case "ApplicationUser":case "IdentityUserRole":case "IdentityRole":
              routes[AppRoles.SystemAdmin]=a.EntityType=="IdentityRole"?"/notifications":"/users";break;
      }
+     if(a.EntityType=="BranchExpense" && Guid.TryParse(a.EntityId,out var expenseId) &&
+        await db.BranchExpenses.AnyAsync(e=>e.Id==expenseId && db.BranchRequests.Any(r=>r.Id==e.ClientExpenseId),ct))
+         return new();
      var needed=routes.Keys.ToList();
      if(branchIds.Count!=0)needed.Add(AppRoles.BranchManager);
      var membershipRoles=from m in db.UserRoles join role in db.Roles on m.RoleId equals role.Id select new{m.UserId,role.Name};

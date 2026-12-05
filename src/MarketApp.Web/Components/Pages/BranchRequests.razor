@@ -1,0 +1,82 @@
+@page "/branch-requests"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@namespace MarketApp.Web.Components.Pages
+@attribute [Authorize(Roles="FinanceManager,WarehouseOperator")]
+<PageTitle>طلبات الفروع والتالف | ماركت</PageTitle>
+<h1>طلبات الفروع والتالف</h1>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy" />
+@if (CanReview)
+{
+    <details class="ux-expand">
+        <summary><MarketIcon Name="clock" /> مهلة البيع دون اتصال · @hours ساعة</summary>
+        <fieldset class="purchase-panel" disabled="@Busy">
+            <label>عدد الساعات من آخر تحديث ناجح للأسعار
+                <input type="number" min="1" max="24" @bind="hours" />
+            </label>
+            <button class="market-button" @onclick="SavePolicy">حفظ المهلة</button>
+        </fieldset>
+    </details>
+}
+@if (CanReportDamage)
+{
+    <details class="ux-expand">
+        <summary>تسجيل تالف المخزن المركزي</summary>
+        <fieldset class="purchase-panel" disabled="@(Busy || pending != null)">
+            <label>المخزن <select @bind="site"><option value="@Guid.Empty">اختر المخزن</option>
+                @foreach (var place in sites)
+                {
+                    <option value="@place.Id">@place.Name</option>
+                }
+            </select></label>
+            <ProductPicker Selected="SelectProduct" />
+            <label>الكمية <DecimalInput TValue="decimal" min="0.001" step="0.001" @bind-Value="quantity"/></label>
+            <label>السبب <input maxlength="450" @bind="reason"/></label>
+            <button class="market-button" @onclick="Damage">إرسال للمالية</button>
+        </fieldset>
+        @if (pending is not null)
+        {
+            <button type="button" class="market-button" disabled="@Busy" @onclick="Damage">إعادة إرسال الطلب نفسه</button>
+        }
+    </details>
+}
+<div class="ux-filter">
+    <label>
+        <input type="checkbox" @bind="history" @bind:after="Reload" disabled="@Busy" />
+        عرض السجل الكامل
+    </label>
+    <button type="button" class="market-button" @onclick="Reload" disabled="@Busy">تحديث</button>
+</div>
+
+@foreach (var request in VisibleRequests)
+{
+    <section class="purchase-panel" @key="request.Id">
+        <h2>@(Kind(request.Kind)) · @(request.Place)</h2>
+        <p>@(Date(request.CreatedAtUtc)) · @(request.Reason)</p>
+        @if (request.Kind != "Expense")
+        {
+            <p>
+                @(request.Product) · الكمية @(FormatQuantity(request.Quantity))
+                · الرصيد وقت الطلب @(FormatQuantity(request.ExpectedStock))
+            </p>
+        }
+        @if (request.Amount.HasValue && request.Kind != "Count")
+        {
+            <strong>@(Amount(request.Amount)) ج.س</strong>
+        }
+        @if (CanReview && request.Status == "Pending")
+        {
+            <ConfirmButton Disabled="@Busy" Title="اعتماد الطلب"
+                           Message="سيُسجل أثر الطلب على الرصيد أو المصروفات فوراً. هل توافق؟"
+                           OnConfirmed="@(() => Review(request, true))">اعتماد</ConfirmButton>
+            <ConfirmButton Disabled="@Busy" Title="رفض الطلب"
+                           Message="هل تؤكد رفض الطلب؟"
+                           OnConfirmed="@(() => Review(request, false))">رفض</ConfirmButton>
+        }
+        else
+        {
+            <p>@(StatusLabel(request.Status))</p>
+        }
+    </section>
+}
+<PortalPager Page="@currentPage" Size="20" Total="@items.Count" Busy="@Busy" Changed="ChangePage" />

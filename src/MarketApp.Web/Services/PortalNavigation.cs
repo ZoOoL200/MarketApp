@@ -8,6 +8,7 @@ new("products","المنتجات","الصور والتصنيفات وحالة ا
 new("categories","التصنيفات","تنظيم المنتجات","Stakeholder,PurchasingManager"),
 new("suppliers","الموردون","بيانات الموردين والاتصال","Stakeholder,PurchasingManager"),
 new("purchase-invoices","المشتريات","ترحيل المشتريات واستلامها في المخزن المركزي","Stakeholder,PurchasingManager,WarehouseOperator"),
+new("branch-requests","طلبات الفروع والتالف","الجرد والمصروفات والتالف ومهلة البيع","FinanceManager,WarehouseOperator"),
 new("transfer-reviews","اعتماد التحويلات","مراجعة المالية وقبول المركزي","FinanceManager,WarehouseOperator"),
 new("stock-transfers","التحويلات","الشحن والاستلام والإرجاع","Stakeholder,WarehouseOperator,BranchManager"),
 new("stock-balances","المخزون","الكميات المتاحة حسب الموقع","Stakeholder,WarehouseOperator,BranchManager"),

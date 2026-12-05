@@ -657,6 +657,35 @@ namespace MarketApp.Infrastructure.Migrations
                     b.ToTable("InventoryLocations", (string)null);
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Sales.BranchRequest", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<Guid?>("BranchId").HasColumnType("uuid");
+                    b.Property<Guid?>("InventoryLocationId").HasColumnType("uuid");
+                    b.Property<Guid?>("ProductId").HasColumnType("uuid");
+                    b.Property<string>("Kind").IsRequired().HasColumnType("text");
+                    b.Property<decimal>("Quantity").HasColumnType("numeric");
+                    b.Property<decimal>("ExpectedStock").HasColumnType("numeric");
+                    b.Property<decimal>("Amount").HasColumnType("numeric");
+                    b.Property<string>("Reason").IsRequired().HasColumnType("text");
+                    b.Property<string>("Status").IsRequired().IsConcurrencyToken().HasColumnType("text");
+                    b.Property<Guid>("CreatedByUserId").HasColumnType("uuid");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<Guid?>("ReviewerId").HasColumnType("uuid");
+                    b.Property<DateTime?>("ReviewedAtUtc").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("Status", "CreatedAtUtc");
+                    b.ToTable("BranchRequests", (string)null);
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Sales.RegisterPolicy", b =>
+                {
+                    b.Property<int>("Id").HasColumnType("integer");
+                    b.Property<int>("Hours").HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.ToTable("RegisterPolicies", (string)null);
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Main.Product", b =>
                 {
                     b.Property<Guid>("Id")

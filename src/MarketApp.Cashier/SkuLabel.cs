@@ -1,3 +1,5 @@
+using System.Windows.Documents;
+using System.Windows.Media.Imaging;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,27 +29,55 @@ internal static class SkuLabel
         return symbols;
     }
 
-    internal static bool Print(string sku)
+    internal static int Print(Window owner, string sku)
     {
         var symbols = Encode(sku);
         var dialog = new PrintDialog();
-        if (dialog.ShowDialog() != true) return false;
-        var area = dialog.PrintQueue.GetPrintCapabilities(dialog.PrintTicket).PageImageableArea;
-        double width = area?.ExtentWidth ?? dialog.PrintableAreaWidth;
-        double height = area?.ExtentHeight ?? dialog.PrintableAreaHeight;
+        if (dialog.ShowDialog() != true) return 0;
+
+        // The preview is authoritative. Send one page per label in a single job.
+        var ticket = dialog.PrintTicket;
+        int initial = ticket.CopyCount ?? 1;
+        ticket.CopyCount = 1;
+        dialog.PrintTicket = ticket;
+        var caps = dialog.PrintQueue.GetPrintCapabilities(ticket);
+        var area = caps.PageImageableArea;
+        var printable = new Rect(area?.OriginWidth ?? 0, area?.OriginHeight ?? 0,
+            area?.ExtentWidth ?? dialog.PrintableAreaWidth, area?.ExtentHeight ?? dialog.PrintableAreaHeight);
+        var sheet = new Size(caps.OrientedPageMediaWidth ?? ticket.PageMediaSize?.Width ?? printable.Right,
+            caps.OrientedPageMediaHeight ?? ticket.PageMediaSize?.Height ?? printable.Bottom);
+        var label = DrawLabel(sku, symbols, printable.Size);
+        var preview = new LabelPreview(new DrawingImage(label), initial, dialog.PrintQueue.Name) { Owner = owner };
+        if (preview.ShowDialog() != true) return 0;
+        var pages = new Pages(label, printable, sheet, preview.Copies);
+        dialog.PrintDocument(pages, $"MarketApp SKU {sku}");
+        return preview.Copies;
+    }
+
+    internal static DrawingGroup CreateLabel(string sku, Size available) =>
+        DrawLabel(sku, Encode(sku), available);
+
+    private static DrawingGroup DrawLabel(string sku, List<int> symbols, Size available)
+    {
         const int quietModules = 12;
         int modules = quietModules * 2 + symbols.Sum(s => Patterns[s].Sum(c => c - '0'));
-        double module = Math.Min(1.44, (width - 4) / modules);
-        if (module < 0.96 || height < 58)
-            throw new InvalidOperationException("اختر مقاس ملصق أعرض أو ورق A4 من إعدادات الطابعة.");
-        double barHeight = Math.Min(64, height - 24);
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
+        double module = Math.Min(1.44, (available.Width - 4) / modules);
+        var caption = new FormattedText(sku, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface("Consolas"), 13, Brushes.Black, 1.0);
+        double width = modules * module;
+        double logoSize = Math.Clamp(available.Height - caption.Height - 44, 24, 48);
+        double barHeight = Math.Min(64, available.Height - logoSize - caption.Height - 10);
+        if (module < 0.96 || barHeight < 34 || caption.WidthIncludingTrailingWhitespace > width)
+            throw new InvalidOperationException("مساحة الطباعة صغيرة. اختر ملصقًا أكبر أو ورق A4 من إعدادات الطابعة.");
+
+        var logo = new BitmapImage(new Uri("pack://application:,,,/MarketApp.Cashier;component/WadAlUstaz.png"));
+        var label = new DrawingGroup();
+        using (var dc = label.Open())
         {
-            double left = (area?.OriginWidth ?? 0) + (width - modules * module) / 2;
-            double top = (area?.OriginHeight ?? 0) + 2;
-            dc.DrawRectangle(Brushes.White, null, new Rect(left, top, modules * module, barHeight + 20));
-            double x = left + quietModules * module;
+            double top = logoSize + 4;
+            dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, width, top + barHeight + 2 + caption.Height));
+            dc.DrawImage(logo, new Rect((width - logoSize) / 2, 0, logoSize, logoSize));
+            double x = quietModules * module;
             foreach (int symbol in symbols)
             {
                 bool isBar = true;
@@ -59,12 +89,33 @@ internal static class SkuLabel
                     isBar = !isBar;
                 }
             }
-            var caption = new FormattedText(sku, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface("Consolas"), 13, Brushes.Black, 1.0);
-            dc.DrawText(caption, new Point(left + (modules * module - caption.WidthIncludingTrailingWhitespace) / 2,
+            dc.DrawText(caption, new Point((width - caption.WidthIncludingTrailingWhitespace) / 2,
                 top + barHeight + 2));
         }
-        dialog.PrintVisual(visual, $"MarketApp SKU {sku}");
-        return true;
+        label.Freeze();
+        return label;
+    }
+
+    internal sealed class Pages(DrawingGroup label, Rect printable, Size sheet, int copies) : DocumentPaginator
+    {
+        public override bool IsPageCountValid => true;
+        public override int PageCount { get; } = copies is >= 1 and <= 999
+            ? copies : throw new ArgumentOutOfRangeException(nameof(copies));
+        public override Size PageSize { get; set; } = sheet;
+        public override IDocumentPaginatorSource Source => null!;
+
+        public override DocumentPage GetPage(int pageNumber)
+        {
+            if (pageNumber < 0 || pageNumber >= PageCount) return DocumentPage.Missing;
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.PushTransform(new TranslateTransform(
+                    printable.X + (printable.Width - label.Bounds.Width) / 2, printable.Y + 2));
+                dc.DrawDrawing(label);
+                dc.Pop();
+            }
+            return new DocumentPage(visual, PageSize, new Rect(PageSize), printable);
+        }
     }
 }

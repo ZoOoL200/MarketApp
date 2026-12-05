@@ -39,7 +39,7 @@
     <AuthorizeView Roles="PurchasingManager"><a href="/products/new"
        class="market-button"
        data-enhance-nav="false">
-        إضافة منتج
+        <MarketIcon Name="plus" /> إضافة منتج
     </a></AuthorizeView>
 </div>
 
@@ -56,15 +56,14 @@
                dir="auto"
                maxlength="200"
                placeholder="اسم المنتج أو رمزه"
-               disabled="@_loading"
-               @bind="_searchInput"
+               @bind="_searchInput" @bind:after="QueueSearch"
                @bind:event="oninput" />
     </div>
 
     <button type="submit"
             class="market-button"
             disabled="@_loading">
-        بحث
+        <MarketIcon Name="search" /> بحث
     </button>
 
     <button type="button"
@@ -130,8 +129,8 @@ else if (_page is not null && _page.Items.Count == 0)
 }
 else if (_page is not null)
 {
-    <div class="monitor-tabs" role="group" aria-label="طريقة عرض المنتجات"><button type="button" class="@(!cards?"active":"")" @onclick="()=>cards=false">جدول</button><button type="button" class="@(cards?"active":"")" @onclick="()=>cards=true">بطاقات</button></div>
-    @if(!cards){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الرمز</th><th>الفئة</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>@foreach(var product in _page.Items){var photo=product.Photos.OrderBy(p=>p.SortOrder).ThenBy(p=>p.Id).FirstOrDefault();<tr @key="product.Id"><td><div class="monitor-actions" style="margin:0;align-items:center"><div class="product-list-photo"><ProductThumbnail ProductId="product.Id" PhotoId="photo?.Id" AltText="@product.Name"/></div><strong><bdi>@product.Name</bdi></strong></div></td><td><bdi dir="ltr">@product.Sku</bdi></td><td>@product.CategoryName</td><td><span class="product-status @(product.IsActive?"is-active":"is-inactive")">@(product.IsActive?"نشط":"غير نشط")</span></td><td><AuthorizeView Roles="PurchasingManager"><a class="market-button market-button-secondary" href="@($"/products/{product.Id}/edit")" data-enhance-nav="false">تعديل</a></AuthorizeView></td></tr>}</tbody></table></div>}
+    <div class="monitor-tabs" role="group" aria-label="طريقة عرض المنتجات"><button type="button" class="@(!cards?"active":"")" aria-pressed="@(!cards ? "true" : "false")" @onclick="()=>cards=false"><MarketIcon Name="clipboard" /> جدول</button><button type="button" class="@(cards?"active":"")" aria-pressed="@(cards ? "true" : "false")" @onclick="()=>cards=true"><MarketIcon Name="grid" /> بطاقات</button></div>
+    @if(!cards){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الرمز</th><th>الفئة</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>@foreach(var product in _page.Items){var photo=product.Photos.OrderBy(p=>p.SortOrder).ThenBy(p=>p.Id).FirstOrDefault();<tr @key="product.Id"><td><div class="monitor-actions" style="margin:0;align-items:center"><div class="product-list-photo"><ProductThumbnail ProductId="product.Id" PhotoId="photo?.Id" AltText="@product.Name"/></div><strong><bdi>@product.Name</bdi></strong></div></td><td><bdi dir="ltr">@product.Sku</bdi></td><td>@product.CategoryName</td><td><span class="product-status @(product.IsActive?"is-active":"is-inactive")">@(product.IsActive?"نشط":"غير نشط")</span></td><td><AuthorizeView Roles="PurchasingManager"><a class="market-button market-button-secondary" href="@($"/products/{product.Id}/edit")" data-enhance-nav="false"><MarketIcon Name="edit" /> تعديل</a></AuthorizeView></td></tr>}</tbody></table></div>}
     else {
     <div class="products-grid">
         @foreach (var product in _page.Items)
@@ -211,6 +210,9 @@ else if (_page is not null)
     private string? _error;
 
     private string _status = "all";
+    private readonly LiveSearch _liveSearch = new();
+    private Task QueueSearch() => _liveSearch.QueueAsync(SearchAsync, () => _loading, _lifetime.Token);
+
     private string _searchInput = string.Empty;
     private string? _appliedSearch;
 
@@ -235,6 +237,8 @@ else if (_page is not null)
 
     private Task SearchAsync()
     {
+        if (_loading) return Task.CompletedTask;
+        _liveSearch.Cancel();
         _appliedSearch = string.IsNullOrWhiteSpace(_searchInput)
             ? null
             : _searchInput.Trim();
@@ -244,6 +248,7 @@ else if (_page is not null)
 
     private Task ClearSearchAsync()
     {
+        _liveSearch.Cancel();
         _searchInput = string.Empty;
         _appliedSearch = null;
 

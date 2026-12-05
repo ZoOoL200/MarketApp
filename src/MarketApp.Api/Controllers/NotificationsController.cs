@@ -30,6 +30,10 @@ public sealed class NotificationsController(AppDbContext db):ControllerBase
        (t.DestinationLocation.BranchId.HasValue && branches.Contains(t.DestinationLocation.BranchId.Value)))));
   return from n in own join a in db.AuditEvents on n.AuditEventId equals a.Id
    where (n.Link!="/audit" && !n.Link.StartsWith("/audit?")) && (
+    (a.EntityType=="BranchRequest" && (
+       (financial && a.Action=="Added") ||
+       (warehouse && a.Action!="Added" && a.BranchId==null) ||
+       (manager && a.Action!="Added" && a.BranchId.HasValue && branches.Contains(a.BranchId.Value)))) ||
     (admin && (a.EntityType=="ApplicationUser"||a.EntityType=="ApplicationUserBranch"||a.EntityType=="IdentityUserRole"||a.EntityType=="IdentityRole")) ||
     (financial && a.EntityType=="StockTransfer" && n.Link=="/transfer-reviews") ||
     (financial && (a.EntityType=="StakeholderExpense" || a.EntityType=="PurchaseInvoice" && n.Link.StartsWith("/purchase-costs/"))) ||

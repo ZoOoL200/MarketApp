@@ -55,9 +55,9 @@ internal sealed record CashReceipt(string Number, string Branch, string Seller, 
         foreach (var line in Lines)
         {
             Add(line.Name, true, top: 6); Add(line.Sku, latin: true);
-            Add($"{line.Quantity:0.###} × {line.Price:#,0.00##} = {line.Total:#,0.00##} ج.س");
+            Add($"{line.Quantity:0.00} × {line.Price:#,0.00} = {line.Total:#,0.00} ج.س");
         }
-        Add($"الإجمالي: {Total:#,0.00##} ج.س", true, top: 8);
+        Add($"الإجمالي: {Total:#,0.00} ج.س", true, top: 8);
         var paginator = ((IDocumentPaginatorSource)paper).DocumentPaginator;
         paginator.PageSize = new Size(width, height);
         dialog.PrintDocument(paginator, $"MarketApp {Number}");

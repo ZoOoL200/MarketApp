@@ -20,6 +20,6 @@ public sealed partial class PortalWebTests
     {
         var id=Guid.NewGuid();var receipt=new BulkPriceReceipt(id,DateTime.UtcNow,Guid.NewGuid(),Guid.NewGuid(),2000,new(){Value=10},"مراجعة الأسعار",1,[new(Guid.NewGuid(),Guid.NewGuid(),"منتج",Guid.NewGuid(),"تصنيف",Guid.NewGuid(),"الفرع",2,.05m,.075m,150,.0825m,165,true,null)]);
         using var stub=new ApiStub{Respond=r=>{Assert.Equal(HttpMethod.Get,r.Method);return r.RequestUri!.AbsolutePath.EndsWith(id.ToString())?(object)receipt:r.RequestUri.AbsolutePath.EndsWith("options")?new BulkPriceOptions([],[]):new PagedResult<BulkPriceSummary>([],0,1,25);}};
-        var html=await RenderScope<BulkPricing>(stub,["FinanceManager"],new(){{"OperationId",(Guid?)id}});Assert.DoesNotContain(id.ToString(),html);Assert.Contains("سجل اعتماد محفوظ",html);Assert.Contains("150.0000",html);Assert.Contains("165.0000",html);Assert.Contains("ليست بالضرورة الأسعار الحالية",html);
+        var html=await RenderScope<BulkPricing>(stub,["FinanceManager"],new(){{"OperationId",(Guid?)id}});Assert.DoesNotContain(id.ToString(),html);Assert.Contains("سجل اعتماد محفوظ",html);Assert.Contains("150.00",html);Assert.DoesNotContain("150.000",html);Assert.Contains("165.00",html);Assert.DoesNotContain("165.000",html);Assert.Contains("ليست بالضرورة الأسعار الحالية",html);
     }
 }

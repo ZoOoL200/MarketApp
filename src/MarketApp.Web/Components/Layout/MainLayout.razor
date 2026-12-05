@@ -13,7 +13,7 @@
         <div class="workspace-nav-search" data-nav-search-wrap hidden>
             <MarketIcon Name="search" />
             <label class="workspace-sr-only" for="workspace-nav-search">البحث في أقسام القائمة</label>
-            <input id="workspace-nav-search" type="search" placeholder="ابحث عن قسم…" autocomplete="off" data-nav-search />
+            <input id="workspace-nav-search" type="search" placeholder="ابحث عن قسم…  Ctrl K" aria-keyshortcuts="Control+k Meta+k" autocomplete="off" data-nav-search />
         </div>
         <NavMenu />
         <div class="workspace-sidebar-footer"><span class="workspace-footer-mark">م</span><span>ماركت لإدارة الأعمال<small>الفروع · المخزون · المبيعات</small></span></div>
@@ -29,7 +29,10 @@
                 <Authorized Context="authentication">
                     <div class="workspace-topbar-account">
                         <ThemePicker />
-                        <NotificationBell @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                        @if (MarketApp.Web.Services.PortalNavigation.For(authentication.User).Any(item => item.Url == "notifications"))
+                        {
+                            <NotificationBell @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                        }
                         <a class="workspace-avatar" href="/account" aria-label="حسابي"><MarketIcon Name="user" /></a>
                         <div class="market-account">
                             <strong><bdi>@(authentication.User.FindFirst("market:full_name")?.Value ?? "حساب المستخدم")</bdi></strong>
