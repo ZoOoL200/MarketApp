@@ -161,28 +161,18 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             var balance = await work.StockBalances.FindAsync(b => b.ProductId == product.Id && b.InventoryLocationId == sourceId,
                 trackChanges: true, cancellationToken: ct);
             if (balance is null || balance.Quantity < line.Quantity) throw Conflict("Insufficient stock. The sale was not posted.");
-            decimal? purchaseCost = balance.AveragePurchaseUnitCost;
-            if (reportedSoldAtUtc is DateTime historicalTime)
-            {
-                var costs = await work.StockCostHistories.GetPageAsync(1, 1,
-                    q => q.OrderByDescending(h => h.EffectiveAtUtc).ThenByDescending(h => h.Id),
-                    h => h.ProductId == product.Id && h.InventoryLocationId == sourceId && h.EffectiveAtUtc <= historicalTime,
-                    cancellationToken: ct);
-                purchaseCost = costs.Items.FirstOrDefault()?.AveragePurchaseUnitCost;
-                if (reconciledBy is null && await work.StockCostHistories.AnyAsync(h => h.ProductId == product.Id &&
-                    h.InventoryLocationId == sourceId && h.EffectiveAtUtc > historicalTime, ct))
-                    throw Conflict("Inventory cost changed. Keep this offline sale unchanged for stakeholder reconciliation.");
-            }
-            else if (purchaseCost is null)
-                throw Conflict("Stock purchase cost is incomplete. Contact the stakeholder before selling.");
+            // BR-FIN-10: a sale (offline ones too) takes the location's moving average USD cost
+            // at the moment the server posts it; selling never changes the average itself.
+            var purchaseCost = balance.AverageUnitCostUsd
+                ?? throw Conflict("Stock purchase cost is incomplete. Contact the stakeholder before selling.");
             var quantityBefore = balance.Quantity;
-            await StockCostAccounting.RemoveAsync(work, balance, line.Quantity, purchaseCost, ct);
+            StockCostAccounting.Remove(balance, line.Quantity);
             var item = new SalesInvoiceLine
             {
                 SalesInvoiceId = invoice.Id, LineNumber = request.Lines.IndexOf(line) + 1, ProductId = product.Id,
                 SourceLocationId = sourceId, SourceLocationName = sourceNames[sourceId],
                 ProductNameSnapshot = product.Name, ProductSkuSnapshot = product.Sku, Quantity = line.Quantity,
-                PurchaseUnitCostSnapshot = purchaseCost,
+                UnitCostUsdSnapshot = purchaseCost,
                 BaselineUsdSnapshot=baselineUsd,MinimumSellingUsdSnapshot=minimumUsd,SdgPerUsdSnapshot=sdgPerUsd,ExchangeRateIdSnapshot=exchangeRateId,
                 BaselineUnitPriceSnapshot = baseline, MinimumSellingPriceSnapshot = minimum,
                 SellingUnitPrice = line.SellingUnitPrice, PriceRevisionSnapshot = line.PriceRevision

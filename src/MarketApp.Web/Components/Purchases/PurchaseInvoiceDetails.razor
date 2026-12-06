@@ -14,13 +14,13 @@
             <div><dt>الموقع</dt><dd>@invoice.InventoryLocationName</dd></div>
             <div><dt>تاريخ الفاتورة</dt><dd>@invoice.InvoiceDate</dd></div>
             <div><dt>مرجع المورد</dt><dd>@invoice.SupplierInvoiceNumber</dd></div>
-            @if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<div><dt>الإجمالي</dt><dd>@(UsdInvoice ? Amount(invoice.Lines.Sum(l=>l.EnteredUsd!.Value*l.Quantity))+" USD" : Amount(invoice.TotalAmount)+" ج.س")</dd></div>}
+            @if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<div><dt>الإجمالي</dt><dd>@(Amount(invoice.TotalAmount)+" "+Currency)@if(Currency!="USD"){<text> · @Amount(invoice.TotalUsd) USD</text>}</dd></div>}
             <div><dt>الترحيل UTC</dt><dd>@PurchaseInvoiceDisplay.Utc(invoice.PostedAtUtc)</dd></div>
             <div><dt>الاستلام UTC</dt><dd>@PurchaseInvoiceDisplay.Utc(invoice.ReceivedAtUtc)</dd></div>
         </dl><p>@invoice.Notes</p>
     </section>
     <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th>@if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<th>تكلفة الوحدة (@Currency)</th><th>الإجمالي (@Currency)</th>}</tr></thead>
-    <tbody>@foreach(var line in invoice.Lines){<tr><td>@(line.ProductName ?? "منتج غير متاح")</td><td>@(line.Quantity.ToString("N2"))</td>@if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<td>@((line.EnteredUsd ?? line.UnitCost)?.ToString("N2"))</td><td>@Amount((line.EnteredUsd ?? line.UnitCost)*line.Quantity)</td>}</tr>}</tbody></table></div>
+    <tbody>@foreach(var line in invoice.Lines){<tr><td>@(line.ProductName ?? "منتج غير متاح")</td><td>@(line.Quantity.ToString("N2"))</td>@if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<td>@(line.UnitCost?.ToString("N2"))</td><td>@Amount(line.LineAmount)</td>}</tr>}</tbody></table></div>
     @if(invoice.Status == "Draft"){
         <p role="status">@(invoice.FinanceApproved switch { true => "اعتمدت المالية الفاتورة وأصبحت جاهزة للترحيل.", false => string.IsNullOrWhiteSpace(invoice.FinanceReviewReason) ? "أعادت المالية الفاتورة." : "أعادت المالية الفاتورة: " + invoice.FinanceReviewReason, _ => "بانتظار موافقة المالية على الفاتورة." })</p>
         @if(invoice.FinanceApproved==false && HasRole("PurchasingManager")){<a href="/purchase-invoices/new">إنشاء فاتورة مصححة</a>}
@@ -50,8 +50,7 @@
 @code {
     [Parameter] public Guid InvoiceId {get;set;}
     PurchaseInvoiceDto? invoice; List<PurchaseStockRow>? balances;
-    bool UsdInvoice => invoice?.Lines.Count > 0 && invoice.Lines.All(l=>l.EnteredUsd.HasValue);
-    string Currency => UsdInvoice ? "USD" : "ج.س"; bool confirmed;
+    string Currency => invoice?.Currency ?? "USD"; bool confirmed;
     protected override async Task LoadAsync(){invoice=await Api.GetAsync<PurchaseInvoiceDto>(SessionKey,$"api/purchase-invoices/{InvoiceId}",Lifetime.Token);confirmed=false;balances=null;}
     Task Refresh()=>RunAsync(LoadAsync); Task Post()=>Change("post"); Task Receive()=>Change("receive");
     Task Change(string action)=>RunAsync(async()=>{if(!confirmed)return;confirmed=false;await Api.PostAsync<PurchaseInvoiceDto>(SessionKey,$"api/purchase-invoices/{InvoiceId}/{action}",null,Lifetime.Token);await LoadAsync();Success=action=="receive"?"تم استلام المشتريات وإضافة المخزون.":"تم الترحيل. الفاتورة الآن بانتظار مسؤول المخزن.";});

@@ -10,6 +10,9 @@ public sealed class BranchRequest
     public decimal Quantity { get; set; }
     public decimal ExpectedStock { get; set; }
     public decimal Amount { get; set; }
+    // Central damage is valued at the USD average cost; Amount holds its SDG value at SdgPerUsd.
+    public decimal? AmountUsd { get; set; }
+    public decimal? SdgPerUsd { get; set; }
     public string Reason { get; set; } = "";
     public string Status { get; set; } = "Pending";
     public Guid CreatedByUserId { get; set; }

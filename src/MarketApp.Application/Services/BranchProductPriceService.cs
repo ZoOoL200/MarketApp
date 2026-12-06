@@ -265,6 +265,14 @@ public class BranchProductPriceService : IBranchProductPriceService
             price.MinimumSellingPrice = request.Price;
         }
 
+        // BR-PRC-01: the minimum selling price may never be below the baseline, on every edit path.
+        if (price.MinimumSellingPrice < price.BaselineUnitPrice)
+        {
+            return Failure(
+                BranchPriceResultStatus.Conflict,
+                "الحد الأدنى لسعر البيع لا يمكن أن يكون أقل من سعر الأساس.");
+        }
+
         var now = DateTime.UtcNow;
 
         if (!isNew && now < price.UpdatedAtUtc)

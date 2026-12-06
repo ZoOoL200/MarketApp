@@ -38,6 +38,15 @@ public class PurchaseInvoicesController : ControllerBase
         return Ok(HideCosts?p with {Items=p.Items.Select(Observer).ToList()}:p);
     }
 
+    // BR-FIN-02: the last rate used for this currency, to prefill a new invoice.
+    [HttpGet("rate-suggestion")]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.PurchasingManager)]
+    public async Task<ActionResult<PurchaseRateSuggestion>> SuggestRate(
+        [FromQuery] string currency,
+        [FromServices] MarketApp.Infrastructure.Services.PurchaseCurrencyService rates,
+        CancellationToken cancellationToken)
+        => Ok(await rates.SuggestRateAsync(currency, cancellationToken));
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<PurchaseInvoiceDto>> GetById(
         Guid id,
@@ -56,8 +65,8 @@ public class PurchaseInvoicesController : ControllerBase
     }
 
     private bool HideCosts => !User.IsInRole(AppRoles.PurchasingManager) && !User.IsInRole(AppRoles.FinanceManager);
-    private static PurchaseInvoiceDto Observer(PurchaseInvoiceDto i)=>i with { TotalAmount=null, FinanceReviewReason=null,
-        Lines=i.Lines.Select(l=>l with {UnitCost=null,LineAmount=null,EnteredUsd=null}).ToList() };
+    private static PurchaseInvoiceDto Observer(PurchaseInvoiceDto i)=>i with { TotalAmount=null, TotalUsd=null, CurrencyPerUsd=null, FinanceReviewReason=null,
+        Lines=i.Lines.Select(l=>l with {UnitCost=null,LineAmount=null,UnitCostUsd=null,LineAmountUsd=null}).ToList() };
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",

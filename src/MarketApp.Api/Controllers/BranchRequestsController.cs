@@ -107,9 +107,20 @@ public sealed class BranchRequestsController(AppDbContext db) : ControllerBase
             if (input.Kind == "Damage")
             {
                 if (row.Quantity > row.ExpectedStock) return Problem(statusCode:409, detail:"التالف يتجاوز الرصيد.");
-                decimal? cost = input.BranchId == null ? stock?.AveragePurchaseUnitCost :
-                    await db.BranchProductPrices.Where(p => p.BranchId == input.BranchId && p.ProductId == input.ProductId)
-                        .Select(p => (decimal?)p.BaselineUnitPrice).SingleOrDefaultAsync(ct);
+                decimal? cost;
+                if (input.BranchId == null)
+                {
+                    // Central stock is valued at its USD average cost (BR-FIN-01), shown in SDG at today's approved rate.
+                    var currentRateId = await db.ExchangeRateStates.Where(x => x.Id == 1).Select(x => x.CurrentRateId).SingleOrDefaultAsync(ct);
+                    var rate = await db.ExchangeRates.Where(r => r.Id == currentRateId).Select(r => (decimal?)r.SdgPerUsd).SingleOrDefaultAsync(ct);
+                    if (rate is null or <= 0) return Problem(statusCode:409, detail:"لا يوجد سعر صرف معتمد لتقييم التالف.");
+                    if (stock?.AverageUnitCostUsd is not decimal usd || usd <= 0) return Problem(statusCode:409, detail:"اطلب من المالية استكمال تكلفة الصنف أولاً.");
+                    row.AmountUsd = decimal.Round(usd * input.Value, 6, MidpointRounding.AwayFromZero);
+                    row.SdgPerUsd = rate;
+                    cost = usd * rate;
+                }
+                else cost = await db.BranchProductPrices.Where(p => p.BranchId == input.BranchId && p.ProductId == input.ProductId)
+                        .Select(p => p.BaselineUnitPrice).SingleOrDefaultAsync(ct);
                 if (cost is null or <= 0) return Problem(statusCode:409, detail:"اطلب من المالية استكمال تكلفة الصنف أولاً.");
                 row.Amount = decimal.Round(cost.Value * input.Value, 4, MidpointRounding.AwayFromZero);
                 if (row.Amount <= 0 || row.Amount >= 100000000000000m) return BadRequest();

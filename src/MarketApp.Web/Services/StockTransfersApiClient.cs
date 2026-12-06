@@ -251,7 +251,7 @@ public sealed class StockTransfersApiClient(
                     throw new JsonException("Unexpected stock cost location.");
                 }
 
-                costs[item.ProductId] = item.AveragePurchaseUnitCost;
+                costs[item.ProductId] = item.AverageUnitCostUsd;
             }
 
             if ((long)page.PageNumber * page.PageSize >= page.TotalCount)
@@ -434,7 +434,7 @@ public sealed class StockTransfersApiClient(
         Guid ProductId,
         Guid InventoryLocationId,
         decimal Quantity,
-        decimal? AveragePurchaseUnitCost);
+        decimal? AverageUnitCostUsd);
 
     private sealed record SourceCostPage(
         IReadOnlyList<SourceCostItem> Items,

@@ -21,8 +21,8 @@ public class PurchaseInvoiceLineConfiguration
                 "\"Quantity\" > 0");
 
             table.HasCheckConstraint(
-                "CK_PurchaseInvoiceLines_UnitCost",
-                "\"UnitCost\" >= 0");
+                "CK_PurchaseInvoiceLines_UnitPrice",
+                "\"UnitPrice\" >= 0 AND \"UnitCostUsd\" >= 0");
         });
 
         builder.HasKey(l => l.Id);
@@ -31,9 +31,9 @@ public class PurchaseInvoiceLineConfiguration
             .HasPrecision(18, 3)
             .IsRequired();
 
-        builder.Property(l => l.EnteredUsd).HasPrecision(18, 4);
+        builder.Property(l => l.UnitPrice).HasPrecision(18, 4);
 
-        builder.Property(l => l.UnitCost).HasPrecision(18, 4);
+        builder.Property(l => l.UnitCostUsd).HasPrecision(18, 6);
 
         builder.HasIndex(l => new
         {

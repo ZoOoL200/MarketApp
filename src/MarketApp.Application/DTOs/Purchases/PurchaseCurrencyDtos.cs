@@ -16,13 +16,12 @@ public sealed class ReviewPurchaseDto
 }
 
 public sealed record PurchaseCostSummary(Guid Id,string Number,string SupplierName,DateOnly InvoiceDate,
-    string Status,string CurrencyStatus,decimal? TotalSdg,decimal? TotalUsd)
+    string Status,string Currency,decimal CurrencyPerUsd,decimal TotalAmount,decimal TotalUsd)
 {
     public bool? FinanceApproved { get; init; }
     public string? FinanceReviewReason { get; init; }
 }
 public sealed record PurchaseCostLine(Guid Id,int LineNumber,Guid ProductId,string ProductName,
-    decimal Quantity,decimal? UnitCostSdg,decimal? UnitCostUsd);
-public sealed record PurchaseCostDetails(PurchaseCostSummary Invoice,decimal? SdgPerUsd,
-    string? RateSource,Guid? ExchangeRateId,DateTime? CapturedAtUtc,Guid? ApprovedByUserId,
-    string? Reason,Guid? ClientOperationId,IReadOnlyList<PurchaseCostLine> Lines);
+    decimal Quantity,decimal UnitPrice,decimal UnitCostUsd);
+public sealed record PurchaseCostDetails(PurchaseCostSummary Invoice,IReadOnlyList<PurchaseCostLine> Lines);
+public sealed record PurchaseRateSuggestion(string Currency,decimal? CurrencyPerUsd,string? FromInvoiceNumber,DateOnly? InvoiceDate);

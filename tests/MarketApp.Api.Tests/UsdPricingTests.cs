@@ -72,7 +72,19 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Base+"/sales",stale)).StatusCode);Assert.Equal(8,await Stock());
         var json=await _client.GetStringAsync(Base+"/sales/"+sale.Id);Assert.DoesNotContain("Usd",json,StringComparison.OrdinalIgnoreCase);Assert.DoesNotContain("baseline",json,StringComparison.OrdinalIgnoreCase);
         Role(AppRoles.BranchManager,_manager);Assert.Equal(HttpStatusCode.OK,(await ReturnSale(sale,ReturnRequest(sale,2))).StatusCode);Assert.Equal(10,await Stock());
-        await using var db=NewDb();var line=await db.SalesInvoiceLines.SingleAsync();Assert.Equal(2000,line.SdgPerUsdSnapshot);Assert.Equal(.05m,line.BaselineUsdSnapshot);Assert.Equal(170,line.SellingUnitPrice);Assert.Equal(80,line.PurchaseUnitCostSnapshot);
+        await using var db=NewDb();var line=await db.SalesInvoiceLines.SingleAsync();Assert.Equal(2000,line.SdgPerUsdSnapshot);Assert.Equal(.05m,line.BaselineUsdSnapshot);Assert.Equal(170,line.SellingUnitPrice);Assert.Equal(80,line.UnitCostUsdSnapshot);
+    }
+    [Fact]public async Task Owner_margin_converts_usd_cost_with_the_sale_rate_and_reports_both_currencies()
+    {
+        await using(var db=NewDb()){(await db.StockBalances.SingleAsync()).AverageUnitCostUsd=.04m;await db.SaveChangesAsync();}
+        var p=await ActivateUsd();Role(AppRoles.Seller,_seller);var request=Request();request.Lines[0].PriceRevision=p.Rows.Single().Revision;
+        var sale=await Post(request); // 2 units; baseline 0.05 USD = 100 SDG at 2000; cost 0.04 USD = 80 SDG at 2000
+        Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest(4000,1)); // a later rate must not change past margins
+        var line=Assert.Single((await _client.GetFromJsonAsync<List<SaleAccountingLineDto>>(Base+$"/sales/{sale.Id}/accounting"))!);
+        Assert.Equal(.04m,line.UnitCostUsd);Assert.Equal(40m,line.StakeholderProfit);Assert.Equal(.02m,line.StakeholderProfitUsd);
+        var url=$"/api/reports/stakeholder-profit?fromUtc={Uri.EscapeDataString(DateTime.UtcNow.AddDays(-1).ToString("O"))}&toUtc={Uri.EscapeDataString(DateTime.UtcNow.AddDays(1).ToString("O"))}";
+        var owner=(await _client.GetFromJsonAsync<StakeholderProfitDto>(url))!;
+        Assert.Equal(160m,owner.NetPurchaseCost);Assert.Equal(40m,owner.GrossProfit);Assert.Equal(.08m,owner.NetPurchaseCostUsd);Assert.Equal(.02m,owner.GrossProfitUsd);
     }
     [Fact]public async Task Usd_manager_edit_and_low_sale_are_rejected_with_persistent_alert_without_stock_changes()
     {
@@ -101,7 +113,7 @@ public sealed partial class SalesApiTests
     [Fact]public async Task Usd_transfer_preserves_draft_usd_agreement_across_exchange_change()
     {
         await ActivateUsd();var locations=await ScopeLocations();
-        await using(var db=NewDb()){db.StockBalances.Add(new(){ProductId=_product,InventoryLocationId=locations.Central,Quantity=10,AveragePurchaseUnitCost=80});await db.SaveChangesAsync();}
+        await using(var db=NewDb()){db.StockBalances.Add(new(){ProductId=_product,InventoryLocationId=locations.Central,Quantity=10,AverageUnitCostUsd=80});await db.SaveChangesAsync();}
         Role(AppRoles.WarehouseOperator,_owner);var request=TransferRequest(locations.Central,_location);request.Lines[0].BaselineUnitPrice=120;
         var response=await _client.PostAsJsonAsync("/api/stock-transfers",request);Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());var transfer=(await response.Content.ReadFromJsonAsync<StockTransferDto>())!;
         await PriceTransfer(transfer.Id,.06m,.075m,.09m);Role(AppRoles.WarehouseOperator,_owner);
@@ -136,7 +148,7 @@ public sealed partial class SalesApiTests
     [Fact]public async Task Usd_legacy_transfer_receipt_does_not_overwrite_activated_reference()
     {
         var locations=await ScopeLocations();
-        await using(var db=NewDb()){db.StockBalances.Add(new(){ProductId=_product,InventoryLocationId=locations.Central,Quantity=10,AveragePurchaseUnitCost=80});await db.SaveChangesAsync();}
+        await using(var db=NewDb()){db.StockBalances.Add(new(){ProductId=_product,InventoryLocationId=locations.Central,Quantity=10,AverageUnitCostUsd=80});await db.SaveChangesAsync();}
         Role(AppRoles.WarehouseOperator,_owner);var request=TransferRequest(locations.Central,_location);request.Lines[0].BaselineUnitPrice=120;
         var response=await _client.PostAsJsonAsync("/api/stock-transfers",request);Assert.Equal(HttpStatusCode.Created,response.StatusCode);
         var transfer=(await response.Content.ReadFromJsonAsync<StockTransferDto>())!;

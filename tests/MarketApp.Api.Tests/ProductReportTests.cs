@@ -17,14 +17,16 @@ public sealed partial class SalesApiTests
     }
     async Task ExtraReportSale(Guid branch,string name="Another product",decimal selling=200)
     {
-        var product=Guid.NewGuid();var location=branch==_branch?_location:Guid.NewGuid();
+        var product=Guid.NewGuid();var location=branch==_branch?_location:Guid.NewGuid();bool seeded;
         await using(var db=NewDb())
         {
             var c=new Category{Name="Extra category"};db.Categories.Add(c);db.Products.Add(new(){Id=product,Name=name,Sku=product.ToString("N"),CategoryId=c.Id});
             if(branch!=_branch)db.InventoryLocations.Add(new(){Id=location,BranchId=branch,Name="Other shop",Code=location.ToString("N")});
-            db.StockBalances.Add(new(){ProductId=product,InventoryLocationId=location,Quantity=10,AveragePurchaseUnitCost=80});
+            db.StockBalances.Add(new(){ProductId=product,InventoryLocationId=location,Quantity=10,AverageUnitCostUsd=80});
             db.BranchProductPrices.Add(new(){ProductId=product,BranchId=branch,BaselineUnitPrice=100,MinimumSellingPrice=150,Revision=1,BaselineRevision=1});await db.SaveChangesAsync();
+            seeded=await db.ExchangeRates.AnyAsync(r=>r.RequestHash=="seed-evidence");
         }
+        if(seeded)await SeedSaleRateEvidence();
         if (branch != _branch) {await using var scopeDb=NewDb();scopeDb.UserBranchAssignments.Add(new(){UserId=_seller,BranchId=branch});await scopeDb.SaveChangesAsync();}
         Role(AppRoles.Seller,_seller);var request=Request(1,selling);request.InventoryLocationId=location;request.Lines[0].ProductId=product;
         var response=await _client.PostAsJsonAsync($"/api/branches/{branch}/sales",request);Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());
@@ -48,6 +50,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Product_report_finance_has_global_scope_and_totals_cover_all_pages()
     {
+        await SeedSaleRateEvidence();
         await Post();await ExtraReportSale(_otherBranch);Role(AppRoles.FinanceManager,_owner);
         var first=await ProductReport("&PageSize=1");var second=await ProductReport("&PageSize=1&PageNumber=2");
         Assert.Equal(2,first.TotalCount);Assert.Single(first.Rows);Assert.NotEqual(first.Rows[0].Id,second.Rows[0].Id);Assert.Equal(first.Totals,second.Totals);
@@ -75,6 +78,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Product_report_return_reverses_original_sale_values_in_return_period_only()
     {
+        await SeedSaleRateEvidence();
         var sale=await Post();var boundary=DateTime.UtcNow.Date;
         await using(var db=NewDb()){(await db.SalesInvoices.SingleAsync()).SoldAtUtc=boundary.AddDays(-1);await db.SaveChangesAsync();}
         await ActivateUsd();await ApproveRate(RateRequest(4000,1));Role(AppRoles.BranchManager,_manager);
@@ -85,13 +89,14 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Product_report_unknown_costs_remain_unknown_and_reads_do_not_write()
     {
-        await Post();await using(var db=NewDb()){(await db.SalesInvoiceLines.SingleAsync()).PurchaseUnitCostSnapshot=null;await db.SaveChangesAsync();}
+        await Post();await using(var db=NewDb()){(await db.SalesInvoiceLines.SingleAsync()).UnitCostUsdSnapshot=null;await db.SaveChangesAsync();}
         int audits;await using(var db=NewDb())audits=await db.AuditEvents.CountAsync();Role(AppRoles.FinanceManager,_owner);
         var r=await ProductReport();Assert.Null(r.Financials!.OwnerBaseMarginSdg);Assert.Null(r.Financials.NetPurchaseCostSdg);Assert.Equal(1,r.Financials.MissingCostEntries);Assert.Equal(140,r.Totals.BranchGrossProfitSdg);
         await using var final=NewDb();Assert.Equal(audits,await final.AuditEvents.CountAsync());Assert.Single(await final.SalesInvoiceLines.ToListAsync());Assert.Empty(await final.ManagerLedgerEntries.ToListAsync());
     }
     [Fact]public async Task Product_report_current_classification_keeps_historical_prices_and_inactive_products()
     {
+        await SeedSaleRateEvidence();
         await Post();Guid category;await using(var db=NewDb()){var c=new Category{Name="New classification"};db.Categories.Add(c);category=c.Id;var p=await db.Products.SingleAsync();p.CategoryId=category;p.Name="Renamed product";p.IsActive=false;(await db.Branches.SingleAsync(x=>x.Id==_branch)).IsActive=false;await db.SaveChangesAsync();}
         Role(AppRoles.FinanceManager,_owner);var r=await ProductReport($"&GroupBy=Category&categoryId={category}");Assert.Single(r.Rows);Assert.Equal("New classification",r.Rows[0].Name);Assert.Equal(40,r.Financials!.OwnerBaseMarginSdg);
         var products=await _client.GetFromJsonAsync<PagedResult<ReportProductChoice>>(ProductReportsUrl+"/products?Search=renamed");Assert.Single(products!.Items);Assert.Equal(_product,products.Items[0].Id);

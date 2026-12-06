@@ -10,18 +10,24 @@ namespace MarketApp.Infrastructure.Services;
 public sealed class PurchaseCurrencyService(AppDbContext db)
 {
     private IQueryable<PurchaseInvoice> Query() => db.PurchaseInvoices.AsNoTracking()
-        .Include(x=>x.Supplier).Include(x=>x.Lines).ThenInclude(x=>x.Product)
-        .Include(x=>x.CurrencySnapshot).ThenInclude(x=>x!.Lines);
-    private static string Status(PurchaseInvoice x) => x.CurrencySnapshot is not null ? "Captured" : x.Lines.Any(l=>l.EnteredUsd.HasValue) ? "UsdOnly" : "LegacySdg";
+        .Include(x=>x.Supplier).Include(x=>x.Lines).ThenInclude(x=>x.Product);
     private static PurchaseCostSummary Summary(PurchaseInvoice x) => new(x.Id,x.Number,x.Supplier.Name,x.InvoiceDate,
-        x.Status.ToString(),Status(x),x.CurrencySnapshot is null && x.Lines.Any(l=>l.EnteredUsd.HasValue) ? null : x.Lines.Sum(l=>l.Quantity*l.UnitCost),x.CurrencySnapshot?.Lines.Sum(l=>l.Quantity*l.UnitCostUsd) ?? (x.Lines.All(l=>l.EnteredUsd.HasValue) ? x.Lines.Sum(l=>l.Quantity*l.EnteredUsd!.Value) : (decimal?)null)) { FinanceApproved=x.FinanceApproved, FinanceReviewReason=x.FinanceReviewReason };
-    private static PurchaseCostDetails Details(PurchaseInvoice invoice)
+        x.Status.ToString(),x.Currency.ToString(),x.CurrencyPerUsd,x.Lines.Sum(l=>l.Quantity*l.UnitPrice),
+        decimal.Round(x.Lines.Sum(l=>l.Quantity*l.UnitCostUsd),6,MidpointRounding.AwayFromZero))
+        { FinanceApproved=x.FinanceApproved, FinanceReviewReason=x.FinanceReviewReason };
+    private static PurchaseCostDetails Details(PurchaseInvoice invoice) => new(Summary(invoice),
+        invoice.Lines.OrderBy(x=>x.LineNumber).Select(x=>new PurchaseCostLine(x.Id,x.LineNumber,x.ProductId,
+            x.Product.Name,x.Quantity,x.UnitPrice,x.UnitCostUsd)).ToList());
+    // BR-FIN-02: the rate field is prefilled with the last rate used for the same currency.
+    public async Task<PurchaseRateSuggestion> SuggestRateAsync(string currency,CancellationToken ct)
     {
-        var snapshot=invoice.CurrencySnapshot;var costs=snapshot?.Lines.ToDictionary(x=>x.PurchaseInvoiceLineId);
-        return new(Summary(invoice),snapshot?.SdgPerUsd,snapshot?.Source.ToString(),snapshot?.ExchangeRateId,
-            snapshot?.CapturedAtUtc,snapshot?.ApprovedByUserId,snapshot?.Reason,snapshot?.ClientOperationId,
-            invoice.Lines.OrderBy(x=>x.LineNumber).Select(x=>new PurchaseCostLine(x.Id,x.LineNumber,x.ProductId,
-                x.Product.Name,x.Quantity,snapshot is null && x.EnteredUsd.HasValue ? null : x.UnitCost,costs is not null&&costs.TryGetValue(x.Id,out var cost)?cost.UnitCostUsd:x.EnteredUsd)).ToList());
+        if(!Enum.TryParse<PurchaseCurrency>(currency,false,out var code)||!Enum.IsDefined(code))
+            throw new RequestException(400,"العملة غير مدعومة. استخدم USD أو EGP أو CNY.");
+        if(code==PurchaseCurrency.USD)return new(code.ToString(),1m,null,null);
+        var last=await db.PurchaseInvoices.AsNoTracking().Where(x=>x.Currency==code)
+            .OrderByDescending(x=>x.CreatedAtUtc).ThenByDescending(x=>x.Id)
+            .Select(x=>new{x.CurrencyPerUsd,x.Number,x.InvoiceDate}).FirstOrDefaultAsync(ct);
+        return new(code.ToString(),last?.CurrencyPerUsd,last?.Number,last?.InvoiceDate);
     }
     public async Task<PagedResult<PurchaseCostSummary>> ListAsync(PurchaseCostQuery request,CancellationToken ct)
     {

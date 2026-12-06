@@ -168,8 +168,8 @@ public sealed partial class SalesApiTests : IDisposable
         db.Roles.AddRange(sellerRole, managerRole);
         db.UserRoles.AddRange(new() { UserId = _seller, RoleId = sellerRole.Id }, new() { UserId = _manager, RoleId = managerRole.Id });
         db.UserBranchAssignments.AddRange(new() { UserId = _seller, BranchId = _branch }, new() { UserId = _otherSeller, BranchId = _branch }, new() { UserId = _manager, BranchId = _branch });
-        db.StockBalances.Add(new() { ProductId = _product, InventoryLocationId = _location, Quantity = 10, AveragePurchaseUnitCost = 80 });
-        db.StockCostHistories.Add(new() { ProductId = _product, InventoryLocationId = _location, AveragePurchaseUnitCost = 80, QuantityAtChange = 10, Reason = "Test seed", EffectiveAtUtc = DateTime.UtcNow.AddDays(-1) });
+        db.StockBalances.Add(new() { ProductId = _product, InventoryLocationId = _location, Quantity = 10, AverageUnitCostUsd = 80 });
+        db.StockCostHistories.Add(new() { ProductId = _product, InventoryLocationId = _location, AverageUnitCostUsd = 80, QuantityAtChange = 10, Reason = "Test seed", EffectiveAtUtc = DateTime.UtcNow.AddDays(-1) });
         var price = new BranchProductPrice { BranchId = _branch, ProductId = _product, BaselineUnitPrice = 100,
             MinimumSellingPrice = 150, Revision = 1, BaselineRevision = 1 };
         db.BranchProductPrices.Add(price);

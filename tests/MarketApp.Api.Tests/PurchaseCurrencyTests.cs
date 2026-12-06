@@ -29,28 +29,94 @@ public sealed partial class SalesApiTests
         if(!await db.ExchangeRates.AnyAsync()) await ApproveRate(RateRequest(1m));
     }
     async Task FinishPurchase(Guid id){await ApprovePurchase(id);Role(AppRoles.PurchasingManager,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/purchase-invoices/{id}/post",null)).StatusCode);Role(AppRoles.WarehouseOperator,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/purchase-invoices/{id}/receive",null)).StatusCode);}
-    [Fact]public async Task Purchase_currency_today_freezes_rate_and_cost_across_exchange_and_receipt()
+    async Task<PurchaseInvoiceDto> ForeignPurchase(string currency,decimal? rate,decimal[] unitPrices,int[] quantities,DateOnly? date=null)
     {
-        var activation=await ActivateUsd();var locations=await ScopeLocations();var purchase=await CurrencyPurchase(DateOnly.FromDateTime(DateTime.UtcNow),locations.Central);
-        Assert.Equal("Captured",purchase.CurrencyStatus);var json=await _client.GetStringAsync($"/api/purchase-invoices/{purchase.Id}");
-        foreach(var secret in new[]{"sdgPerUsd","unitCostUsd","exchangeRateId"})Assert.DoesNotContain(secret,json,StringComparison.OrdinalIgnoreCase);
-        Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest(4000,1));await FinishPurchase(purchase.Id);Role(AppRoles.FinanceManager,_owner);
-        var result=await _client.GetFromJsonAsync<PurchaseCostDetails>($"{PurchaseCostsUrl}/{purchase.Id}");Assert.Equal(2000,result!.SdgPerUsd);Assert.Equal(activation.ExchangeRateId,result.ExchangeRateId);Assert.Equal(370m,result.Invoice.TotalUsd);Assert.Equal(740000m,result.Invoice.TotalSdg);
-        await using var db=NewDb();var balance=await db.StockBalances.SingleAsync(x=>x.InventoryLocationId==locations.Central);Assert.Equal(5,balance.Quantity);Assert.Equal(148000m,balance.AveragePurchaseUnitCost);Assert.Single(await db.PurchaseCurrencySnapshots.ToListAsync());Assert.Equal(2,await db.PurchaseCurrencyLines.CountAsync());
+        Guid central;await using(var db=NewDb())central=await db.InventoryLocations.Where(l=>l.Code=="CW").Select(l=>l.Id).SingleOrDefaultAsync();
+        if(central==Guid.Empty)central=(await ScopeLocations()).Central;
+        var request=await PurchaseRequest(central);request.InputCurrency=currency;request.CurrencyPerUsd=rate;
+        if(date is DateOnly d)request.InvoiceDate=d;
+        request.Lines=unitPrices.Select((price,i)=>new CreatePurchaseInvoiceLineDto{ProductId=_product,Quantity=quantities[i],UnitCost=price}).ToList();
+        Role(AppRoles.PurchasingManager,_owner);var response=await _client.PostAsJsonAsync("/api/purchase-invoices",request);
+        Assert.True(response.StatusCode==HttpStatusCode.Created,await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<PurchaseInvoiceDto>())!;
     }
-    [Fact]public async Task Purchase_currency_backdated_waits_for_finance_and_approval_is_idempotent()
+    [Fact]public async Task Usd_purchase_cost_is_usd_and_ignores_later_exchange_rate_changes()
+    {
+        await ActivateUsd();var locations=await ScopeLocations();var purchase=await CurrencyPurchase(DateOnly.FromDateTime(DateTime.UtcNow),locations.Central);
+        Assert.Equal("USD",purchase.Currency);Assert.Equal(1m,purchase.CurrencyPerUsd);Assert.Equal(370m,purchase.TotalAmount);Assert.Equal(370m,purchase.TotalUsd);
+        Role(AppRoles.FinanceManager,_owner);await ApproveRate(RateRequest(4000,1));await FinishPurchase(purchase.Id);Role(AppRoles.FinanceManager,_owner);
+        var result=await _client.GetFromJsonAsync<PurchaseCostDetails>($"{PurchaseCostsUrl}/{purchase.Id}");Assert.Equal(370m,result!.Invoice.TotalUsd);Assert.Equal("USD",result.Invoice.Currency);
+        await using var db=NewDb();var balance=await db.StockBalances.SingleAsync(x=>x.InventoryLocationId==locations.Central);
+        Assert.Equal(5,balance.Quantity);Assert.Equal(74m,balance.AverageUnitCostUsd); // (3×70 + 2×80) / 5 in USD, not SDG
+        Assert.Equal(74m,(await db.StockCostHistories.SingleAsync(h=>h.InventoryLocationId==locations.Central)).AverageUnitCostUsd);
+    }
+    [Fact]public async Task Egp_purchase_keeps_original_amounts_and_converts_cost_with_its_own_rate()
+    {
+        var purchase=await ForeignPurchase("EGP",50m,[3500m,4000m],[3,2]);
+        Assert.Equal("EGP",purchase.Currency);Assert.Equal(50m,purchase.CurrencyPerUsd);Assert.Equal(18500m,purchase.TotalAmount);Assert.Equal(370m,purchase.TotalUsd);
+        Assert.Equal([3500m,4000m],purchase.Lines.Select(l=>l.UnitCost!.Value));Assert.Equal([70m,80m],purchase.Lines.Select(l=>l.UnitCostUsd!.Value));
+        await FinishPurchase(purchase.Id);
+        await using var db=NewDb();var lines=await db.PurchaseInvoiceLines.OrderBy(l=>l.LineNumber).ToListAsync();
+        Assert.Equal([3500m,4000m],lines.Select(l=>l.UnitPrice));Assert.Equal([70m,80m],lines.Select(l=>l.UnitCostUsd));
+        Assert.Equal(74m,(await db.StockBalances.SingleAsync(b=>b.InventoryLocation.Code=="CW")).AverageUnitCostUsd);
+        var stored=await db.PurchaseInvoices.SingleAsync();Assert.Equal(MarketApp.Domain.Enums.PurchaseCurrency.EGP,stored.Currency);Assert.Equal(50m,stored.CurrencyPerUsd);
+    }
+    [Fact]public async Task Moving_weighted_average_mixes_usd_and_cny_invoices_in_usd()
+    {
+        var usd=await CurrencyPurchase(DateOnly.FromDateTime(DateTime.UtcNow));await FinishPurchase(usd.Id); // 5 @ 74 USD
+        var cny=await ForeignPurchase("CNY",7.2m,[720m],[5]);Assert.Equal(100m,cny.Lines.Single().UnitCostUsd); // 720 CNY / 7.2 = 100 USD
+        await FinishPurchase(cny.Id);
+        await using var db=NewDb();var balance=await db.StockBalances.SingleAsync(b=>b.InventoryLocation.Code=="CW");
+        Assert.Equal(10m,balance.Quantity);Assert.Equal(87m,balance.AverageUnitCostUsd); // (5×74 + 5×100) / 10
+        Assert.Equal([74m,87m],(await db.StockCostHistories.Where(h=>h.InventoryLocationId==balance.InventoryLocationId).OrderBy(h=>h.QuantityAtChange).ToListAsync()).Select(h=>h.AverageUnitCostUsd!.Value));
+    }
+    [Fact]public async Task Usd_conversion_rounds_to_six_decimals()
+    {
+        var purchase=await ForeignPurchase("EGP",48.5m,[100m],[3]);
+        Assert.Equal(2.061856m,purchase.Lines.Single().UnitCostUsd); // 100 / 48.5 = 2.0618556…
+    }
+    [Fact]public async Task Backdated_purchase_no_longer_waits_for_a_past_rate()
     {
         await ActivateUsd();var purchase=await CurrencyPurchase(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-3)));
-        Assert.Equal("UsdOnly",purchase.CurrencyStatus);Assert.Null(purchase.FinanceApproved);
-        Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/post",null)).StatusCode);
-        Role(AppRoles.FinanceManager,_owner);
-        var url=$"{PurchaseCostsUrl}/{purchase.Id}/review";
-        Assert.Single((await _client.GetFromJsonAsync<PagedResult<PurchaseCostSummary>>(PurchaseCostsUrl+"?PendingOnly=true"))!.Items);
+        Assert.Equal(370m,purchase.TotalUsd);Assert.All(purchase.Lines,l=>Assert.NotNull(l.UnitCostUsd));
+        await FinishPurchase(purchase.Id);
+        await using var db=NewDb();Assert.Equal(74m,(await db.StockBalances.SingleAsync(b=>b.InventoryLocation.Code=="CW")).AverageUnitCostUsd);
+    }
+    [Fact]public async Task Finance_review_queue_lists_pending_purchases_and_approval_is_idempotent()
+    {
+        var purchase=await ForeignPurchase("CNY",7m,[70m],[1]);Role(AppRoles.FinanceManager,_owner);
+        var pending=Assert.Single((await _client.GetFromJsonAsync<PagedResult<PurchaseCostSummary>>(PurchaseCostsUrl+"?PendingOnly=true"))!.Items);
+        Assert.Equal("CNY",pending.Currency);Assert.Equal(70m,pending.TotalAmount);Assert.Equal(10m,pending.TotalUsd);
         await ApprovePurchase(purchase.Id);await ApprovePurchase(purchase.Id);
         Assert.Empty((await _client.GetFromJsonAsync<PagedResult<PurchaseCostSummary>>(PurchaseCostsUrl+"?PendingOnly=true"))!.Items);
-        Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(url,new ReviewPurchaseDto{Approve=false,Reason="wrong items"})).StatusCode);
-        await FinishPurchase(purchase.Id);
-        await using var db=NewDb();Assert.Empty(await db.PurchaseCurrencySnapshots.ToListAsync());Assert.All(await db.PurchaseInvoiceLines.ToListAsync(),x=>Assert.Null(x.UnitCost));
+        Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync($"{PurchaseCostsUrl}/{purchase.Id}/review",new ReviewPurchaseDto{Approve=false,Reason="wrong items"})).StatusCode);
+    }
+    [Theory]
+    [InlineData("SDG",null)][InlineData("EUR",null)][InlineData("EGP",null)][InlineData("CNY",0.0)][InlineData("USD",2.0)][InlineData("EGP",-5.0)][InlineData("EGP",50.1234567)]
+    public async Task Invalid_currency_or_rate_writes_nothing(string currency,double? rate)
+    {
+        var request=await PurchaseRequest((await ScopeLocations()).Central);request.InputCurrency=currency;request.CurrencyPerUsd=rate is null?null:(decimal)rate;
+        Role(AppRoles.PurchasingManager,_owner);Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync("/api/purchase-invoices",request)).StatusCode);
+        await using var db=NewDb();Assert.Empty(await db.PurchaseInvoices.ToListAsync());
+    }
+    [Fact]public async Task Rate_suggestion_returns_the_last_rate_of_the_same_currency()
+    {
+        Role(AppRoles.PurchasingManager,_owner);
+        Assert.Null((await _client.GetFromJsonAsync<PurchaseRateSuggestion>("/api/purchase-invoices/rate-suggestion?currency=EGP"))!.CurrencyPerUsd);
+        await ForeignPurchase("EGP",48m,[100m],[1]);var last=await ForeignPurchase("EGP",50m,[100m],[1]);await ForeignPurchase("CNY",7.2m,[100m],[1]);
+        Role(AppRoles.PurchasingManager,_owner);
+        var egp=(await _client.GetFromJsonAsync<PurchaseRateSuggestion>("/api/purchase-invoices/rate-suggestion?currency=EGP"))!;
+        Assert.Equal(50m,egp.CurrencyPerUsd);Assert.Equal(last.Number,egp.FromInvoiceNumber);
+        Assert.Equal(7.2m,(await _client.GetFromJsonAsync<PurchaseRateSuggestion>("/api/purchase-invoices/rate-suggestion?currency=CNY"))!.CurrencyPerUsd);
+        Assert.Equal(1m,(await _client.GetFromJsonAsync<PurchaseRateSuggestion>("/api/purchase-invoices/rate-suggestion?currency=USD"))!.CurrencyPerUsd);
+        Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync("/api/purchase-invoices/rate-suggestion?currency=SDG")).StatusCode);
+        foreach(var role in new[]{AppRoles.WarehouseOperator,AppRoles.Seller,AppRoles.BranchManager}){Role(role,_owner);Assert.Equal(HttpStatusCode.Forbidden,(await _client.GetAsync("/api/purchase-invoices/rate-suggestion?currency=EGP")).StatusCode);}
+    }
+    [Fact]public async Task Warehouse_sees_quantities_but_not_currency_amounts()
+    {
+        var purchase=await ForeignPurchase("EGP",50m,[3500m],[2]);Role(AppRoles.WarehouseOperator,_owner);
+        var read=(await _client.GetFromJsonAsync<PurchaseInvoiceDto>($"/api/purchase-invoices/{purchase.Id}"))!;
+        Assert.Null(read.TotalAmount);Assert.Null(read.TotalUsd);Assert.Null(read.CurrencyPerUsd);Assert.All(read.Lines,l=>{Assert.Null(l.UnitCost);Assert.Null(l.UnitCostUsd);Assert.Equal(2m,l.Quantity);});
     }
     [Fact] public async Task No_rate_needed_and_returned_invoice_cannot_move_stock()
     {
@@ -73,24 +139,11 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.OK,(await _client.PostAsJsonAsync($"{PurchaseCostsUrl}/{purchase.Id}/review",new ReviewPurchaseDto{Approve=true})).StatusCode);
         foreach(var action in new[]{"post","receive"})Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/{action}",null)).StatusCode);
     }
-    [Fact]public async Task Purchase_currency_invalid_rate_and_future_date_do_not_write()
+    [Fact]public async Task Future_dated_purchase_is_refused()
     {
-        await ActivateUsd();var purchase=await CurrencyPurchase(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)));Role(AppRoles.FinanceManager,_owner);
-        var invalid=await PurchaseRequest(purchase.InventoryLocationId);invalid.InputCurrency="SDG";Role(AppRoles.PurchasingManager,_owner);
-        Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync("/api/purchase-invoices",invalid)).StatusCode);
-        var request=await PurchaseRequest(purchase.InventoryLocationId);request.InvoiceDate=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));Role(AppRoles.PurchasingManager,_owner);Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync("/api/purchase-invoices",request)).StatusCode);
-        await using var db=NewDb();Assert.Single(await db.PurchaseInvoices.ToListAsync());Assert.Empty(await db.PurchaseCurrencySnapshots.ToListAsync());
-    }
-    [Fact]public async Task Purchase_currency_evidence_is_immutable_and_audit_redacts_values()
-    {
-        await ActivateUsd();await CurrencyPurchase(DateOnly.FromDateTime(DateTime.UtcNow));await using var db=NewDb();var header=await db.PurchaseCurrencySnapshots.SingleAsync();header.SdgPerUsd=999;await Assert.ThrowsAsync<InvalidOperationException>(()=>db.SaveChangesAsync());db.ChangeTracker.Clear();
-        var line=await db.PurchaseCurrencyLines.FirstAsync();line.UnitCostUsd=999;await Assert.ThrowsAsync<InvalidOperationException>(()=>db.SaveChangesAsync());db.ChangeTracker.Clear();var audit=await db.AuditEvents.SingleAsync(x=>x.EntityType=="PurchaseCurrencySnapshot");Assert.Contains("valueOmitted",audit.ChangesJson);Assert.DoesNotContain("2000",audit.ChangesJson);
-    }
-    [Fact]public async Task Purchase_currency_unrepresentable_local_value_keeps_usd()
-    {
-        await ActivateUsd(1000000000);var request=await PurchaseRequest((await ScopeLocations()).Central);Role(AppRoles.PurchasingManager,_owner);
-        var r=await _client.PostAsJsonAsync("/api/purchase-invoices",request);Assert.Equal(HttpStatusCode.Created,r.StatusCode);
-        await using var db=NewDb();Assert.Empty(await db.PurchaseCurrencySnapshots.ToListAsync());Assert.All(await db.PurchaseInvoiceLines.ToListAsync(),l=>{Assert.NotNull(l.EnteredUsd);Assert.Null(l.UnitCost);});
+        var request=await PurchaseRequest((await ScopeLocations()).Central);request.InvoiceDate=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));Role(AppRoles.PurchasingManager,_owner);
+        Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync("/api/purchase-invoices",request)).StatusCode);
+        await using var db=NewDb();Assert.Empty(await db.PurchaseInvoices.ToListAsync());
     }
     [Fact]public async Task Purchase_currency_notifications_route_each_role_without_showing_rate()
     {

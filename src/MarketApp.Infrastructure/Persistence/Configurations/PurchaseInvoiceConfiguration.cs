@@ -19,7 +19,15 @@ public class PurchaseInvoiceConfiguration
                 "CK_PurchaseInvoices_PostedAt",
                 "(\"Status\" = 1 AND \"PostedAtUtc\" IS NULL) OR " +
                 "(\"Status\" IN (2, 3) AND \"PostedAtUtc\" IS NOT NULL)");
+
+            table.HasCheckConstraint(
+                "CK_PurchaseInvoices_Currency",
+                "(\"Currency\" = 1 AND \"CurrencyPerUsd\" = 1) OR " +
+                "(\"Currency\" IN (2, 3) AND \"CurrencyPerUsd\" > 0)");
         });
+
+        builder.Property(i => i.Currency).HasConversion<int>();
+        builder.Property(i => i.CurrencyPerUsd).HasPrecision(18, 6);
 
         builder.ToTable("PurchaseInvoices", t => t.HasCheckConstraint("CK_PurchaseInvoices_ReceivedAt", "(\"Status\" IN (1, 2) AND \"ReceivedAtUtc\" IS NULL AND \"ReceivedByUserId\" IS NULL) OR (\"Status\" = 3 AND \"ReceivedAtUtc\" IS NOT NULL)"));
         builder.Property(i => i.FinanceReviewReason).HasMaxLength(1000);

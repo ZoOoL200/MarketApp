@@ -10,7 +10,7 @@ public class SalesInvoiceLine
     public decimal? MinimumSellingUsdSnapshot { get; set; }
     public Guid? ExchangeRateIdSnapshot { get; set; }
     public decimal? SdgPerUsdSnapshot { get; set; }
-    public decimal? PurchaseUnitCostSnapshot { get; set; }
+    public decimal? UnitCostUsdSnapshot { get; set; }
     public Guid? PurchaseCostRecordedByUserId { get; set; }
     public DateTime? PurchaseCostRecordedAtUtc { get; set; }
     public string? PurchaseCostRecordHash { get; set; }

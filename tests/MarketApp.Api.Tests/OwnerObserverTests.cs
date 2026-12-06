@@ -12,6 +12,7 @@ public sealed partial class SalesApiTests
     [InlineData("Stakeholder,FinanceManager,SystemAdmin,BranchManager,PurchasingManager,WarehouseOperator")]
     public async Task Owner_observes_sales_and_summary_but_cannot_mutate_or_read_financial_details(string roles)
     {
+        await SeedSaleRateEvidence();
         var sale = await Post();
         Role(roles, _manager); // Assigned branch and legacy mixed-role principal.
         var range = $"?fromUtc={DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}T00:00:00Z&toUtc={DateTime.UtcNow.AddDays(1):yyyy-MM-dd}T00:00:00Z";

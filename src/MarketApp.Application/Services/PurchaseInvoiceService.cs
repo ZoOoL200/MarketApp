@@ -54,7 +54,6 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                         i.Supplier.Name.ToLower().Contains(search))),
             includes:
             [
-                i => i.CurrencySnapshot!,
                 i => i.Lines,
             i => i.Supplier,
             i => i.InventoryLocation
@@ -83,20 +82,16 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 validationError);
         }
 
+        var currency = Enum.Parse<PurchaseCurrency>(request.InputCurrency);
+        var currencyPerUsd = currency == PurchaseCurrency.USD ? 1m : request.CurrencyPerUsd!.Value;
+        if (request.Lines.Any(l => ToUsd(l.UnitCost, currencyPerUsd) is null))
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "سعر الوحدة أصغر من دقة الدولار المدعومة بعد التحويل.");
+
         await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(now);
         if (request.InvoiceDate > today)
             return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً.");
-        // USD is the supplier cost. The optional local bookkeeping value uses the
-        // last approval available at entry (or by the end of a historical invoice day).
-        var cutoff = request.InvoiceDate == today ? now : request.InvoiceDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddTicks(-1);
-        var rates = await _unitOfWork.ExchangeRates.GetPageAsync(1, 1, q => q.OrderByDescending(r => r.ApprovedAtUtc).ThenByDescending(r => r.Version),
-            r => r.ApprovedAtUtc <= cutoff, cancellationToken: cancellationToken);
-        var rate = rates.Items.FirstOrDefault();
-        if (rate is not null && request.Lines.Any(l => l.UnitCost * rate.SdgPerUsd > UsdPriceMath.MaximumLocalPrice ||
-            (l.UnitCost > 0 && decimal.Round(l.UnitCost * rate.SdgPerUsd, 4, MidpointRounding.AwayFromZero) == 0)))
-            rate = null; // keep USD intact if no representable local projection exists
         var id = Guid.NewGuid();
 
         var invoice = new PurchaseInvoice
@@ -109,7 +104,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             SupplierInvoiceNumber =
                 NormalizeOptional(request.SupplierInvoiceNumber),
             Notes = NormalizeOptional(request.Notes),
-            RequiresCurrencySnapshot = rate is not null,
+            Currency = currency,
+            CurrencyPerUsd = currencyPerUsd,
             Status = PurchaseInvoiceStatus.Draft,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -125,8 +121,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 LineNumber = index + 1,
                 ProductId = line.ProductId,
                 Quantity = line.Quantity,
-                EnteredUsd = line.UnitCost,
-                UnitCost = rate is null ? null : UsdPriceMath.ToSdg(line.UnitCost, rate.SdgPerUsd)
+                UnitPrice = line.UnitCost,
+                UnitCostUsd = ToUsd(line.UnitCost, currencyPerUsd)!.Value
             });
         }
 
@@ -138,10 +134,6 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         {
             return referenceError;
         }
-
-        if (rate is not null)
-            invoice.CurrencySnapshot = PurchaseCurrencyCapture.Create(invoice, rate.SdgPerUsd,
-                PurchaseRateSource.CurrentApproved, now, exchangeRateId: rate.Id);
 
         await _unitOfWork.PurchaseInvoices.AddAsync(
             invoice,
@@ -163,7 +155,6 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             predicate: i => i.Id == id,
             includes:
             [
-                i => i.CurrencySnapshot!,
                 i => i.Lines,
             i => i.Supplier,
             i => i.InventoryLocation
@@ -185,7 +176,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
     public async Task<PurchaseInvoiceResult> PostAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
-        var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(i => i.Id == id, includes: [i => i.Lines, i => i.CurrencySnapshot!], trackChanges: true, cancellationToken: cancellationToken);
+        var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(i => i.Id == id, includes: [i => i.Lines], trackChanges: true, cancellationToken: cancellationToken);
         if (invoice is null) return Failure(PurchaseInvoiceResultStatus.NotFound, "Purchase invoice was not found.");
         if (invoice.Status is PurchaseInvoiceStatus.Posted or PurchaseInvoiceStatus.Received) return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
         if (invoice.Status != PurchaseInvoiceStatus.Draft || invoice.Lines.Count == 0) return Failure(PurchaseInvoiceResultStatus.Conflict, "Only nonempty drafts may be submitted.");
@@ -209,7 +200,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(
             predicate: i => i.Id == id,
-            includes: [i => i.Lines, i => i.CurrencySnapshot!],
+            includes: [i => i.Lines],
             trackChanges: true,
             cancellationToken: cancellationToken);
 
@@ -291,8 +282,9 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                     balance,
                     cancellationToken);
             }
+            // BR-FIN-01: inventory cost enters in USD at the invoice's own rate.
             await StockCostAccounting.ReceiveAsync(_unitOfWork, balance, receivedQuantity,
-                invoice.CurrencySnapshot is null && group.Any(l => l.EnteredUsd.HasValue) ? null : group.Sum(l => l.Quantity * l.UnitCost) / receivedQuantity,
+                group.Sum(l => l.Quantity * l.UnitCostUsd) / receivedQuantity,
                 $"Purchase receipt {invoice.Number}", cancellationToken);
         }
 
@@ -440,10 +432,15 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         return null;
     }
 
+    // Converts an invoice-currency amount to USD; null when it would round to zero.
+    internal static decimal? ToUsd(decimal amount, decimal currencyPerUsd)
+    {
+        var usd = decimal.Round(amount / currencyPerUsd, 6, MidpointRounding.AwayFromZero);
+        return amount > 0 && usd == 0 ? null : usd;
+    }
+
     private static PurchaseInvoiceDto ToDto(PurchaseInvoice invoice)
     {
-        bool pendingUsd = invoice.CurrencySnapshot is null
-            && invoice.Lines.Any(l => l.EnteredUsd.HasValue);
         var lines = invoice.Lines
             .OrderBy(l => l.LineNumber)
             .Select(l => new PurchaseInvoiceLineDto(
@@ -451,8 +448,12 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 l.LineNumber,
                 l.ProductId,
                 l.Quantity,
-                pendingUsd ? null : l.UnitCost,
-                pendingUsd ? null : l.Quantity * l.UnitCost) { EnteredUsd = l.EnteredUsd })
+                l.UnitPrice,
+                l.Quantity * l.UnitPrice)
+            {
+                UnitCostUsd = l.UnitCostUsd,
+                LineAmountUsd = decimal.Round(l.Quantity * l.UnitCostUsd, 6, MidpointRounding.AwayFromZero)
+            })
             .ToList();
 
         return new PurchaseInvoiceDto(
@@ -466,10 +467,11 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             invoice.Notes,
             invoice.CreatedAtUtc,
             invoice.PostedAtUtc,
-            pendingUsd ? null : lines.Sum(l => l.LineAmount),
+            lines.Sum(l => l.LineAmount),
             lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId,
             FinanceApproved = invoice.FinanceApproved, FinanceReviewReason = invoice.FinanceReviewReason,
-            CurrencyStatus = invoice.CurrencySnapshot is not null ? "Captured" : pendingUsd ? "UsdOnly" : "LegacySdg" };
+            Currency = invoice.Currency.ToString(), CurrencyPerUsd = invoice.CurrencyPerUsd,
+            TotalUsd = lines.Sum(l => l.LineAmountUsd) };
     }
 
     private static PurchaseInvoiceResult Failure(
