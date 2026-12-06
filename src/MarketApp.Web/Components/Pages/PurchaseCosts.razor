@@ -26,11 +26,9 @@
 <section class="purchase-panel" data-focus-on-open @key="details.Invoice.Id">
 <h2>فاتورة <bdi>@details.Invoice.Number</bdi></h2>
 <p>@details.Invoice.SupplierName · @details.Invoice.InvoiceDate · @Decision(details.Invoice)</p>
-<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>تكلفة الوحدة (USD)</th><th>المقابل المسجل (ج.س)</th></tr></thead><tbody>
-@foreach(var l in details.Lines){<tr><td>@l.ProductName</td><td>@(l.Quantity.ToString("N2"))</td><td>@Money(l.UnitCostUsd)</td><td>@Money(l.UnitCostSdg)</td></tr>}
-</tbody></table></div><p>إجمالي الفاتورة: <bdi>@Money(details.Invoice.TotalUsd) USD</bdi> · المقابل المسجل بالجنيه: @Money(details.Invoice.TotalSdg)</p>
-@if(details.Invoice.TotalSdg is null){<p>لا يوجد مقابل مسجل بالجنيه. يمكنك اتخاذ القرار بناءً على تكلفة الشراء بالدولار.</p>}
-@if(details.Invoice.TotalUsd is null){<p>فاتورة قديمة: راجع تكلفتها الأصلية بالجنيه.</p>}
+<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر الوحدة (@details.Invoice.Currency)</th><th>تكلفة الوحدة (USD)</th></tr></thead><tbody>
+@foreach(var l in details.Lines){<tr><td>@l.ProductName</td><td>@(l.Quantity.ToString("N2"))</td><td>@Money(l.UnitPrice)</td><td>@Money(l.UnitCostUsd)</td></tr>}
+</tbody></table></div><p>إجمالي الفاتورة: <bdi>@Money(details.Invoice.TotalAmount) @details.Invoice.Currency</bdi> · بالدولار: <bdi>@Money(details.Invoice.TotalUsd) USD</bdi> · السعر: @details.Invoice.CurrencyPerUsd لكل دولار</p>
 @if(details.Invoice.FinanceReviewReason is not null){<p>ملاحظة المالية: @details.Invoice.FinanceReviewReason</p>}
 @if(details.Invoice.Status=="Draft" && details.Invoice.FinanceApproved is null){
 <fieldset disabled="@Busy"><legend>قرار المالية</legend>

@@ -43,7 +43,7 @@ public sealed class TransferReviewsController(AppDbContext db) : ControllerBase
                 .GroupBy(l => l.ProductId)
                 .Select(g => new { Id = g.Key, Price = g.OrderByDescending(l => l.PurchaseInvoice.ReceivedAtUtc)
                     .ThenByDescending(l => l.PurchaseInvoiceId).ThenByDescending(l => l.LineNumber)
-                    .Select(l => l.EnteredUsd).First() })
+                    .Select(l => (decimal?)l.UnitCostUsd).First() })
                 .ToDictionaryAsync(l => l.Id, l => l.Price, ct);
         }
         var items=batch.Select(t=>new TransferReviewRow(t.Id,t.Number,t.SourceLocation.Name,t.DestinationLocation.Name,

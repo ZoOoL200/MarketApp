@@ -10,18 +10,39 @@ namespace MarketApp.Infrastructure.Services;
 public sealed class PurchaseCurrencyService(AppDbContext db)
 {
     private IQueryable<PurchaseInvoice> Query() => db.PurchaseInvoices.AsNoTracking()
-        .Include(x=>x.Supplier).Include(x=>x.Lines).ThenInclude(x=>x.Product)
-        .Include(x=>x.CurrencySnapshot).ThenInclude(x=>x!.Lines);
-    private static string Status(PurchaseInvoice x) => x.CurrencySnapshot is not null ? "Captured" : x.Lines.Any(l=>l.EnteredUsd.HasValue) ? "UsdOnly" : "LegacySdg";
+        .Include(x=>x.Supplier).Include(x=>x.Lines).ThenInclude(x=>x.Product);
     private static PurchaseCostSummary Summary(PurchaseInvoice x) => new(x.Id,x.Number,x.Supplier.Name,x.InvoiceDate,
-        x.Status.ToString(),Status(x),x.CurrencySnapshot is null && x.Lines.Any(l=>l.EnteredUsd.HasValue) ? null : x.Lines.Sum(l=>l.Quantity*l.UnitCost),x.CurrencySnapshot?.Lines.Sum(l=>l.Quantity*l.UnitCostUsd) ?? (x.Lines.All(l=>l.EnteredUsd.HasValue) ? x.Lines.Sum(l=>l.Quantity*l.EnteredUsd!.Value) : (decimal?)null)) { FinanceApproved=x.FinanceApproved, FinanceReviewReason=x.FinanceReviewReason };
-    private static PurchaseCostDetails Details(PurchaseInvoice invoice)
+        x.Status.ToString(),x.Currency,x.CurrencyPerUsd,x.Lines.Sum(l=>l.Quantity*l.UnitPrice),
+        decimal.Round(x.Lines.Sum(l=>l.Quantity*l.UnitCostUsd),6,MidpointRounding.AwayFromZero))
+        { FinanceApproved=x.FinanceApproved, FinanceReviewReason=x.FinanceReviewReason };
+    private static PurchaseCostDetails Details(PurchaseInvoice invoice) => new(Summary(invoice),
+        invoice.Lines.OrderBy(x=>x.LineNumber).Select(x=>new PurchaseCostLine(x.Id,x.LineNumber,x.ProductId,
+            x.Product.Name,x.Quantity,x.UnitPrice,x.UnitCostUsd)).ToList());
+    // BR-FIN-02: the rate field is prefilled with the last rate used for the same currency.
+    public async Task<PurchaseRateSuggestion> SuggestRateAsync(string currency,CancellationToken ct)
     {
-        var snapshot=invoice.CurrencySnapshot;var costs=snapshot?.Lines.ToDictionary(x=>x.PurchaseInvoiceLineId);
-        return new(Summary(invoice),snapshot?.SdgPerUsd,snapshot?.Source.ToString(),snapshot?.ExchangeRateId,
-            snapshot?.CapturedAtUtc,snapshot?.ApprovedByUserId,snapshot?.Reason,snapshot?.ClientOperationId,
-            invoice.Lines.OrderBy(x=>x.LineNumber).Select(x=>new PurchaseCostLine(x.Id,x.LineNumber,x.ProductId,
-                x.Product.Name,x.Quantity,snapshot is null && x.EnteredUsd.HasValue ? null : x.UnitCost,costs is not null&&costs.TryGetValue(x.Id,out var cost)?cost.UnitCostUsd:x.EnteredUsd)).ToList());
+        var code=currency?.Trim().ToUpperInvariant()??"";
+        if(!await db.PurchaseCurrencies.AnyAsync(x=>x.Code==code&&x.IsActive,ct))
+            throw new RequestException(400,"العملة غير موجودة في قائمة عملات الشراء أو موقوفة.");
+        if(code==PurchaseCurrency.Usd)return new(code,1m,null,null);
+        var last=await db.PurchaseInvoices.AsNoTracking().Where(x=>x.Currency==code)
+            .OrderByDescending(x=>x.CreatedAtUtc).ThenByDescending(x=>x.Id)
+            .Select(x=>new{x.CurrencyPerUsd,x.Number,x.InvoiceDate}).FirstOrDefaultAsync(ct);
+        return new(code,last?.CurrencyPerUsd,last?.Number,last?.InvoiceDate);
+    }
+    public async Task<IReadOnlyList<PurchaseCurrencyDto>> CurrenciesAsync(bool activeOnly,CancellationToken ct)=>
+        await db.PurchaseCurrencies.AsNoTracking().Where(x=>!activeOnly||x.IsActive).OrderBy(x=>x.Code!=PurchaseCurrency.Usd).ThenBy(x=>x.Code)
+            .Select(x=>new PurchaseCurrencyDto(x.Code,x.Name,x.IsActive)).ToListAsync(ct);
+    // Adds a new currency or renames / pauses an existing one. Codes are never deleted, so old invoices keep theirs.
+    public async Task<PurchaseCurrencyDto> SaveCurrencyAsync(SavePurchaseCurrencyDto request,CancellationToken ct)
+    {
+        var code=request.Code.Trim().ToUpperInvariant();var name=request.Name.Trim();
+        if(code==PurchaseCurrency.Usd&&!request.IsActive)throw new RequestException(409,"لا يمكن إيقاف الدولار لأنه عملة التكلفة.");
+        var row=await db.PurchaseCurrencies.SingleOrDefaultAsync(x=>x.Code==code,ct);
+        if(row is null)db.PurchaseCurrencies.Add(row=new PurchaseCurrency{Code=code,Name=name,IsActive=request.IsActive,CreatedAtUtc=DateTime.UtcNow});
+        else{row.Name=name;row.IsActive=request.IsActive;}
+        await db.SaveChangesAsync(ct);
+        return new(row.Code,row.Name,row.IsActive);
     }
     public async Task<PagedResult<PurchaseCostSummary>> ListAsync(PurchaseCostQuery request,CancellationToken ct)
     {

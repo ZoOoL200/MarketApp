@@ -100,14 +100,14 @@ public sealed class ProductReportService(AppDbContext db)
             (string.IsNullOrEmpty(term) || l.Product.Name.ToLower().Contains(term) || l.Product.Sku.ToLower().Contains(term)));
         await foreach (var e in sales.Select(l => new Event(l.ProductId, l.Product.Name, l.Product.Sku, l.Product.CategoryId, l.Product.Category.Name,
             l.SalesInvoice.BranchId, l.SalesInvoice.Branch.Name, l.SalesInvoice.SoldAtUtc, l.Quantity, l.SellingUnitPrice,
-            l.BaselineUnitPriceSnapshot, financial ? l.PurchaseUnitCostSnapshot : null, false, false)).AsAsyncEnumerable().WithCancellation(ct)) Add(e);
+            l.BaselineUnitPriceSnapshot, financial ? l.UnitCostUsdSnapshot * l.SdgPerUsdSnapshot : null, false, false)).AsAsyncEnumerable().WithCancellation(ct)) Add(e);
         var returns = db.SalesReturnLines.AsNoTracking().Where(l => branches.Contains(l.SalesReturn.BranchId) &&
             l.SalesReturn.CreatedAtUtc >= q.FromUtc && l.SalesReturn.CreatedAtUtc < q.ToUtc &&
             (q.ProductId == null || l.SalesInvoiceLine.ProductId == q.ProductId) && (q.CategoryId == null || l.SalesInvoiceLine.Product.CategoryId == q.CategoryId) &&
             (string.IsNullOrEmpty(term) || l.SalesInvoiceLine.Product.Name.ToLower().Contains(term) || l.SalesInvoiceLine.Product.Sku.ToLower().Contains(term)));
         await foreach (var e in returns.Select(l => new Event(l.SalesInvoiceLine.ProductId, l.SalesInvoiceLine.Product.Name, l.SalesInvoiceLine.Product.Sku,
             l.SalesInvoiceLine.Product.CategoryId, l.SalesInvoiceLine.Product.Category.Name, l.SalesReturn.BranchId, l.SalesReturn.Branch.Name, l.SalesReturn.CreatedAtUtc,
-            l.Quantity, l.SalesInvoiceLine.SellingUnitPrice, l.SalesInvoiceLine.BaselineUnitPriceSnapshot, financial ? l.SalesInvoiceLine.PurchaseUnitCostSnapshot : null, true, l.Restock))
+            l.Quantity, l.SalesInvoiceLine.SellingUnitPrice, l.SalesInvoiceLine.BaselineUnitPriceSnapshot, financial ? l.SalesInvoiceLine.UnitCostUsdSnapshot * l.SalesInvoiceLine.SdgPerUsdSnapshot : null, true, l.Restock))
             .AsAsyncEnumerable().WithCancellation(ct)) Add(e);
         if (!filtered)
         {

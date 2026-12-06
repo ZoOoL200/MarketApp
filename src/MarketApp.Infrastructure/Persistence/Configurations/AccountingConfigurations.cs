@@ -10,7 +10,7 @@ public sealed class StockCostHistoryConfiguration : IEntityTypeConfiguration<Sto
     public void Configure(EntityTypeBuilder<StockCostHistory> b)
     {
         b.HasKey(x => x.Id);
-        b.Property(x => x.AveragePurchaseUnitCost).HasPrecision(18, 6);
+        b.Property(x => x.AverageUnitCostUsd).HasPrecision(18, 6);
         b.Property(x => x.QuantityAtChange).HasPrecision(18, 3);
         b.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         b.Property(x => x.RequestHash).HasMaxLength(64);
@@ -19,7 +19,7 @@ public sealed class StockCostHistoryConfiguration : IEntityTypeConfiguration<Sto
         b.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<InventoryLocation>().WithMany().HasForeignKey(x => x.InventoryLocationId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.RecordedByUserId).OnDelete(DeleteBehavior.Restrict);
-        b.ToTable("StockCostHistories", t => t.HasCheckConstraint("CK_StockCostHistory_Values", "\"AveragePurchaseUnitCost\" >= 0 AND \"QuantityAtChange\" >= 0"));
+        b.ToTable("StockCostHistories", t => t.HasCheckConstraint("CK_StockCostHistory_Values", "\"AverageUnitCostUsd\" >= 0 AND \"QuantityAtChange\" >= 0"));
     }
 }
 public sealed class BranchExpenseConfiguration : IEntityTypeConfiguration<BranchExpense>
@@ -53,26 +53,26 @@ public sealed class SaleCostConfiguration : IEntityTypeConfiguration<SalesInvoic
 {
     public void Configure(EntityTypeBuilder<SalesInvoiceLine> b)
     {
-        b.Property(x => x.PurchaseUnitCostSnapshot).HasPrecision(18, 6);
+        b.Property(x => x.UnitCostUsdSnapshot).HasPrecision(18, 6);
         b.Property(x => x.PurchaseCostRecordHash).HasMaxLength(64);
         b.Property(x => x.PurchaseCostReason).HasMaxLength(1000);
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.PurchaseCostRecordedByUserId).OnDelete(DeleteBehavior.Restrict);
-        b.ToTable("SalesInvoiceLines", t => t.HasCheckConstraint("CK_SaleCost_Nonnegative", "\"PurchaseUnitCostSnapshot\" >= 0"));
+        b.ToTable("SalesInvoiceLines", t => t.HasCheckConstraint("CK_SaleCost_Nonnegative", "\"UnitCostUsdSnapshot\" >= 0"));
     }
 }
 public sealed class BalanceCostConfiguration : IEntityTypeConfiguration<StockBalance>
 {
     public void Configure(EntityTypeBuilder<StockBalance> b)
     {
-        b.Property(x => x.AveragePurchaseUnitCost).HasPrecision(18, 6);
-        b.ToTable("StockBalances", t => t.HasCheckConstraint("CK_BalanceCost_Nonnegative", "\"AveragePurchaseUnitCost\" >= 0"));
+        b.Property(x => x.AverageUnitCostUsd).HasPrecision(18, 6);
+        b.ToTable("StockBalances", t => t.HasCheckConstraint("CK_BalanceCost_Nonnegative", "\"AverageUnitCostUsd\" >= 0"));
     }
 }
 public sealed class TransferCostConfiguration : IEntityTypeConfiguration<StockTransferLine>
 {
     public void Configure(EntityTypeBuilder<StockTransferLine> b)
     {
-        b.Property(x => x.PurchaseUnitCostSnapshot).HasPrecision(18, 6);
-        b.ToTable("StockTransferLines", t => t.HasCheckConstraint("CK_TransferCost_Nonnegative", "\"PurchaseUnitCostSnapshot\" >= 0"));
+        b.Property(x => x.UnitCostUsdSnapshot).HasPrecision(18, 6);
+        b.ToTable("StockTransferLines", t => t.HasCheckConstraint("CK_TransferCost_Nonnegative", "\"UnitCostUsdSnapshot\" >= 0"));
     }
 }

@@ -330,12 +330,12 @@ public class StockTransferService : IStockTransferService
             var lines = transfer.Lines.Where(l => l.ProductId == change.Balance.ProductId).ToList();
             if (receiving)
                 await StockCostAccounting.ReceiveAsync(_unitOfWork, change.Balance, change.Quantity,
-                    lines.Any(l => l.PurchaseUnitCostSnapshot is null) ? null
-                        : lines.Sum(l => l.Quantity * l.PurchaseUnitCostSnapshot!.Value) / change.Quantity,
+                    lines.Any(l => l.UnitCostUsdSnapshot is null) ? null
+                        : lines.Sum(l => l.Quantity * l.UnitCostUsdSnapshot!.Value) / change.Quantity,
                     $"Transfer receipt {transfer.Number}", cancellationToken);
             else
             {
-                foreach (var line in lines) line.PurchaseUnitCostSnapshot = change.Balance.AveragePurchaseUnitCost;
+                foreach (var line in lines) line.UnitCostUsdSnapshot = change.Balance.AverageUnitCostUsd;
                 change.Balance.Quantity -= change.Quantity;
             }
 
@@ -869,8 +869,8 @@ public class StockTransferService : IStockTransferService
         {
             var lines = transfer.Lines.Where(l => l.ProductId == change.Balance.ProductId).ToList();
             await StockCostAccounting.ReceiveAsync(_unitOfWork, change.Balance, change.Quantity,
-                lines.Any(l => l.PurchaseUnitCostSnapshot is null) ? null
-                    : lines.Sum(l => l.Quantity * l.PurchaseUnitCostSnapshot!.Value) / change.Quantity,
+                lines.Any(l => l.UnitCostUsdSnapshot is null) ? null
+                    : lines.Sum(l => l.Quantity * l.UnitCostUsdSnapshot!.Value) / change.Quantity,
                 $"Transfer returned {transfer.Number}", cancellationToken);
 
             if (change.IsNew)

@@ -27,25 +27,13 @@ public sealed partial class SalesApiTests
         var invoice = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceDto>())!;
         var balances = $"/api/stock/purchase-invoices/{invoice.Id}/balances";
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(balances)).StatusCode);
-        if (historical)
-        {
-            Assert.Equal("UsdOnly", invoice.CurrencyStatus);
-            Assert.Null(invoice.TotalAmount);
-            Assert.All(invoice.Lines, l => { Assert.Null(l.UnitCost); Assert.Equal(1.2345m,l.EnteredUsd); });
-            Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsync($"/api/purchase-invoices/{invoice.Id}/post", null)).StatusCode);
-        }
+        Assert.All(invoice.Lines, l => { Assert.Equal(1.2345m, l.UnitCost); Assert.Equal(1.2345m, l.UnitCostUsd); });
         Role(AppRoles.WarehouseOperator, _owner);
         Assert.Equal(0m, Assert.Single((await _client.GetFromJsonAsync<List<PurchaseStockRow>>(balances))!).Quantity);
         await FinishPurchase(invoice.Id);
         Assert.Equal(5m, Assert.Single((await _client.GetFromJsonAsync<List<PurchaseStockRow>>(balances))!).Quantity);
         await using var db = NewDb();
-        var costs = await db.PurchaseCurrencyLines.ToListAsync();
-        Assert.Equal(historical ? 0 : 2, costs.Count);
-        if(historical) Assert.Null((await db.StockBalances.SingleAsync(b=>b.InventoryLocationId==central)).AveragePurchaseUnitCost);
-        Assert.All(costs, cost => {
-            Assert.Equal(1.2345m, cost.UnitCostUsd);
-            Assert.Equal(1.2345m * 2000m, cost.UnitCostSdg);
-        });
+        Assert.Equal(1.2345m, (await db.StockBalances.SingleAsync(b => b.InventoryLocationId == central)).AverageUnitCostUsd);
     }
 
     [Fact]

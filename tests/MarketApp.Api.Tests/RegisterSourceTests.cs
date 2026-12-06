@@ -28,7 +28,7 @@ public sealed partial class SalesApiTests
         await using (var db = NewDb())
         {
             db.StockBalances.Add(new() { ProductId = _product, InventoryLocationId = sites.Same,
-                Quantity = 3, AveragePurchaseUnitCost = 90 });
+                Quantity = 3, AverageUnitCostUsd = 90 });
             await db.SaveChangesAsync();
         }
         var request = SplitRequest(sites.Same);
@@ -42,7 +42,7 @@ public sealed partial class SalesApiTests
         {
             Assert.Equal(1, await db.SalesInvoices.CountAsync());
             Assert.Equal(2, await db.StockMovements.CountAsync());
-            var costs = await db.SalesInvoiceLines.ToDictionaryAsync(l => l.SourceLocationId, l => l.PurchaseUnitCostSnapshot);
+            var costs = await db.SalesInvoiceLines.ToDictionaryAsync(l => l.SourceLocationId, l => l.UnitCostUsdSnapshot);
             Assert.Equal(90m, costs[sites.Same]);
             Assert.Equal(80m, costs[_location]);
         }
@@ -56,7 +56,7 @@ public sealed partial class SalesApiTests
         var balances = await verify.StockBalances.ToDictionaryAsync(b => b.InventoryLocationId);
         Assert.Equal(8m, balances[_location].Quantity);
         Assert.Equal(2m, balances[sites.Same].Quantity);
-        Assert.Equal(90m, balances[sites.Same].AveragePurchaseUnitCost);
+        Assert.Equal(90m, balances[sites.Same].AverageUnitCostUsd);
         var movement = await verify.StockMovements.SingleAsync(m => m.SalesReturnLineId != null);
         Assert.Equal(sites.Same, movement.InventoryLocationId);
         Assert.Equal(1m, movement.QuantityChange);
@@ -70,7 +70,7 @@ public sealed partial class SalesApiTests
         {
             foreach (var id in new[] { sites.Central, sites.Other })
                 seed.StockBalances.Add(new() { ProductId = _product, InventoryLocationId = id,
-                    Quantity = 5, AveragePurchaseUnitCost = 90 });
+                    Quantity = 5, AverageUnitCostUsd = 90 });
             await seed.SaveChangesAsync();
         }
         foreach (var id in new[] { sites.Same, sites.Central, sites.Other })

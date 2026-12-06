@@ -34,7 +34,7 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
         e.Amount, e.OccurredAtUtc, e.Description, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason);
     public async Task<StockCostDto> InitializeCostAsync(Guid actorId, InitializeStockCostDto request, CancellationToken ct)
     {
-        Validate(request); Scale(request.PurchaseUnitCost!.Value, 6); Scale(request.ExpectedQuantity, 3); Reason(request.Reason);
+        Validate(request); Scale(request.UnitCostUsd!.Value, 6); Scale(request.ExpectedQuantity, 3); Reason(request.Reason);
         if (request.ClientChangeId == Guid.Empty || request.ProductId == Guid.Empty || request.InventoryLocationId == Guid.Empty)
             throw new RequestException(400, "ClientChangeId, ProductId and InventoryLocationId are required.");
         var hash = Hash(new { actorId, request });
@@ -43,30 +43,30 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
         if (previous is not null)
         {
             Replay(previous.RequestHash, hash);
-            return new(previous.ProductId, previous.InventoryLocationId, previous.QuantityAtChange, previous.AveragePurchaseUnitCost);
+            return new(previous.ProductId, previous.InventoryLocationId, previous.QuantityAtChange, previous.AverageUnitCostUsd);
         }
         var balance = await work.StockBalances.FindAsync(b => b.ProductId == request.ProductId && b.InventoryLocationId == request.InventoryLocationId,
             trackChanges: true, cancellationToken: ct) ?? throw new RequestException(404, "Stock balance not found.");
-        if (balance.AveragePurchaseUnitCost is not null) throw new ConflictException("Purchase cost is already known; it cannot be overwritten by initialization.");
+        if (balance.AverageUnitCostUsd is not null) throw new ConflictException("Purchase cost is already known; it cannot be overwritten by initialization.");
         if (balance.Quantity != request.ExpectedQuantity) throw new ConflictException("Stock quantity changed. Verify the current stock before initializing its cost.");
-        balance.AveragePurchaseUnitCost = request.PurchaseUnitCost;
+        balance.AverageUnitCostUsd = request.UnitCostUsd;
         await work.StockCostHistories.AddAsync(new StockCostHistory { ProductId = balance.ProductId, InventoryLocationId = balance.InventoryLocationId,
-            AveragePurchaseUnitCost = balance.AveragePurchaseUnitCost, QuantityAtChange = balance.Quantity, Reason = request.Reason.Trim(),
+            AverageUnitCostUsd = balance.AverageUnitCostUsd, QuantityAtChange = balance.Quantity, Reason = request.Reason.Trim(),
             RecordedByUserId = actorId, ClientChangeId = request.ClientChangeId, RequestHash = hash }, ct);
         await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
-        return new(balance.ProductId, balance.InventoryLocationId, balance.Quantity, balance.AveragePurchaseUnitCost);
+        return new(balance.ProductId, balance.InventoryLocationId, balance.Quantity, balance.AverageUnitCostUsd);
     }
     public async Task RecordHistoricalCostAsync(Guid branchId, Guid saleId, Guid lineId, Guid actorId, RecordHistoricalCostDto request, CancellationToken ct)
     {
-        Validate(request); Scale(request.PurchaseUnitCost!.Value, 6); Reason(request.Reason);
+        Validate(request); Scale(request.UnitCostUsd!.Value, 6); Reason(request.Reason);
         var hash = Hash(new { branchId, saleId, lineId, actorId, request });
         await using var transaction = await work.BeginSerializableAsync(ct);
         var invoice = await work.SalesInvoices.FindAsync(s => s.Id == saleId && s.BranchId == branchId,
             includes: [s => s.Lines], trackChanges: true, cancellationToken: ct) ?? throw new RequestException(404, "Sale not found.");
         var line = invoice.Lines.SingleOrDefault(l => l.Id == lineId) ?? throw new RequestException(404, "Sale line not found.");
         if (line.PurchaseCostRecordHash == hash) return;
-        if (line.PurchaseUnitCostSnapshot is not null) throw new ConflictException("This sale already has a fixed purchase cost; it cannot be repriced.");
-        line.PurchaseUnitCostSnapshot = request.PurchaseUnitCost;
+        if (line.UnitCostUsdSnapshot is not null) throw new ConflictException("This sale already has a fixed purchase cost; it cannot be repriced.");
+        line.UnitCostUsdSnapshot = request.UnitCostUsd;
         line.PurchaseCostRecordedByUserId = actorId; line.PurchaseCostRecordedAtUtc = DateTime.UtcNow;
         line.PurchaseCostRecordHash = hash; line.PurchaseCostReason = request.Reason.Trim();
         await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);

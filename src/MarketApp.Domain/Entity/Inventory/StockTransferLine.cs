@@ -9,7 +9,7 @@ public class StockTransferLine
     public int? ReviewedPriceRevision { get; set; }
     public decimal? BaselineUsd { get; set; }
     public Guid? ExchangeRateId { get; set; }
-    public decimal? PurchaseUnitCostSnapshot { get; set; }
+    public decimal? UnitCostUsdSnapshot { get; set; }
 
     public Guid Id { get; set; } = Guid.NewGuid();
 

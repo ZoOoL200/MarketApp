@@ -70,7 +70,7 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
             {
                 if (!await work.InventoryLocations.AnyAsync(l => l.Id == original.SourceLocationId && l.BranchId == branchId && l.IsActive, ct))
                     throw Conflict("Original stock location is inactive.");
-                var change = await ChangeStock(original.ProductId, original.SourceLocationId, line.Quantity, ct, original.PurchaseUnitCostSnapshot, true);
+                var change = await ChangeStock(original.ProductId, original.SourceLocationId, line.Quantity, ct, original.UnitCostUsdSnapshot, true);
                 await work.StockMovements.AddAsync(new() { ProductId = original.ProductId, InventoryLocationId = original.SourceLocationId,
                     MovementType = StockMovementType.SalesReturn, QuantityBefore = change.Before, QuantityAfter = change.After, QuantityChange = line.Quantity, SalesReturnLineId = item.Id }, ct);
             }
@@ -91,7 +91,7 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
             await work.StockBalances.AddAsync(balance, ct);
         }
         if (delta > 0) await StockCostAccounting.ReceiveAsync(work, balance, delta,
-            isReturn ? receiptCost : balance.AveragePurchaseUnitCost, isReturn ? "Sales return" : "Stock adjustment", ct);
+            isReturn ? receiptCost : balance.AverageUnitCostUsd, isReturn ? "Sales return" : "Stock adjustment", ct);
         else balance.Quantity = quantity;
         return (before, balance.Quantity);
     }

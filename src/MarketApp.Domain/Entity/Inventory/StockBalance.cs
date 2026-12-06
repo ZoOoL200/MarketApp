@@ -16,7 +16,7 @@ public class StockBalance
     // navigational property for the InventoryLocation entity
     public InventoryLocation InventoryLocation { get; set; } = null!;
 
-    public decimal? AveragePurchaseUnitCost { get; set; }
+    public decimal? AverageUnitCostUsd { get; set; }
 
     public decimal Quantity { get; set; }
 
