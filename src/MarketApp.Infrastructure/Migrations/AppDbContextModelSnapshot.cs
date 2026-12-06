@@ -1312,6 +1312,54 @@ namespace MarketApp.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCurrency", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("PurchaseCurrencies", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseCurrencies_Code", "length(\"Code\") = 3 AND \"Code\" = upper(\"Code\") AND \"Code\" <> 'SDG' AND (\"Code\" <> 'USD' OR \"IsActive\")");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "USD",
+                            CreatedAtUtc = new DateTime(2026, 12, 6, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "دولار أمريكي"
+                        },
+                        new
+                        {
+                            Code = "EGP",
+                            CreatedAtUtc = new DateTime(2026, 12, 6, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "جنيه مصري"
+                        },
+                        new
+                        {
+                            Code = "CNY",
+                            CreatedAtUtc = new DateTime(2026, 12, 6, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "يوان صيني"
+                        });
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1321,8 +1369,10 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Currency")
-                        .HasColumnType("integer");
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
 
                     b.Property<decimal>("CurrencyPerUsd")
                         .HasPrecision(18, 6)
@@ -1386,6 +1436,8 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Currency");
+
                     b.HasIndex("InventoryLocationId");
 
                     b.HasIndex("Number")
@@ -1395,7 +1447,7 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.ToTable("PurchaseInvoices", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PurchaseInvoices_Currency", "(\"Currency\" = 1 AND \"CurrencyPerUsd\" = 1) OR (\"Currency\" IN (2, 3) AND \"CurrencyPerUsd\" > 0)");
+                            t.HasCheckConstraint("CK_PurchaseInvoices_Currency", "(\"Currency\" = 'USD' AND \"CurrencyPerUsd\" = 1) OR (\"Currency\" <> 'USD' AND \"CurrencyPerUsd\" > 0)");
 
                             t.HasCheckConstraint("CK_PurchaseInvoices_PostedAt", "(\"Status\" = 1 AND \"PostedAtUtc\" IS NULL) OR (\"Status\" IN (2, 3) AND \"PostedAtUtc\" IS NOT NULL)");
 
@@ -2688,6 +2740,12 @@ namespace MarketApp.Infrastructure.Migrations
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", b =>
                 {
+                    b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseCurrency", null)
+                        .WithMany()
+                        .HasForeignKey("Currency")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("MarketApp.Domain.Entity.Main.InventoryLocation", "InventoryLocation")
                         .WithMany()
                         .HasForeignKey("InventoryLocationId")

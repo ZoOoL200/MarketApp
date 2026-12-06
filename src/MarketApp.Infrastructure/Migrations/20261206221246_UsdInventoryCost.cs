@@ -3,14 +3,17 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
+#pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
+
 namespace MarketApp.Infrastructure.Migrations
 {
     /// <inheritdoc />
     public partial class UsdInventoryCost : Migration
     {
         /// <inheritdoc />
-        // Batch 1 (BR-FIN-01/02, BR-PUR-10): inventory cost moves from SDG to USD. Ahmed confirmed there is
-        // no real operating data, so legacy SDG purchase values are dropped, not converted (fresh DB at first deploy).
+        // Batch 1 (BR-FIN-01/02, BR-PUR-10): inventory cost moves from SDG to USD and purchase currencies
+        // become a finance-managed list. Ahmed confirmed there is no real operating data, so legacy SDG
+        // purchase values are dropped, not converted (fresh DB at first deploy).
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
@@ -71,12 +74,13 @@ namespace MarketApp.Infrastructure.Migrations
                 table: "SalesInvoiceLines",
                 newName: "UnitCostUsdSnapshot");
 
-            migrationBuilder.AddColumn<int>(
+            migrationBuilder.AddColumn<string>(
                 name: "Currency",
                 table: "PurchaseInvoices",
-                type: "integer",
+                type: "character varying(3)",
+                maxLength: 3,
                 nullable: false,
-                defaultValue: 1);
+                defaultValue: "USD");
 
             migrationBuilder.AddColumn<decimal>(
                 name: "CurrencyPerUsd",
@@ -117,6 +121,31 @@ namespace MarketApp.Infrastructure.Migrations
                 type: "numeric",
                 nullable: true);
 
+            migrationBuilder.CreateTable(
+                name: "PurchaseCurrencies",
+                columns: table => new
+                {
+                    Code = table.Column<string>(type: "character varying(3)", maxLength: 3, nullable: false),
+                    Name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_PurchaseCurrencies", x => x.Code);
+                    table.CheckConstraint("CK_PurchaseCurrencies_Code", "length(\"Code\") = 3 AND \"Code\" = upper(\"Code\") AND \"Code\" <> 'SDG' AND (\"Code\" <> 'USD' OR \"IsActive\")");
+                });
+
+            migrationBuilder.InsertData(
+                table: "PurchaseCurrencies",
+                columns: new[] { "Code", "CreatedAtUtc", "IsActive", "Name" },
+                values: new object[,]
+                {
+                    { "CNY", new DateTime(2026, 12, 6, 0, 0, 0, 0, DateTimeKind.Utc), true, "يوان صيني" },
+                    { "EGP", new DateTime(2026, 12, 6, 0, 0, 0, 0, DateTimeKind.Utc), true, "جنيه مصري" },
+                    { "USD", new DateTime(2026, 12, 6, 0, 0, 0, 0, DateTimeKind.Utc), true, "دولار أمريكي" }
+                });
+
             migrationBuilder.AddCheckConstraint(
                 name: "CK_TransferCost_Nonnegative",
                 table: "StockTransferLines",
@@ -137,20 +166,40 @@ namespace MarketApp.Infrastructure.Migrations
                 table: "SalesInvoiceLines",
                 sql: "\"UnitCostUsdSnapshot\" >= 0");
 
+            migrationBuilder.CreateIndex(
+                name: "IX_PurchaseInvoices_Currency",
+                table: "PurchaseInvoices",
+                column: "Currency");
+
             migrationBuilder.AddCheckConstraint(
                 name: "CK_PurchaseInvoices_Currency",
                 table: "PurchaseInvoices",
-                sql: "(\"Currency\" = 1 AND \"CurrencyPerUsd\" = 1) OR (\"Currency\" IN (2, 3) AND \"CurrencyPerUsd\" > 0)");
+                sql: "(\"Currency\" = 'USD' AND \"CurrencyPerUsd\" = 1) OR (\"Currency\" <> 'USD' AND \"CurrencyPerUsd\" > 0)");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_PurchaseInvoiceLines_UnitPrice",
                 table: "PurchaseInvoiceLines",
                 sql: "\"UnitPrice\" >= 0 AND \"UnitCostUsd\" >= 0");
+
+            migrationBuilder.AddForeignKey(
+                name: "FK_PurchaseInvoices_PurchaseCurrencies_Currency",
+                table: "PurchaseInvoices",
+                column: "Currency",
+                principalTable: "PurchaseCurrencies",
+                principalColumn: "Code",
+                onDelete: ReferentialAction.Restrict);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropForeignKey(
+                name: "FK_PurchaseInvoices_PurchaseCurrencies_Currency",
+                table: "PurchaseInvoices");
+
+            migrationBuilder.DropTable(
+                name: "PurchaseCurrencies");
+
             migrationBuilder.DropCheckConstraint(
                 name: "CK_TransferCost_Nonnegative",
                 table: "StockTransferLines");
@@ -166,6 +215,10 @@ namespace MarketApp.Infrastructure.Migrations
             migrationBuilder.DropCheckConstraint(
                 name: "CK_SaleCost_Nonnegative",
                 table: "SalesInvoiceLines");
+
+            migrationBuilder.DropIndex(
+                name: "IX_PurchaseInvoices_Currency",
+                table: "PurchaseInvoices");
 
             migrationBuilder.DropCheckConstraint(
                 name: "CK_PurchaseInvoices_Currency",

@@ -22,11 +22,13 @@ public class PurchaseInvoiceConfiguration
 
             table.HasCheckConstraint(
                 "CK_PurchaseInvoices_Currency",
-                "(\"Currency\" = 1 AND \"CurrencyPerUsd\" = 1) OR " +
-                "(\"Currency\" IN (2, 3) AND \"CurrencyPerUsd\" > 0)");
+                "(\"Currency\" = 'USD' AND \"CurrencyPerUsd\" = 1) OR " +
+                "(\"Currency\" <> 'USD' AND \"CurrencyPerUsd\" > 0)");
         });
 
-        builder.Property(i => i.Currency).HasConversion<int>();
+        builder.Property(i => i.Currency).HasMaxLength(3).IsRequired();
+        builder.HasOne<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>().WithMany()
+            .HasForeignKey(i => i.Currency).OnDelete(DeleteBehavior.Restrict);
         builder.Property(i => i.CurrencyPerUsd).HasPrecision(18, 6);
 
         builder.ToTable("PurchaseInvoices", t => t.HasCheckConstraint("CK_PurchaseInvoices_ReceivedAt", "(\"Status\" IN (1, 2) AND \"ReceivedAtUtc\" IS NULL AND \"ReceivedByUserId\" IS NULL) OR (\"Status\" = 3 AND \"ReceivedAtUtc\" IS NOT NULL)"));

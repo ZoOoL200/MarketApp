@@ -12,7 +12,7 @@ public sealed class PurchaseCurrencyService(AppDbContext db)
     private IQueryable<PurchaseInvoice> Query() => db.PurchaseInvoices.AsNoTracking()
         .Include(x=>x.Supplier).Include(x=>x.Lines).ThenInclude(x=>x.Product);
     private static PurchaseCostSummary Summary(PurchaseInvoice x) => new(x.Id,x.Number,x.Supplier.Name,x.InvoiceDate,
-        x.Status.ToString(),x.Currency.ToString(),x.CurrencyPerUsd,x.Lines.Sum(l=>l.Quantity*l.UnitPrice),
+        x.Status.ToString(),x.Currency,x.CurrencyPerUsd,x.Lines.Sum(l=>l.Quantity*l.UnitPrice),
         decimal.Round(x.Lines.Sum(l=>l.Quantity*l.UnitCostUsd),6,MidpointRounding.AwayFromZero))
         { FinanceApproved=x.FinanceApproved, FinanceReviewReason=x.FinanceReviewReason };
     private static PurchaseCostDetails Details(PurchaseInvoice invoice) => new(Summary(invoice),
@@ -21,13 +21,28 @@ public sealed class PurchaseCurrencyService(AppDbContext db)
     // BR-FIN-02: the rate field is prefilled with the last rate used for the same currency.
     public async Task<PurchaseRateSuggestion> SuggestRateAsync(string currency,CancellationToken ct)
     {
-        if(!Enum.TryParse<PurchaseCurrency>(currency,false,out var code)||!Enum.IsDefined(code))
-            throw new RequestException(400,"العملة غير مدعومة. استخدم USD أو EGP أو CNY.");
-        if(code==PurchaseCurrency.USD)return new(code.ToString(),1m,null,null);
+        var code=currency?.Trim().ToUpperInvariant()??"";
+        if(!await db.PurchaseCurrencies.AnyAsync(x=>x.Code==code&&x.IsActive,ct))
+            throw new RequestException(400,"العملة غير موجودة في قائمة عملات الشراء أو موقوفة.");
+        if(code==PurchaseCurrency.Usd)return new(code,1m,null,null);
         var last=await db.PurchaseInvoices.AsNoTracking().Where(x=>x.Currency==code)
             .OrderByDescending(x=>x.CreatedAtUtc).ThenByDescending(x=>x.Id)
             .Select(x=>new{x.CurrencyPerUsd,x.Number,x.InvoiceDate}).FirstOrDefaultAsync(ct);
-        return new(code.ToString(),last?.CurrencyPerUsd,last?.Number,last?.InvoiceDate);
+        return new(code,last?.CurrencyPerUsd,last?.Number,last?.InvoiceDate);
+    }
+    public async Task<IReadOnlyList<PurchaseCurrencyDto>> CurrenciesAsync(bool activeOnly,CancellationToken ct)=>
+        await db.PurchaseCurrencies.AsNoTracking().Where(x=>!activeOnly||x.IsActive).OrderBy(x=>x.Code!=PurchaseCurrency.Usd).ThenBy(x=>x.Code)
+            .Select(x=>new PurchaseCurrencyDto(x.Code,x.Name,x.IsActive)).ToListAsync(ct);
+    // Adds a new currency or renames / pauses an existing one. Codes are never deleted, so old invoices keep theirs.
+    public async Task<PurchaseCurrencyDto> SaveCurrencyAsync(SavePurchaseCurrencyDto request,CancellationToken ct)
+    {
+        var code=request.Code.Trim().ToUpperInvariant();var name=request.Name.Trim();
+        if(code==PurchaseCurrency.Usd&&!request.IsActive)throw new RequestException(409,"لا يمكن إيقاف الدولار لأنه عملة التكلفة.");
+        var row=await db.PurchaseCurrencies.SingleOrDefaultAsync(x=>x.Code==code,ct);
+        if(row is null)db.PurchaseCurrencies.Add(row=new PurchaseCurrency{Code=code,Name=name,IsActive=request.IsActive,CreatedAtUtc=DateTime.UtcNow});
+        else{row.Name=name;row.IsActive=request.IsActive;}
+        await db.SaveChangesAsync(ct);
+        return new(row.Code,row.Name,row.IsActive);
     }
     public async Task<PagedResult<PurchaseCostSummary>> ListAsync(PurchaseCostQuery request,CancellationToken ct)
     {

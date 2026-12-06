@@ -59,7 +59,7 @@ public sealed partial class SalesApiTests
         await using var db=NewDb();var lines=await db.PurchaseInvoiceLines.OrderBy(l=>l.LineNumber).ToListAsync();
         Assert.Equal([3500m,4000m],lines.Select(l=>l.UnitPrice));Assert.Equal([70m,80m],lines.Select(l=>l.UnitCostUsd));
         Assert.Equal(74m,(await db.StockBalances.SingleAsync(b=>b.InventoryLocation.Code=="CW")).AverageUnitCostUsd);
-        var stored=await db.PurchaseInvoices.SingleAsync();Assert.Equal(MarketApp.Domain.Enums.PurchaseCurrency.EGP,stored.Currency);Assert.Equal(50m,stored.CurrencyPerUsd);
+        var stored=await db.PurchaseInvoices.SingleAsync();Assert.Equal("EGP",stored.Currency);Assert.Equal(50m,stored.CurrencyPerUsd);
     }
     [Fact]public async Task Moving_weighted_average_mixes_usd_and_cny_invoices_in_usd()
     {
@@ -92,12 +92,41 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync($"{PurchaseCostsUrl}/{purchase.Id}/review",new ReviewPurchaseDto{Approve=false,Reason="wrong items"})).StatusCode);
     }
     [Theory]
-    [InlineData("SDG",null)][InlineData("EUR",null)][InlineData("EGP",null)][InlineData("CNY",0.0)][InlineData("USD",2.0)][InlineData("EGP",-5.0)][InlineData("EGP",50.1234567)]
+    [InlineData("SDG",null)][InlineData("EUR",3.0)][InlineData("egp",50.0)][InlineData("US",null)][InlineData("EGP",null)][InlineData("CNY",0.0)][InlineData("USD",2.0)][InlineData("EGP",-5.0)][InlineData("EGP",50.1234567)]
     public async Task Invalid_currency_or_rate_writes_nothing(string currency,double? rate)
     {
         var request=await PurchaseRequest((await ScopeLocations()).Central);request.InputCurrency=currency;request.CurrencyPerUsd=rate is null?null:(decimal)rate;
         Role(AppRoles.PurchasingManager,_owner);Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync("/api/purchase-invoices",request)).StatusCode);
         await using var db=NewDb();Assert.Empty(await db.PurchaseInvoices.ToListAsync());
+    }
+    [Fact]public async Task Finance_can_add_a_new_purchase_currency_without_code_changes()
+    {
+        Role(AppRoles.PurchasingManager,_owner);
+        Assert.Equal(["USD","CNY","EGP"],(await _client.GetFromJsonAsync<List<PurchaseCurrencyDto>>("/api/purchase-currencies"))!.Select(c=>c.Code));
+        var aed=new SavePurchaseCurrencyDto{Code="AED",Name="درهم إماراتي"};
+        Assert.Equal(HttpStatusCode.Forbidden,(await _client.PutAsJsonAsync("/api/purchase-currencies",aed)).StatusCode);
+        Role(AppRoles.FinanceManager,_owner);
+        Assert.Equal(HttpStatusCode.OK,(await _client.PutAsJsonAsync("/api/purchase-currencies",aed)).StatusCode);
+        var purchase=await ForeignPurchase("AED",3.6725m,[36.725m],[2]);
+        Assert.Equal("AED",purchase.Currency);Assert.Equal(10m,purchase.Lines.Single().UnitCostUsd);
+        await FinishPurchase(purchase.Id);
+        await using(var db=NewDb())Assert.Equal(10m,(await db.StockBalances.SingleAsync(b=>b.InventoryLocation.Code=="CW")).AverageUnitCostUsd);
+        // Paused: no new invoices, but old invoices keep their currency.
+        Role(AppRoles.FinanceManager,_owner);aed.IsActive=false;
+        Assert.Equal(HttpStatusCode.OK,(await _client.PutAsJsonAsync("/api/purchase-currencies",aed)).StatusCode);
+        Guid central;await using(var db=NewDb())central=await db.InventoryLocations.Where(l=>l.Code=="CW").Select(l=>l.Id).SingleAsync();
+        var request=await PurchaseRequest(central);request.InputCurrency="AED";request.CurrencyPerUsd=3.6725m;
+        Role(AppRoles.PurchasingManager,_owner);Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync("/api/purchase-invoices",request)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync("/api/purchase-invoices/rate-suggestion?currency=AED")).StatusCode);
+        Assert.Equal("AED",(await _client.GetFromJsonAsync<PurchaseInvoiceDto>($"/api/purchase-invoices/{purchase.Id}"))!.Currency);
+    }
+    [Theory][InlineData("USD",false)][InlineData("SDG",true)][InlineData("aed",true)][InlineData("EURO",true)]
+    public async Task Invalid_currency_changes_are_refused(string code,bool active)
+    {
+        Role(AppRoles.FinanceManager,_owner);
+        var r=await _client.PutAsJsonAsync("/api/purchase-currencies",new SavePurchaseCurrencyDto{Code=code,Name="Test currency",IsActive=active});
+        Assert.True(r.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict,r.StatusCode.ToString());
+        await using var db=NewDb();Assert.Equal(3,await db.PurchaseCurrencies.CountAsync(c=>c.IsActive));
     }
     [Fact]public async Task Rate_suggestion_returns_the_last_rate_of_the_same_currency()
     {

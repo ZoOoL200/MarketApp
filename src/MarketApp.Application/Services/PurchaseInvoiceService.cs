@@ -82,8 +82,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 validationError);
         }
 
-        var currency = Enum.Parse<PurchaseCurrency>(request.InputCurrency);
-        var currencyPerUsd = currency == PurchaseCurrency.USD ? 1m : request.CurrencyPerUsd!.Value;
+        var currency = request.InputCurrency;
+        var currencyPerUsd = currency == PurchaseCurrency.Usd ? 1m : request.CurrencyPerUsd!.Value;
         if (request.Lines.Any(l => ToUsd(l.UnitCost, currencyPerUsd) is null))
             return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "سعر الوحدة أصغر من دقة الدولار المدعومة بعد التحويل.");
 
@@ -134,6 +134,9 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         {
             return referenceError;
         }
+
+        if (!await _unitOfWork.PurchaseCurrencies.AnyAsync(c => c.Code == currency && c.IsActive, cancellationToken))
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "عملة الفاتورة غير موجودة في قائمة عملات الشراء أو موقوفة.");
 
         await _unitOfWork.PurchaseInvoices.AddAsync(
             invoice,
@@ -470,7 +473,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             lines.Sum(l => l.LineAmount),
             lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId,
             FinanceApproved = invoice.FinanceApproved, FinanceReviewReason = invoice.FinanceReviewReason,
-            Currency = invoice.Currency.ToString(), CurrencyPerUsd = invoice.CurrencyPerUsd,
+            Currency = invoice.Currency, CurrencyPerUsd = invoice.CurrencyPerUsd,
             TotalUsd = lines.Sum(l => l.LineAmountUsd) };
     }
 

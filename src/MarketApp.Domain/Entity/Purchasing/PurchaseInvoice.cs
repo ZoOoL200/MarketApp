@@ -42,7 +42,7 @@ public class PurchaseInvoice
     public string? FinanceReviewReason { get; set; }
 
     // BR-FIN-02: one rate per invoice, stored with the original amounts.
-    public PurchaseCurrency Currency { get; set; } = PurchaseCurrency.USD;
+    public string Currency { get; set; } = PurchaseCurrency.Usd;
 
     // Units of the invoice currency that equal 1 USD (1 for USD invoices).
     public decimal CurrencyPerUsd { get; set; } = 1m;

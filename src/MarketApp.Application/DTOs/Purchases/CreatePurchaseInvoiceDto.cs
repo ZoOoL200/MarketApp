@@ -4,12 +4,13 @@ namespace MarketApp.Application.DTOs.Purchases;
 
 public class CreatePurchaseInvoiceDto : IValidatableObject
 {
-    // The supplier invoice currency (BR-FIN-02). SDG is refused so a local amount is never read as USD.
-    [System.Text.Json.Serialization.JsonRequired, Required, RegularExpression("^(USD|EGP|CNY)$")]
+    // The supplier invoice currency (BR-FIN-02): a code from the purchase currency list.
+    // SDG is refused so a local amount is never read as USD.
+    [System.Text.Json.Serialization.JsonRequired, Required, RegularExpression("^(?!SDG$)[A-Z]{3}$")]
     public string InputCurrency { get; set; } = "USD";
 
     // Units of InputCurrency per 1 USD, one rate for the whole invoice.
-    // Must be omitted or 1 for USD; required and positive for EGP and CNY.
+    // Must be omitted or 1 for USD; required and positive for every other currency.
     [Range(typeof(decimal), "0.000001", "1000000")]
     public decimal? CurrencyPerUsd { get; set; }
 
@@ -62,7 +63,7 @@ public class CreatePurchaseInvoiceDto : IValidatableObject
                 [nameof(CurrencyPerUsd)]);
         }
 
-        if (InputCurrency is "EGP" or "CNY" && CurrencyPerUsd is null)
+        if (InputCurrency != "USD" && CurrencyPerUsd is null)
         {
             yield return new ValidationResult(
                 "أدخل سعر صرف عملة الفاتورة مقابل الدولار.",
