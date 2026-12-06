@@ -9,6 +9,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script src="~/js/preferences.js" asp-append-version="true"></script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
@@ -17,10 +18,12 @@
     <link rel="stylesheet"
           href="~/css/market.css"
           asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/workspace.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/monitoring.css" asp-append-version="true" />
 </head>
 
 <body class="login-page">
-    <main class="login-card">
+    <main class="login-card"><label class="theme-picker">المظهر <select data-theme-choice><option value="system">حسب الجهاز</option><option value="light">فاتح</option><option value="dark">داكن</option></select></label>
         <div class="market-brand">
             <span class="market-brand-mark" aria-hidden="true">م</span>
 
@@ -97,5 +100,6 @@
             بوابة إدارة الفروع والمخزون والمبيعات
         </p>
     </main>
+<script defer src="~/js/form-feedback.js" asp-append-version="true"></script>
 </body>
 </html>

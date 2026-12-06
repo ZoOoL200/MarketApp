@@ -26,6 +26,8 @@ public sealed record StockTransferItem(
     decimal TotalBaselineAmount,
     IReadOnlyList<StockTransferLineItem> Lines)
 {
+    public bool NoLocalValuation {get;init;}
+    public string? WaitingFor {get;init;}
     public string? SourceLocationName {get;init;}
     public string? DestinationLocationName {get;init;}
 }
@@ -75,6 +77,6 @@ public static class StockTransferDisplay
 
     public static string Amount(decimal value) =>
         value.ToString(
-            "#,0.00#####",
+            "#,0.00",
             CultureInfo.InvariantCulture);
 }

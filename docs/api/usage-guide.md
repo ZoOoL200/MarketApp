@@ -10,7 +10,7 @@ Start with [endpoint tables](reference.md), [request bodies and enums](requests-
 | Stakeholder | Oversight, products/branches, baseline prices, staff, inventory corrections, expenses and profit reports |
 | PurchasingManager | Suppliers, insert products, create central purchase invoices and submit them without adding stock |
 | WarehouseOperator | Central locations only: receive purchases, ship/receive transfers, confirm returns and correct stock |
-| BranchManager | Operate assigned branches only: internal/central transfers, receive, stock corrections, minimum selling prices, sales, healthy returns, branch expenses/reports |
+| BranchManager | Operate assigned branches only: internal/central transfers, receive, stock corrections, read-only branch prices, sales, healthy returns, branch expenses/reports |
 | Seller | Seller-safe catalog/prices/stock and own sales via API; future desktop client |
 
 Roles can be combined. A stakeholder who also purchases and handles warehouse stock needs those operational roles explicitly. Branch receipt needs BranchManager plus destination assignment, including multi-role users. Central receipt needs WarehouseOperator. Direct transfers between different branches are prohibited; use two transfers via central. Seller DTOs never expose baseline or purchase cost.
@@ -34,14 +34,14 @@ flowchart TD
     K --> L[Source operator confirms physical return]
     L --> M[Source stock restored]
     J --> N[Destination stock added]
-    N --> O[Manager sets minimum selling price]
+    N --> O[Finance sets recommended selling price]
     O --> P[Sale records price and cost snapshots]
     P --> Q[Stock reduced; profits recorded]
 ```
 
 Purchase draft creation does not receive stock. Posting receives it. In-transit stock is unavailable for sale at either location. A request to return does not restore stock until the products physically reach the source and return is confirmed. Once received, use a new authorized transfer to move stock back; do not rewrite the completed transfer.
 
-For transfer preparation the Web suggests the branch baseline; if none exists, it suggests available source purchase cost. The warehouse operator reviews the value before saving. Receipt applies the transfer baseline only when the destination baseline has not changed since transfer creation. A newer manual baseline is preserved, and the manager's minimum selling price is never overwritten by receipt.
+For transfer preparation the Web suggests the branch baseline; if none exists, it suggests available source purchase cost. The warehouse operator reviews the value before saving. Receipt applies the transfer baseline only when the destination baseline has not changed since transfer creation. A newer manual baseline is preserved, and the recommended selling price is never overwritten by receipt.
 
 ## Sale and healthy return
 
@@ -60,7 +60,7 @@ flowchart TD
     J --> K[Restock and reverse original-price profit]
 ```
 
-The seller may charge above the minimum. Returns use original sale prices and reverse proportional profit. Full return keeps both sale and return audit records; it does not delete the original invoice. Later baseline/inflation price changes do not recalculate old sales.
+Prices below the recommendation are allowed with a warning down to and including the baseline. Below baseline, the entire sale is rejected. Returns use original sale prices and reverse proportional profit. Full return keeps both sale and return audit records; it does not delete the original invoice. Later baseline/inflation price changes do not recalculate old sales.
 
 Financial forms preserve the same client ID and original request while a response is uncertain. Retry from the same page. Closing/reloading during an uncertain operation requires checking recorded transactions before creating a new one. The Web is online; offline queue/sync belongs to the future seller app, using the existing API sync/reconciliation contracts.
 

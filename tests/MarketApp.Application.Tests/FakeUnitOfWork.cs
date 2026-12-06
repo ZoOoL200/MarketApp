@@ -11,6 +11,14 @@ namespace MarketApp.Application.Tests;
 // These fakes exercise application decisions, not database transactions or xmin.
 internal sealed class FakeUnitOfWork : IUnitOfWork
 {
+    public async Task<long> NextSaleSequenceAsync(Guid branchId, string code, DateOnly day, CancellationToken ct)
+    {
+        var rows = await SalesInvoices.GetAllAsync(i => i.ReceiptDay == day && (i.BranchId == branchId || i.ReceiptBranchCode == code), cancellationToken: ct);
+        return (rows.Max(i => i.ReceiptSequence) ?? 0) + 1;
+    }
+    public bool IsRetryableSaleConflict(Exception error) => false;
+    public void ClearRolledBackSale() => throw new InvalidOperationException();
+
     private readonly Dictionary<Type, object> _repositories = [];
     public IGeneralRepository<MarketApp.Domain.Entity.Inventory.StockCostHistory> StockCostHistories => Repo<MarketApp.Domain.Entity.Inventory.StockCostHistory>();
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.BranchExpense> BranchExpenses => Repo<MarketApp.Domain.Entity.Sales.BranchExpense>();
@@ -27,6 +35,10 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
         return (FakeRepository<T>)repository;
     }
 
+    public IGeneralRepository<ExchangeRate> ExchangeRates => Repo<ExchangeRate>();
+    public IGeneralRepository<ExchangeRateState> ExchangeRateStates => Repo<ExchangeRateState>();
+    public IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies => Repo<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>();
+    public IGeneralRepository<UsdPricingActivation> UsdPricingActivations => Repo<UsdPricingActivation>();
     public IGeneralRepository<Category> Categories => Repo<Category>();
     public IGeneralRepository<Product> Products => Repo<Product>();
     public IGeneralRepository<Branch> Branches => Repo<Branch>();
@@ -44,7 +56,13 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.ManagerProfitShare> ManagerProfitShares => Repo<MarketApp.Domain.Entity.Sales.ManagerProfitShare>();
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.SalesInvoice> SalesInvoices => Repo<MarketApp.Domain.Entity.Sales.SalesInvoice>();
     public Task<IUnitOfWorkTransaction> BeginSerializableAsync(CancellationToken ct = default)
-        => throw new NotSupportedException("Use integration tests for commerce transactions.");
+        => Task.FromResult<IUnitOfWorkTransaction>(new FakeTransaction());
+    // Decision-only fake. PostgreSQL integration tests cover real transactions.
+    private sealed class FakeTransaction : IUnitOfWorkTransaction
+    {
+        public Task CommitAsync(CancellationToken ct=default)=>Task.CompletedTask;
+        public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+    }
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         SaveCount++;

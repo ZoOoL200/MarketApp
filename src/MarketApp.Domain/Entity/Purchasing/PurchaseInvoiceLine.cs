@@ -19,5 +19,9 @@ public class PurchaseInvoiceLine
 
     public decimal Quantity { get; set; }
 
-    public decimal UnitCost { get; set; }
+    // Supplier unit price in the invoice currency, as written on the invoice.
+    public decimal UnitPrice { get; set; }
+
+    // UnitPrice converted with the invoice rate; this is what enters inventory cost (BR-FIN-01).
+    public decimal UnitCostUsd { get; set; }
 }

@@ -27,10 +27,11 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Stakeholder_rent_is_independent_of_both_profits_and_branch_salary_expenses()
     {
-        await Post(); Role(AppRoles.BranchManager, _manager); await PostExpense(Expense(100));
+        await SeedSaleRateEvidence();
+        await Post(); Role(AppRoles.FinanceManager, _owner); await PostExpense(Expense(100)); Role(AppRoles.BranchManager, _manager);
         var from = DateTime.UtcNow.Date; var to = from.AddDays(1);
         var beforeBranch = await Report(from, to);
-        Role(AppRoles.Stakeholder, _owner); var beforeOwner = await OwnerProfit();
+        Role(AppRoles.FinanceManager, _owner); var beforeOwner = await OwnerProfit();
         var rent = await PostStakeholderExpense(StakeholderExpense());
         Assert.Equal("Main", rent.BranchName); Assert.Equal(_owner, rent.CreatedByUserId);
         Assert.Equal(500, (await StakeholderExpenseList()).ActiveAmount);
@@ -47,7 +48,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Stakeholder_expense_exact_retry_and_changed_payload_preserve_one_record()
     {
-        Role(AppRoles.Stakeholder, _owner); var request = StakeholderExpense();
+        Role(AppRoles.FinanceManager, _owner); var request = StakeholderExpense();
         // Force sub-microsecond precision instead of depending on the OS clock.
         request.OccurredAtUtc = DateTime.UtcNow.Date.AddTicks(7);
         var saved = await PostStakeholderExpense(request); var replay = await PostStakeholderExpense(request); Assert.Equal(saved, replay);
@@ -65,7 +66,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Stakeholder_expense_register_supports_general_and_historical_branch_expenses()
     {
-        Role(AppRoles.Stakeholder, _owner); var general = StakeholderExpense(25); general.BranchId = null; general.Category = "Other";
+        Role(AppRoles.FinanceManager, _owner); var general = StakeholderExpense(25); general.BranchId = null; general.Category = "Other";
         general.Description = "General administrative cost";
         var saved = await PostStakeholderExpense(general); Assert.Null(saved.BranchId); Assert.Null(saved.BranchName);
         await using (var db = NewDb()) { (await db.Branches.SingleAsync(b => b.Id == _branch)).IsActive = false; await db.SaveChangesAsync(); }
@@ -76,7 +77,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Stakeholder_expense_filters_paging_and_date_boundaries_have_full_filtered_totals()
     {
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.FinanceManager, _owner);
         var start = DateTime.UtcNow.Date.AddDays(-2); var end = start.AddDays(1);
         var first = StakeholderExpense(100); first.OccurredAtUtc = start;
         var second = StakeholderExpense(200); second.OccurredAtUtc = start.AddHours(1); second.BranchId = _otherBranch;
@@ -98,7 +99,7 @@ public sealed partial class SalesApiTests
     [InlineData("BranchManager")]
     public async Task Stakeholder_expense_routes_reject_sellers_and_managers(string role)
     {
-        Role(AppRoles.Stakeholder, _owner); var saved = await PostStakeholderExpense(StakeholderExpense());
+        Role(AppRoles.FinanceManager, _owner); var saved = await PostStakeholderExpense(StakeholderExpense());
         Role(role, role == AppRoles.Seller ? _seller : _manager);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(StakeholderExpensesUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(StakeholderExpensesUrl + "/" + saved.Id)).StatusCode);
@@ -110,7 +111,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Stakeholder_expense_void_keeps_audit_and_excludes_only_register_total()
     {
-        Role(AppRoles.Stakeholder, _owner); var request = StakeholderExpense(); var saved = await PostStakeholderExpense(request);
+        Role(AppRoles.FinanceManager, _owner); var request = StakeholderExpense(); var saved = await PostStakeholderExpense(request);
         var url = StakeholderExpensesUrl + $"/{saved.Id}/void"; var reason = new VoidStakeholderExpenseDto { Reason = "Duplicate receipt" };
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(url, new VoidStakeholderExpenseDto { Reason = "   " })).StatusCode);
         var firstVoid = await _client.PostAsJsonAsync(url, reason);
@@ -133,14 +134,14 @@ public sealed partial class SalesApiTests
     [InlineData(0)] [InlineData(-1)] [InlineData(1.00001)]
     public async Task Stakeholder_expense_invalid_amount_is_rejected(decimal amount)
     {
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.FinanceManager, _owner);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(StakeholderExpensesUrl, StakeholderExpense(amount))).StatusCode);
         Assert.Empty((await StakeholderExpenseList()).Items);
     }
     [Fact]
     public async Task Stakeholder_expense_validates_category_branch_identifiers_and_dates()
     {
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.FinanceManager, _owner);
         var invalid = new List<CreateStakeholderExpenseDto>();
         var r = StakeholderExpense(); r.Category = "Salary"; invalid.Add(r);
         r = StakeholderExpense(); r.BranchId = Guid.Empty; invalid.Add(r);
@@ -163,14 +164,15 @@ public sealed partial class SalesApiTests
     [InlineData("?fromUtc=2026-10-02T00:00:00Z&toUtc=2026-10-01T00:00:00Z")]
     public async Task Stakeholder_expense_invalid_query_is_rejected(string query)
     {
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.FinanceManager, _owner);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync(StakeholderExpensesUrl + query)).StatusCode);
     }
     [Fact]
-    public async Task New_rent_must_not_be_recorded_as_a_branch_profit_expense()
+    public async Task Branch_charged_rent_is_allowed_without_moving_owner_ledger()
     {
-        Role(AppRoles.Stakeholder, _owner); var request = Expense(500); request.Category = "Rent"; request.EmployeeUserId = null;
-        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
-        await using var db = NewDb(); Assert.Empty(await db.BranchExpenses.ToListAsync());
+        Role(AppRoles.FinanceManager, _owner); var request = Expense(500); request.Category = "Rent"; request.EmployeeUserId = null;
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync(Base + "/expenses", request)).StatusCode);
+        await using var db = NewDb(); Assert.Single(await db.BranchExpenses.ToListAsync());
+        Assert.Empty(await db.StakeholderExpenses.ToListAsync());
     }
 }

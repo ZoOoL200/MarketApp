@@ -13,7 +13,8 @@ public sealed record CreatePurchaseRequest(
     DateOnly InvoiceDate,
     string? SupplierInvoiceNumber,
     string? Notes,
-    IReadOnlyList<CreatePurchaseLineRequest> Lines);
+    IReadOnlyList<CreatePurchaseLineRequest> Lines,
+    string InputCurrency = "USD");
 
 public sealed class PurchaseDraftModel : IValidatableObject
 {

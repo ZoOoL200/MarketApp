@@ -1,12 +1,16 @@
 @inherits PortalPageBase
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Products
-<div class="portal-picker"><label>بحث عن منتج بالاسم أو الرمز <input @bind="search" maxlength="200" /></label><button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="Search">بحث</button><PortalMessages Error="@Error"/>
+<div class="portal-picker"><div class="ux-filter"><label>بحث عن منتج بالاسم أو الرمز <input data-product-query type="search" dir="auto" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200" /></label><button type="button" class="market-button market-button-secondary" disabled="@Busy" data-product-search @onclick="SubmitSearch"><MarketIcon Name="search" /> بحث</button></div><PortalMessages Busy="@Busy" Error="@Error"/>
 @if(selectedName is not null){<p>المنتج المحدد: <strong>@selectedName</strong></p>}
-@if(result is not null){<div class="portal-options">@foreach(var p in result.Items){<button type="button" class="market-button market-button-secondary" @onclick="()=>Select(p)">@p.Name — @p.Sku</button>}</div><PortalPager Page="@(page)" Size="10" Total="@result.TotalCount" Busy="@Busy" Changed="ChangePage"/>}</div>
+@if(result is not null){<div class="portal-options">@foreach(var p in result.Items){<button type="button" class="market-button market-button-secondary" @onclick="()=>Select(p)">@p.Name <bdi dir="ltr">@p.Sku</bdi></button>}</div><PortalPager Page="@(page)" Size="10" Total="@result.TotalCount" Busy="@Busy" Changed="ChangePage"/>}</div>
 @code{
+    private Task QueueSearch() => ScheduleSearch(Search);
+    private Task SubmitSearch() => SearchNow(Search);
+
+[Parameter]public EventCallback<ProductDto> ProductSelected{get;set;}
 [Parameter]public EventCallback<Guid> Selected{get;set;}string search="";string? selectedName;int page=1;PagedResult<ProductDto>? result;
 protected override Task LoadAsync()=>Read();
 async Task Read()=>result=await Api.GetAsync<PagedResult<ProductDto>>(SessionKey,$"api/products?PageNumber={page}&PageSize=10&Search={Uri.EscapeDataString(search)}&IsActive=true",Lifetime.Token);
-Task Search()=>RunAsync(async()=>{page=1;await Read();});Task ChangePage(int p)=>RunAsync(async()=>{page=p;await Read();});async Task Select(ProductDto p){selectedName=p.Name;await Selected.InvokeAsync(p.Id);}
+Task Search()=>RunAsync(async()=>{page=1;await Read();});Task ChangePage(int p)=>RunAsync(async()=>{page=p;await Read();});async Task Select(ProductDto p){selectedName=p.Name;await Selected.InvokeAsync(p.Id);await ProductSelected.InvokeAsync(p);}
 }

@@ -1,0 +1,17 @@
+@using MarketApp.Application.DTOs.Monitoring
+@using Microsoft.AspNetCore.Components.Authorization
+@using MarketApp.Web.Services
+@implements IAsyncDisposable
+@inject InboxChanges Inbox
+@inject PortalApiClient Api
+@inject AuthenticationStateProvider Authentication
+<a class="notification-bell workspace-icon-button" href="/notifications" title="@status" aria-label="@status"><MarketIcon Name="bell" />@if(unread>0){<span class="notification-count">@(unread>99?"99+":unread.ToString())</span>}@if(failed){<span class="notification-offline" aria-hidden="true">!</span>}</a>
+@code{
+ int unread;bool failed;string status="الإشعارات";string? key;readonly CancellationTokenSource stop=new();Task? polling;
+ protected override async Task OnInitializedAsync(){Inbox.Changed+=Changed;key=(await Authentication.GetAuthenticationStateAsync()).User.FindFirst(WebSessionStore.ClaimType)?.Value;await Refresh();polling=Poll();}
+ int request;
+ Task Changed()=>InvokeAsync(async()=>{await Refresh();if(!stop.IsCancellationRequested)StateHasChanged();});
+ async Task Refresh(){var seq=++request;try{var c=await Api.GetAsync<NotificationCounts>(key,"api/notifications/counts",stop.Token);if(seq!=request||stop.IsCancellationRequested)return;unread=c.Unread;failed=false;status=$"الإشعارات: {unread} غير مقروءة";}catch(OperationCanceledException)when(stop.IsCancellationRequested){}catch(Exception e)when(e is HttpRequestException or PortalApiException or System.Text.Json.JsonException or OperationCanceledException){if(seq!=request||stop.IsCancellationRequested)return;failed=true;status="تعذر تحديث الإشعارات؛ افتح المركز لإعادة المحاولة";}}
+ async Task Poll(){using var timer=new PeriodicTimer(TimeSpan.FromSeconds(30));try{while(await timer.WaitForNextTickAsync(stop.Token))await InvokeAsync(async()=>{await Refresh();StateHasChanged();});}catch(OperationCanceledException)when(stop.IsCancellationRequested){}}
+ public async ValueTask DisposeAsync(){Inbox.Changed-=Changed;await stop.CancelAsync();if(polling is not null)await polling;stop.Dispose();}
+}

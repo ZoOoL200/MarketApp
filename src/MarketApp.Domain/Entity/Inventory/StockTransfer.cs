@@ -7,6 +7,11 @@ public class StockTransfer
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    public Guid? FinanceReviewerId { get; set; }
+    public Guid? CentralReviewerId { get; set; }
+    public Guid? FinalLocationId { get; set; }
+    public Guid? ParentTransferId { get; set; }
+
     public string Number { get; set; } = string.Empty;
 
     public Guid SourceLocationId { get; set; }

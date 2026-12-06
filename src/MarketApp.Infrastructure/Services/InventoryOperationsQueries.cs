@@ -44,8 +44,8 @@ public sealed class InventoryOperationsQueries(AppDbContext db) : IInventoryOper
     }
     public async Task<BranchReportDto> ReportAsync(Guid branchId, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
     {
-        if (fromUtc.Kind != DateTimeKind.Utc || toUtc.Kind != DateTimeKind.Utc || fromUtc >= toUtc || toUtc - fromUtc > TimeSpan.FromDays(31))
-            throw new RequestException(400, "Use UTC dates (Z), fromUtc < toUtc, and a range of at most 31 days. The end is exclusive.");
+        if (fromUtc.Kind != DateTimeKind.Utc || toUtc.Kind != DateTimeKind.Utc || fromUtc >= toUtc || toUtc - fromUtc > TimeSpan.FromDays(366))
+            throw new RequestException(400, "Use UTC dates (Z), fromUtc < toUtc, and a range of at most 366 days. The end is exclusive.");
         await using var snapshot = await db.Database.BeginTransactionAsync(db.Database.IsNpgsql() ? System.Data.IsolationLevel.RepeatableRead : System.Data.IsolationLevel.Serializable, ct);
         var sales = db.SalesInvoices.AsNoTracking().Where(s => s.BranchId == branchId && s.SoldAtUtc >= fromUtc && s.SoldAtUtc < toUtc);
         var count = await sales.CountAsync(ct);

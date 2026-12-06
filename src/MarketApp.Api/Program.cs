@@ -116,10 +116,13 @@ app.UseCors("ManagerWeb");
 
 app.UseRateLimiter();
 
+app.UseMiddleware<SecurityAuditMiddleware>();
+
 app.UseAuthentication();
 
 app.UseMiddleware<IdentitySessionMiddleware>();
 
+app.UseMiddleware<OwnerObserverMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

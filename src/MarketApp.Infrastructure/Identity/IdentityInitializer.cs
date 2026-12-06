@@ -1,4 +1,4 @@
-﻿using MarketApp.Application.Common.Security;
+using MarketApp.Application.Common.Security;
 using MarketApp.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -185,6 +185,8 @@ public class IdentityInitializer
         string[] requiredRoles =
         [
             AppRoles.SystemAdmin,
+            AppRoles.FinanceManager,
+            AppRoles.SystemAuditor,
             AppRoles.Stakeholder,
             AppRoles.PurchasingManager,
             AppRoles.WarehouseOperator,

@@ -19,7 +19,7 @@ Use a local/disposable database and test accounts. Record the branch, product an
 | Change baseline after creating another transfer | Receipt preserves the newer baseline; minimum selling price unchanged |
 | Cancel draft | No stock movement |
 | Request return after shipping | No stock restored until the responsible source operator confirms physical return |
-| Manager sets minimum 150; sells 2 at 160 | Sale allowed; price below minimum rejected; stock drops by 2 |
+| Finance sets recommendation 150 with baseline 100; manager sells 2 at 160 | Sale allowed; below 150 warns; below 100 rejected; stock drops by 2 |
 | Change current prices after sale | Prior sale retains its recorded prices and profit |
 | Healthy return of 1 sold unit | Stock rises by 1; refund 160; profits reversed using original snapshots |
 | Excess quantity or damaged return | Rejected; no extra stock or profit change |

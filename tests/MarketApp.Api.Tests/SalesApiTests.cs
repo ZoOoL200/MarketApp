@@ -132,12 +132,20 @@ public sealed partial class SalesApiTests : IDisposable
             services.AddScoped<ISalesQueries, SalesQueries>();
             services.AddScoped<IInventoryOperationsService, InventoryOperationsService>();
             services.AddScoped<IAccountingQueries, AccountingQueries>();
+            services.AddScoped<ManagerLedgerService>();
+            services.AddScoped<ExchangeRateService>();
+            services.AddScoped<UsdPricingService>();
+            services.AddScoped<PurchaseCurrencyService>();
+            services.AddScoped<BulkPricingService>();
+            services.AddScoped<ProductReportService>();
+            services.AddScoped<SalesActivityReports>();
             services.AddScoped<IInventoryOperationsQueries, InventoryOperationsQueries>();
             services.AddScoped<IBranchAccessService, BranchAccessService>();
         }).Configure(app =>
         {
             app.UseExceptionHandler(); app.UseRouting(); app.UseCors("ManagerWeb"); app.UseRateLimiter(); app.UseAuthentication();
             app.UseWhen(context => context.Request.Headers.ContainsKey("Authorization"), branch => branch.UseMiddleware<IdentitySessionMiddleware>());
+            app.UseMiddleware<OwnerObserverMiddleware>();
             app.UseAuthorization();
             app.UseEndpoints(e => { e.MapControllers(); e.MapOpenApi().RequireAuthorization(); e.MapMarketHealth(); });
         })).Start();
@@ -160,8 +168,8 @@ public sealed partial class SalesApiTests : IDisposable
         db.Roles.AddRange(sellerRole, managerRole);
         db.UserRoles.AddRange(new() { UserId = _seller, RoleId = sellerRole.Id }, new() { UserId = _manager, RoleId = managerRole.Id });
         db.UserBranchAssignments.AddRange(new() { UserId = _seller, BranchId = _branch }, new() { UserId = _otherSeller, BranchId = _branch }, new() { UserId = _manager, BranchId = _branch });
-        db.StockBalances.Add(new() { ProductId = _product, InventoryLocationId = _location, Quantity = 10, AveragePurchaseUnitCost = 80 });
-        db.StockCostHistories.Add(new() { ProductId = _product, InventoryLocationId = _location, AveragePurchaseUnitCost = 80, QuantityAtChange = 10, Reason = "Test seed", EffectiveAtUtc = DateTime.UtcNow.AddDays(-1) });
+        db.StockBalances.Add(new() { ProductId = _product, InventoryLocationId = _location, Quantity = 10, AverageUnitCostUsd = 80 });
+        db.StockCostHistories.Add(new() { ProductId = _product, InventoryLocationId = _location, AverageUnitCostUsd = 80, QuantityAtChange = 10, Reason = "Test seed", EffectiveAtUtc = DateTime.UtcNow.AddDays(-1) });
         var price = new BranchProductPrice { BranchId = _branch, ProductId = _product, BaselineUnitPrice = 100,
             MinimumSellingPrice = 150, Revision = 1, BaselineRevision = 1 };
         db.BranchProductPrices.Add(price);
@@ -209,7 +217,9 @@ public sealed partial class SalesApiTests : IDisposable
     [InlineData(0, 170, HttpStatusCode.BadRequest)]
     [InlineData(-1, 170, HttpStatusCode.BadRequest)]
     [InlineData(1.0001, 170, HttpStatusCode.BadRequest)]
-    [InlineData(1, 149, HttpStatusCode.Conflict)]
+    [InlineData(1, 99.9999, HttpStatusCode.Conflict)]
+    [InlineData(1, 100, HttpStatusCode.Conflict)]
+    [InlineData(1, 149.9999, HttpStatusCode.Conflict)]
     [InlineData(11, 170, HttpStatusCode.Conflict)]
     public async Task Rejects_bad_sale_without_changing_stock(decimal quantity, decimal price, HttpStatusCode status)
     {
@@ -225,6 +235,19 @@ public sealed partial class SalesApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales", request)).StatusCode);
         Assert.Equal(10, await Stock());
         using var db = NewDb(); Assert.Empty(await db.SalesInvoices.ToListAsync());
+    }
+    [Theory]
+    [InlineData(150, false)]
+    [InlineData(175, false)]
+    public async Task Accepted_sale_keeps_its_original_price_snapshot(decimal price, bool warned)
+    {
+        var sale = await Post(Request(1, price));
+        Assert.Equal(warned, Assert.Single(sale.Lines).BelowRecommendedPrice);
+        Assert.Equal(9, await Stock());
+        await NewPrice(DateTime.UtcNow);
+        var saved = await _client.GetFromJsonAsync<SaleDto>(Base + "/sales/" + sale.Id);
+        Assert.Equal(warned, Assert.Single(saved!.Lines).BelowRecommendedPrice);
+        Assert.Equal(price, saved.Total);
     }
     [Fact]
     public async Task Can_sell_exactly_all_available_stock()
@@ -248,6 +271,9 @@ public sealed partial class SalesApiTests : IDisposable
     {
         var body = await _client.GetStringAsync(Base + "/catalog?search=SKU-1");
         Assert.Contains("SKU-1", body); Assert.DoesNotContain("baseline", body, StringComparison.OrdinalIgnoreCase);
+        var catalog = System.Text.Json.JsonSerializer.Deserialize<MarketApp.Application.Common.PagedResult<CatalogProductDto>>(
+            body, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Equal("Test", Assert.Single(catalog!.Items).CategoryName);
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync(Base + "/catalog/stock")).StatusCode);
     }
     private async Task<AuthResponseDto> Login()

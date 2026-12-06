@@ -1,6 +1,6 @@
 ﻿@page "/categories"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@attribute [Authorize(Roles = "Stakeholder")]
+@attribute [Authorize(Roles = "Stakeholder,PurchasingManager")]
 @implements IDisposable
 
 @using System.Net
@@ -33,50 +33,26 @@
                     class="market-button market-button-secondary"
                     disabled="@(_busy || EditorOpen)"
                     @onclick="RefreshAsync">
-                تحديث
+                <MarketIcon Name="exchange" /> تحديث
             </button>
 
-            <button type="button"
+            <AuthorizeView Roles="PurchasingManager"><button type="button"
                     class="market-button"
                     disabled="@(_busy || !_loaded || EditorOpen)"
                     @onclick="StartCreate">
-                إضافة تصنيف
-            </button>
+                <MarketIcon Name="plus" /> إضافة تصنيف
+            </button></AuthorizeView>
         </div>
     </header>
 
-    @if (_error is not null)
+    @if (!EditorOpen)
     {
-        <div class="categories-alert categories-alert-error"
-             role="alert">
-            @_error
-        </div>
-    }
-
-    @if (_success is not null)
-    {
-        <div class="categories-alert categories-alert-success"
-             role="status">
-            @_success
-        </div>
-    }
-
-    @if (_busy)
-    {
-        <p class="market-muted" role="status">
-            جارٍ تنفيذ الطلب...
-        </p>
+        <PortalMessages Error="@_error" Success="@_success" Busy="@_busy" />
     }
 
     @if (_showForm && _loaded)
     {
-        <section class="category-editor"
-                 aria-labelledby="category-editor-title">
-
-            <h2 id="category-editor-title">
-                @(_editingId.HasValue ? "تعديل التصنيف" : "إضافة تصنيف")
-            </h2>
-
+        <WorkspaceDialog Title="@(_editingId.HasValue ? "تعديل التصنيف" : "إضافة تصنيف")" Busy="@_busy" Error="@_error" OnClose="CancelDialog">
             <EditForm Model="@_model"
                       OnValidSubmit="SaveAsync"
                       @key="_model">
@@ -108,21 +84,18 @@
 
                         <button type="button"
                                 class="market-button market-button-secondary"
-                                @onclick="CloseEditor">
+                                @onclick="CancelDialog">
                             إلغاء
                         </button>
                     </div>
                 </fieldset>
             </EditForm>
-        </section>
+        </WorkspaceDialog>
     }
 
     @if (_deleteTarget is not null && _loaded)
     {
-        <section class="category-delete"
-                 aria-labelledby="category-delete-title">
-
-            <h2 id="category-delete-title">تأكيد حذف التصنيف</h2>
+        <WorkspaceDialog Title="تأكيد حذف التصنيف" Busy="@_busy" Error="@_error" OnClose="CancelDialog">
 
             <p>
                 هل تريد حذف التصنيف
@@ -145,11 +118,11 @@
                 <button type="button"
                         class="market-button market-button-secondary"
                         disabled="@_busy"
-                        @onclick="CloseEditor">
+                        @onclick="CancelDialog">
                     إلغاء
                 </button>
             </div>
-        </section>
+        </WorkspaceDialog>
     }
 
     @if (_loaded)
@@ -174,7 +147,7 @@
                     <thead>
                         <tr>
                             <th scope="col">اسم التصنيف</th>
-                            <th scope="col">الإجراءات</th>
+                            @if (_canManage) { <th scope="col">الإجراءات</th> }
                         </tr>
                     </thead>
 
@@ -183,13 +156,15 @@
                         {
                             <tr @key="category.Id">
                                 <td><bdi>@category.Name</bdi></td>
+                                @if (_canManage)
+                                {
                                 <td>
                                     <div class="categories-actions">
                                         <button type="button"
                                                 class="market-button market-button-secondary"
                                                 disabled="@(_busy || EditorOpen)"
                                                 @onclick="() => StartEdit(category)">
-                                            تعديل
+                                            <MarketIcon Name="edit" /> تعديل
                                         </button>
 
                                         <button type="button"
@@ -200,6 +175,7 @@
                                         </button>
                                     </div>
                                 </td>
+                                }
                             </tr>
                         }
                     </tbody>
@@ -230,6 +206,7 @@
     private Guid? _editingId;
     private CategoryDetails? _deleteTarget;
 
+    private bool _canManage;
     private bool _busy;
     private bool _loaded;
     private bool _showForm;
@@ -240,6 +217,7 @@
     {
         var state = await AuthenticationState.GetAuthenticationStateAsync();
 
+        _canManage = state.User.IsInRole("PurchasingManager");
         _sessionKey = state.User
             .FindFirst(WebSessionStore.ClaimType)?.Value;
 
@@ -338,6 +316,13 @@
 
         ClearMessages();
         _deleteTarget = category;
+    }
+
+    private void CancelDialog()
+    {
+        if (_busy) return;
+        ClearMessages();
+        CloseEditor();
     }
 
     private void CloseEditor()

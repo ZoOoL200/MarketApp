@@ -1,0 +1,18 @@
+<Window x:Class="MarketApp.Cashier.ServerWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="إعداد خادم الكاشير" Width="470" SizeToContent="Height" ResizeMode="NoResize"
+ FlowDirection="RightToLeft" FontFamily="Segoe UI" WindowStartupLocation="CenterOwner"
+ Background="{DynamicResource CardBrush}" Foreground="{DynamicResource InkBrush}">
+ <StackPanel Margin="22">
+  <Label Target="{Binding ElementName=Address}" Padding="0" Foreground="{DynamicResource InkBrush}" Content="عنوان خادم المبيعات (API)" FontWeight="SemiBold"/>
+  <TextBox x:Name="Address" FlowDirection="LeftToRight" Margin="0,8" Padding="8" MaxLength="2048"/>
+  <TextBlock Text="أدخل عنوان الخادم الذي يستضيف MarketApp قبل ‎/api‎." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+  <TextBlock x:Name="Error" Foreground="{DynamicResource ErrorBrush}" Margin="0,6" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+  <StackPanel Orientation="Horizontal">
+   <Button Content="حفظ الخادم" Click="SaveClick" IsDefault="True" Padding="12,5"/>
+   <Button Content="الخادم المحلي" Click="LocalClick" Margin="6,0" Padding="12,5"/>
+   <Button Content="إلغاء" IsCancel="True" Padding="12,5"/>
+  </StackPanel>
+ </StackPanel>
+</Window>

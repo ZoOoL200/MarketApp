@@ -1,0 +1,82 @@
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Sales
+@using MarketApp.Application.DTOs.Branches
+
+<section class="workspace-section" aria-labelledby="overview-title" aria-busy="@(Busy ? "true" : "false")">
+    <div class="workspace-section-heading">
+        <div><h2 id="overview-title">@(HasRole("Stakeholder") ? "ملخص أرباح المالك" : "ملخص أداء الفرع")</h2><p>الشهر الحالي حتى وقت التحديث · التوقيت العالمي UTC</p></div>
+        <div class="workspace-overview-actions">
+            @if (branches.Count > 0)
+            {
+                <label class="workspace-sr-only" for="overview-branch">الفرع</label>
+                <select id="overview-branch" class="market-input" @bind="branchId" @bind:after="Refresh" disabled="@Busy">
+                    @if(HasRole("Stakeholder")){<option value="@Guid.Empty">جميع الفروع</option>}
+                    @foreach (var branch in branches) { <option value="@branch.Id">@branch.Name</option> }
+                </select>
+            }
+            <button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh">تحديث</button>
+            @if (!HasRole("Stakeholder")){            <a class="workspace-text-link" href="@($"/sales-reports?branch={branchId}")">تقرير المبيعات <MarketIcon Name="calendar" /></a> <a class="workspace-text-link" href="/reports">التقرير التفصيلي <MarketIcon Name="arrow" /></a>}
+        </div>
+    </div>
+    @if (Busy)
+    {
+        <div class="workspace-loading" role="status"><span class="workspace-spinner" aria-hidden="true"></span>جارٍ تحميل ملخص الأعمال…</div>
+    }
+    else if (Error is not null)
+    {
+        <div class="categories-alert categories-alert-error" role="alert">تعذر تحميل الملخص. اضغط على تحديث لإعادة المحاولة.</div>
+    }
+    else if (owner is not null)
+    {
+        <article class="workspace-metric workspace-metric-primary"><MarketIcon Name="chart"/><p>هامش المالك الأساسي من المبيعات بعد المرتجعات</p>
+            <strong dir="ltr">@Amount(owner.GrossProfit)</strong><small>جنيه سوداني · @(branchId==Guid.Empty?"جميع الفروع":branches.FirstOrDefault(b=>b.Id==branchId)?.Name)</small>
+        </article>
+        @if(!owner.IsComplete){<p role="status">الربح غير مكتمل حتى يستكمل مسؤول المالية التكلفة.</p>}
+    }
+    else if (report is not null)
+    {
+        <div class="workspace-metrics">
+            <article class="workspace-metric workspace-metric-primary"><MarketIcon Name="chart" /><p>صافي ربح الفرع</p><strong dir="ltr">@Amount(report.NetProfit)</strong><small>بعد مصروفات الفرع</small></article>
+            <article class="workspace-metric"><MarketIcon Name="cart" /><p>صافي المبيعات</p><strong dir="ltr">@Amount(report.NetRevenue)</strong><small>بعد خصم المرتجعات</small></article>
+            <article class="workspace-metric"><MarketIcon Name="tag" /><p>الربح قبل المصروفات</p><strong dir="ltr">@Amount(report.GrossProfit)</strong><small>سعر البيع − سعر الأساس</small></article>
+            <article class="workspace-metric"><MarketIcon Name="wallet" /><p>مصروفات الفرع</p><strong dir="ltr">@Amount(report.ExpensesTotal)</strong><small>رواتب ومصروفات تشغيلية</small></article>
+        </div>
+    }
+    else { <p class="workspace-empty">لا يوجد فرع متاح لعرض ملخصه.</p> }
+    @if (!Busy && Error is null && loadedAt is not null)
+    {
+        <p class="workspace-updated">من <bdi>@from.ToString("yyyy-MM-dd")</bdi> إلى <bdi>@loadedAt.Value.ToString("yyyy-MM-dd HH:mm") UTC</bdi> · القيم بوحدة العملة المستخدمة في سجلاتك.</p>
+    }
+</section>
+@code {
+    private List<BranchDto> branches = [];
+    private Guid branchId;
+    private OwnerSummaryDto? owner;
+    private BranchReportDto? report;
+    private DateTime from;
+    private DateTime? loadedAt;
+    protected override async Task LoadAsync()
+    {
+        if (!HasRole("Stakeholder") && !HasRole("BranchManager")) return;
+        {
+            branches = await Api.AllAsync<BranchDto>(SessionKey, HasRole("Stakeholder")?"api/branches":"api/branches?IsActive=true", Lifetime.Token);
+            if (!HasRole("Stakeholder") && !branches.Any(b => b.Id == branchId))
+                branchId = branches.FirstOrDefault()?.Id ?? Guid.Empty;
+        }
+        await LoadReport();
+    }
+    private Task Refresh() => RunAsync(LoadAsync);
+    private async Task LoadReport()
+    {
+        owner = null; report = null; loadedAt = null;
+        if (!HasRole("Stakeholder") && !HasRole("BranchManager")) return;
+        var until = DateTime.UtcNow;
+        from = new DateTime(until.Year, until.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var query = $"fromUtc={Uri.EscapeDataString(from.ToString("O"))}&toUtc={Uri.EscapeDataString(until.ToString("O"))}";
+        if (HasRole("Stakeholder"))
+            owner = await Api.GetAsync<OwnerSummaryDto>(SessionKey, $"api/owner/profit-summary?{query}"+(branchId==Guid.Empty?"":$"&branchId={branchId}"), Lifetime.Token);
+        else if (branches.Any(b => b.Id == branchId))
+            report = await Api.GetAsync<BranchReportDto>(SessionKey, $"api/branches/{branchId}/reports/profit?{query}", Lifetime.Token);
+        loadedAt = until;
+    }
+}

@@ -4,7 +4,12 @@ namespace MarketApp.Domain.Entity.Inventory;
 
 public class StockTransferLine
 {
-    public decimal? PurchaseUnitCostSnapshot { get; set; }
+    public decimal? MinimumUsd { get; set; }
+    public decimal? SuggestedUsd { get; set; }
+    public int? ReviewedPriceRevision { get; set; }
+    public decimal? BaselineUsd { get; set; }
+    public Guid? ExchangeRateId { get; set; }
+    public decimal? UnitCostUsdSnapshot { get; set; }
 
     public Guid Id { get; set; } = Guid.NewGuid();
 

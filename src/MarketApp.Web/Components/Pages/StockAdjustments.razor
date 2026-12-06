@@ -6,9 +6,15 @@
 @using MarketApp.Application.DTOs.Sales
 @attribute [Authorize(Roles="Stakeholder,WarehouseOperator,BranchManager")]
 <PageTitle>تسويات المخزون | ماركت</PageTitle><h1>تسويات المخزون</h1><p>استخدم التسوية لفروق الجرد فقط. استخدم فواتير الشراء والتحويل والبيع للحركات المعتادة.</p><PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
-<fieldset class="purchase-panel" disabled="@(Busy||pending is not null)"><label>الموقع <select @bind="model.InventoryLocationId"><option value="@Guid.Empty">اختر الموقع</option>@foreach(var l in locations){<option value="@l.Id">@l.Name</option>}</select></label><ProductPicker Selected="id=>model.ProductId=id"/><EditForm Model="model" OnValidSubmit="Save"><DataAnnotationsValidator/><ValidationSummary/><label>فرق الكمية (+ إضافة، − خصم) <InputNumber @bind-Value="model.QuantityChange" step="0.001"/></label><label>سبب التسوية <InputText @bind-Value="model.Reason" maxlength="1000"/></label><button type="submit" class="market-button">تأكيد التسوية</button></EditForm></fieldset>
+@if(HasRole("WarehouseOperator") || (HasRole("BranchManager") && HasRole("FinanceManager")))
+{
+<details class="ux-expand" @key="model.ClientAdjustmentId">
+<summary><MarketIcon Name="sliders" /> تسوية مخزون جديدة</summary>
+<fieldset class="purchase-panel" disabled="@(Busy||pending is not null)"><label>الموقع <select @bind="model.InventoryLocationId"><option value="@Guid.Empty">اختر الموقع</option>@foreach(var l in locations.Where(x=>x.BranchId==null || HasRole("FinanceManager"))){<option value="@l.Id">@l.Name</option>}</select></label><ProductPicker Selected="id=>model.ProductId=id"/><EditForm Model="model" OnValidSubmit="Save"><DataAnnotationsValidator/><ValidationSummary/><label>فرق الكمية (+ إضافة، − خصم) <DecimalInput TValue="decimal" @bind-Value="model.QuantityChange" step="0.001"/></label><label>سبب التسوية <InputText @bind-Value="model.Reason" maxlength="1000"/></label><button type="submit" class="market-button">تأكيد التسوية</button></EditForm></fieldset>
+</details>
+}
 @if(pending is not null){<button class="market-button" disabled="@Busy" @onclick="Save">إعادة إرسال نفس التسوية</button>}
-@if(data is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>التاريخ</th><th>الموقع</th><th>المنتج</th><th>التغير</th><th>السبب</th></tr></thead><tbody>@foreach(var x in data.Items){<tr><td>@Date(x.CreatedAtUtc)</td><td>@locations.FirstOrDefault(l=>l.Id==x.InventoryLocationId)?.Name</td><td>@ProductName(x.ProductId)</td><td>@x.QuantityChange</td><td>@x.Reason</td></tr>}</tbody></table></div><PortalPager Page="@(page)" Total="@data.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
+@if(data is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>التاريخ</th><th>الموقع</th><th>المنتج</th><th>التغير</th><th>السبب</th></tr></thead><tbody>@foreach(var x in data.Items){<tr><td>@Date(x.CreatedAtUtc)</td><td>@locations.FirstOrDefault(l=>l.Id==x.InventoryLocationId)?.Name</td><td>@ProductName(x.ProductId)</td><td>@(x.QuantityChange.ToString("N2"))</td><td>@x.Reason</td></tr>}</tbody></table></div><PortalPager Page="@(page)" Total="@data.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
 @code{
 List<InventoryLocationDto> locations=[];CreateAdjustmentDto model=new(){ClientAdjustmentId=Guid.NewGuid()};CreateAdjustmentDto? pending;PagedResult<AdjustmentDto>? data;int page=1;
 protected override async Task LoadAsync(){locations=await Api.AllAsync<InventoryLocationDto>(SessionKey,"api/inventory-locations",Lifetime.Token);await Read();}

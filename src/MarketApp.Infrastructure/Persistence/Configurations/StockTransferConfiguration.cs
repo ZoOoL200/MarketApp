@@ -61,6 +61,7 @@ public class StockTransferConfiguration
                 ")");
         });
 
+        builder.HasIndex(t => t.ParentTransferId).IsUnique();
         builder.HasKey(t => t.Id);
 
         builder.Property(t => t.Number)

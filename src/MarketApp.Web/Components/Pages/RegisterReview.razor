@@ -1,0 +1,82 @@
+@page "/sales/register-review"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using System.Text.Json
+@using MarketApp.Application.DTOs.InventoryLocations
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Sales
+@attribute [Authorize(Roles="FinanceManager")]
+
+<PageTitle>مراجعة بيع دون اتصال | ماركت</PageTitle>
+<h1>مراجعة بيع الكاشير دون اتصال</h1>
+<a href="/sales">المبيعات والمرتجعات</a>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+<fieldset class="purchase-panel" disabled="@Busy">
+    <label>ملف الفاتورة المصدّر من الكاشير <InputFile accept=".json" OnChange="ReadFile"/></label>
+    @if (file is not null)
+    {
+        <h2 data-focus-on-open>إيصال <bdi>@file.ReceiptNumber</bdi></h2>
+        <p>@branchName · البائع في الملف: @file.SellerName · @Date(file.Request.Submission.SoldAtUtc)</p>
+        <div class="purchase-table-wrap"><table class="purchase-table">
+            <thead><tr><th>الصنف</th><th>موقع الصرف</th><th>الكمية</th><th>سعر الوحدة · ج.س</th></tr></thead>
+            <tbody>
+                @foreach (var line in file.Request.Submission.Sale.Lines)
+                {
+                    var locationId = line.SourceLocationId ?? file.Request.Submission.Sale.InventoryLocationId;
+                    <tr><td>@ProductName(line.ProductId)</td><td>@locations[locationId]</td><td>@(line.Quantity.ToString("N2"))</td><td>@Amount(line.SellingUnitPrice)</td></tr>
+                }
+            </tbody>
+        </table></div>
+        <p>الإجمالي <strong>@Amount(file.Request.Submission.Sale.Lines.Sum(l => l.Quantity * l.SellingUnitPrice)) ج.س</strong></p>
+        <button class="market-button" @onclick="Approve">اعتماد الفاتورة وترحيلها</button>
+    }
+</fieldset>
+
+@code {
+    private RegisterReviewFile? file;
+    private List<BranchDto> branches = [];
+    private string? branchName;
+    private Dictionary<Guid, string> locations = [];
+
+    protected override async Task LoadAsync() =>
+        branches = await Api.AllAsync<BranchDto>(SessionKey, "api/finance/branch-choices", Lifetime.Token);
+
+    private Task ReadFile(InputFileChangeEventArgs args) => RunAsync(async () =>
+    {
+        file = null;
+        if (args.File.Size > 256 * 1024) { Error = "حجم الملف يتجاوز 256 كيلوبايت."; return; }
+        RegisterReviewFile? loaded;
+        try
+        {
+            await using var stream = args.File.OpenReadStream(256 * 1024, Lifetime.Token);
+            loaded = await JsonSerializer.DeserializeAsync<RegisterReviewFile>(stream, cancellationToken: Lifetime.Token);
+        }
+        catch (Exception ex) when (ex is JsonException or System.IO.IOException)
+        { Error = "تعذرت قراءة الملف. اختر ملف المراجعة المصدّر من الكاشير."; return; }
+        var sale = loaded?.Request?.Submission?.Sale;
+        if (loaded == null || sale?.Lines is not { Count: > 0 and <= 100 } ||
+            loaded.Request.OriginalSellerUserId == Guid.Empty || loaded.Request.Submission.SoldAtUtc.Kind != DateTimeKind.Utc ||
+            string.IsNullOrWhiteSpace(loaded.ReceiptNumber) || sale.ClientSaleId == Guid.Empty ||
+            sale.Lines.Any(l => l == null || l.Quantity is <= 0 or > 1000000 || l.SellingUnitPrice is < 0 or > 1000000000))
+        { Error = "الملف غير مكتمل. صدّره من قائمة الفواتير المعلّقة."; return; }
+        branchName = branches.FirstOrDefault(b => b.Id == loaded.BranchId)?.Name;
+        if (branchName == null) { Error = "الفرع غير متاح للمراجعة."; return; }
+        var sites = await Api.AllAsync<InventoryLocationDto>(SessionKey, "api/finance/location-choices", Lifetime.Token);
+        locations = sites.Where(s => s.BranchId == loaded.BranchId && s.IsActive).ToDictionary(s => s.Id, s => s.Name);
+        if (!locations.ContainsKey(sale.InventoryLocationId) ||
+            sale.Lines.Any(l => !locations.ContainsKey(l.SourceLocationId ?? sale.InventoryLocationId)))
+        { Error = "موقع الصرف غير نشط أو خارج الفرع."; return; }
+        await ReadProductNames(sale.Lines.Select(l => l.ProductId));
+        file = loaded;
+    });
+
+    private Task Approve() => RunAsync(async () =>
+    {
+        if (file == null) return;
+        var sale = await Api.PostAsync<SaleDto>(SessionKey, $"api/branches/{file.BranchId}/sales/reconcile",
+            file.Request, Lifetime.Token);
+        if (sale == null) { Error = "تعذر تأكيد الترحيل. أعد إرسال نفس الملف."; return; }
+        file = null;
+        Success = $"اعتُمدت الفاتورة {sale.Number}. اضغط «مزامنة الآن» في الكاشير لتحديث حالتها.";
+    });
+}

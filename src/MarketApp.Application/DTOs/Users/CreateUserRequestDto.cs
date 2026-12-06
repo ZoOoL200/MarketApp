@@ -23,7 +23,7 @@ public class CreateUserRequestDto : IValidatableObject
     public string Password { get; set; } = string.Empty;
 
     // Preferred format for new clients.
-    [MaxLength(4)]
+    [MaxLength(6)]
     public List<string>? Roles { get; set; }
 
     // Compatibility with existing clients and HTTP tests.
@@ -61,21 +61,23 @@ public class CreateUserRequestDto : IValidatableObject
 
         var requestedRoles = GetRequestedRoles();
 
-        if (requestedRoles.Length is < 1 or > 4)
+        if (requestedRoles.Length is < 1 or > 6)
         {
             yield return new ValidationResult(
-                "Choose between one and four staff roles.",
+                "Choose between one and six staff roles.",
                 [nameof(Roles), nameof(Role)]);
         }
 
         if (requestedRoles.Any(role =>
+                role != AppRoles.FinanceManager &&
+                role != AppRoles.SystemAuditor &&
                 role != AppRoles.PurchasingManager &&
                 role != AppRoles.WarehouseOperator &&
                 role != AppRoles.BranchManager &&
                 role != AppRoles.Seller))
         {
             yield return new ValidationResult(
-                "Allowed staff roles are PurchasingManager, "
+                "Allowed staff roles are FinanceManager, SystemAuditor, PurchasingManager, "
                 + "WarehouseOperator, BranchManager, and Seller.",
                 [nameof(Roles), nameof(Role)]);
         }

@@ -230,26 +230,26 @@ public class TransferReceiptPricingTests
     {
         var f = await Fixture.Create();
         var source = f.Work.Repo<StockBalance>().Items.Single(b => b.InventoryLocationId == f.Source.Id);
-        source.AveragePurchaseUnitCost = 80; f.DestinationBalance.AveragePurchaseUnitCost = 100;
+        source.AverageUnitCostUsd = 80; f.DestinationBalance.AverageUnitCostUsd = 100;
         var transfer = await f.Dispatch(110);
-        Assert.Equal(80, transfer.Lines.Single().PurchaseUnitCostSnapshot);
+        Assert.Equal(80, transfer.Lines.Single().UnitCostUsdSnapshot);
         // Later receipt at source changes source average, not the cost already in transit.
         await StockCostAccounting.ReceiveAsync(f.Work, source, 5, 120, "Later purchase", default);
-        Assert.Equal(82, source.AveragePurchaseUnitCost);
+        Assert.Equal(82, source.AverageUnitCostUsd);
         if (returned)
         {
             await f.Transfers.RequestReturnAsync(transfer.Id, new() { Reason = "Shipment cancelled" });
             Assert.Equal(100, source.Quantity); // Goods are still on their way back.
             var result = await f.Transfers.ConfirmReturnAsync(transfer.Id);
             Assert.Equal(StockTransferResultStatus.Success, result.Status);
-            Assert.Equal(105, source.Quantity); Assert.Equal(81.904762m, source.AveragePurchaseUnitCost);
+            Assert.Equal(105, source.Quantity); Assert.Equal(81.904762m, source.AverageUnitCostUsd);
             await f.Transfers.ConfirmReturnAsync(transfer.Id); Assert.Equal(105, source.Quantity);
         }
         else
         {
             var result = await f.Transfers.ReceiveAsync(transfer.Id, f.Actor);
             Assert.Equal(StockTransferResultStatus.Success, result.Status);
-            Assert.Equal(15, f.DestinationBalance.Quantity); Assert.Equal(93.333333m, f.DestinationBalance.AveragePurchaseUnitCost);
+            Assert.Equal(15, f.DestinationBalance.Quantity); Assert.Equal(93.333333m, f.DestinationBalance.AverageUnitCostUsd);
             await f.Transfers.ReceiveAsync(transfer.Id, f.Actor); Assert.Equal(15, f.DestinationBalance.Quantity);
         }
     }
@@ -258,13 +258,13 @@ public class TransferReceiptPricingTests
     public async Task Empty_stock_receipt_resets_old_average_and_rounds_cost_once()
     {
         var work = new FakeUnitOfWork();
-        var balance = new StockBalance { Quantity = 0, AveragePurchaseUnitCost = 80 };
+        var balance = new StockBalance { Quantity = 0, AverageUnitCostUsd = 80 };
         await StockCostAccounting.ReceiveAsync(work, balance, 3, 100m / 3, "New receipt", default);
-        Assert.Equal(33.333333m, balance.AveragePurchaseUnitCost);
+        Assert.Equal(33.333333m, balance.AverageUnitCostUsd);
         Assert.Equal(3, balance.Quantity);
-        Assert.Equal(33.333333m, work.Repo<StockCostHistory>().Items.Single().AveragePurchaseUnitCost);
+        Assert.Equal(33.333333m, work.Repo<StockCostHistory>().Items.Single().AverageUnitCostUsd);
         await StockCostAccounting.ReceiveAsync(work, balance, 1, null, "Unknown legacy return", default);
-        Assert.Null(balance.AveragePurchaseUnitCost); // Never pretend unknown cost is zero.
+        Assert.Null(balance.AverageUnitCostUsd); // Never pretend unknown cost is zero.
     }
 
     private sealed class Fixture
@@ -335,6 +335,9 @@ public class TransferReceiptPricingTests
             var created = await Transfers.CreateAsync(Request(value, lines));
             Assert.Equal(StockTransferResultStatus.Success, created.Status);
             var transfer = Work.Repo<StockTransfer>().Items.Single(t => t.Id == created.Transfer!.Id);
+            // Historical shipments carry the old local-only price contract.
+            transfer.FinanceReviewerId = Actor;
+            foreach(var line in transfer.Lines) line.BaselineUnitPrice=value;
             var shipped = await Transfers.ShipAsync(transfer.Id);
             Assert.Equal(StockTransferResultStatus.Success, shipped.Status);
             Assert.Empty(ReceiptHistory);

@@ -12,6 +12,9 @@ public sealed class CreateSaleDto
 }
 public sealed class CreateSaleLineDto
 {
+    // Keep hashes compatible with pending invoices from single-location clients.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SourceLocationId { get; set; }
     public Guid ProductId { get; set; }
     [Range(typeof(decimal), "0.001", "1000000")] public decimal Quantity { get; set; }
     [Range(typeof(decimal), "0", "1000000000")] public decimal SellingUnitPrice { get; set; }
@@ -27,6 +30,9 @@ public sealed class PageQuery
 public record SaleLineDto(Guid Id, Guid ProductId, string ProductName, string Sku,
     decimal Quantity, decimal SellingUnitPrice, decimal Total)
 {
+    public Guid SourceLocationId { get; init; }
+    public string SourceLocationName { get; init; } = "";
+    public bool BelowRecommendedPrice { get; init; }
     public decimal ReturnedQuantity { get; init; }
 }
 public record SaleDto(Guid Id, string Number, Guid ClientSaleId, Guid BranchId,
@@ -37,9 +43,14 @@ public record SaleDto(Guid Id, string Number, Guid ClientSaleId, Guid BranchId,
     public Guid? ReconciledByUserId { get; init; }
     public DateTime? ReconciledAtUtc { get; init; }
 }
+public record RegisterSaleDto(string Number, DateTime SoldAtUtc, decimal Total, bool IsOffline);
 public record PostedSaleDto(bool AlreadyProcessed, SaleDto Sale);
 public record CatalogProductDto(Guid Id, string Name, string Sku,
-    decimal? MinimumSellingPrice, int PriceRevision, IReadOnlyList<ProductPhotoDto> Photos);
+    decimal? MinimumSellingPrice, int PriceRevision, IReadOnlyList<ProductPhotoDto> Photos)
+{
+    public decimal? SuggestedSellingPrice { get; init; }
+    public string? CategoryName { get; init; }
+}
 public record CatalogStockDto(Guid ProductId, Guid InventoryLocationId, decimal Quantity);
 
 public record CatalogLocationDto(Guid Id, string Name, string Code);

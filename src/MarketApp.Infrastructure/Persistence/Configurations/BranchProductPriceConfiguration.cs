@@ -9,6 +9,7 @@ public class BranchProductPriceConfiguration
 {
     public void Configure(EntityTypeBuilder<BranchProductPrice> builder)
     {
+        builder.Property(x => x.SuggestedUsd).HasPrecision(24, 12);
         builder.ToTable("BranchProductPrices", table =>
         {
             table.HasCheckConstraint(
@@ -23,8 +24,7 @@ public class BranchProductPriceConfiguration
 
             table.HasCheckConstraint(
                 "CK_BranchProductPrices_HasPrice",
-                "\"BaselineUnitPrice\" IS NOT NULL OR " +
-                "\"MinimumSellingPrice\" IS NOT NULL");
+                "\"BaselineUnitPrice\" IS NOT NULL OR \"MinimumSellingPrice\" IS NOT NULL OR \"BaselineUsd\" IS NOT NULL");
 
             table.HasCheckConstraint(
                 "CK_BranchProductPrices_Revision",
@@ -32,10 +32,7 @@ public class BranchProductPriceConfiguration
 
             table.HasCheckConstraint(
                 "CK_BranchProductPrices_BaselineRevision",
-                "\"BaselineRevision\" >= 0 AND " +
-                "\"BaselineRevision\" <= \"Revision\" AND " +
-                "((\"BaselineUnitPrice\" IS NULL AND \"BaselineRevision\" = 0) OR " +
-                "(\"BaselineUnitPrice\" IS NOT NULL AND \"BaselineRevision\" > 0))");
+                "\"BaselineRevision\" >= 0 AND \"BaselineRevision\" <= \"Revision\" AND ((\"BaselineUnitPrice\" IS NULL AND \"BaselineUsd\" IS NULL AND \"BaselineRevision\" = 0) OR ((\"BaselineUnitPrice\" IS NOT NULL OR \"BaselineUsd\" IS NOT NULL) AND \"BaselineRevision\" > 0))");
         });
 
         builder.HasKey(p => p.Id);

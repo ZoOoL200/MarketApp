@@ -82,7 +82,16 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 validationError);
         }
 
+        var currency = request.InputCurrency;
+        var currencyPerUsd = currency == PurchaseCurrency.Usd ? 1m : request.CurrencyPerUsd!.Value;
+        if (request.Lines.Any(l => ToUsd(l.UnitCost, currencyPerUsd) is null))
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "سعر الوحدة أصغر من دقة الدولار المدعومة بعد التحويل.");
+
+        await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+        if (request.InvoiceDate > today)
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً.");
         var id = Guid.NewGuid();
 
         var invoice = new PurchaseInvoice
@@ -95,6 +104,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             SupplierInvoiceNumber =
                 NormalizeOptional(request.SupplierInvoiceNumber),
             Notes = NormalizeOptional(request.Notes),
+            Currency = currency,
+            CurrencyPerUsd = currencyPerUsd,
             Status = PurchaseInvoiceStatus.Draft,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -110,7 +121,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 LineNumber = index + 1,
                 ProductId = line.ProductId,
                 Quantity = line.Quantity,
-                UnitCost = line.UnitCost
+                UnitPrice = line.UnitCost,
+                UnitCostUsd = ToUsd(line.UnitCost, currencyPerUsd)!.Value
             });
         }
 
@@ -123,11 +135,15 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             return referenceError;
         }
 
+        if (!await _unitOfWork.PurchaseCurrencies.AnyAsync(c => c.Code == currency && c.IsActive, cancellationToken))
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "عملة الفاتورة غير موجودة في قائمة عملات الشراء أو موقوفة.");
+
         await _unitOfWork.PurchaseInvoices.AddAsync(
             invoice,
             cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new(
             PurchaseInvoiceResultStatus.Success,
@@ -162,16 +178,21 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
     public async Task<PurchaseInvoiceResult> PostAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(i => i.Id == id, includes: [i => i.Lines], trackChanges: true, cancellationToken: cancellationToken);
         if (invoice is null) return Failure(PurchaseInvoiceResultStatus.NotFound, "Purchase invoice was not found.");
         if (invoice.Status is PurchaseInvoiceStatus.Posted or PurchaseInvoiceStatus.Received) return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
         if (invoice.Status != PurchaseInvoiceStatus.Draft || invoice.Lines.Count == 0) return Failure(PurchaseInvoiceResultStatus.Conflict, "Only nonempty drafts may be submitted.");
+        if (invoice.FinanceApproved != true)
+            return Failure(PurchaseInvoiceResultStatus.Conflict, invoice.FinanceApproved == false
+                ? "أعادت المالية هذه الفاتورة. سجّل فاتورة مصححة بعد مراجعة السبب." : "تنتظر الفاتورة موافقة مسؤول المالية.");
         var error = await ValidateReferencesAsync(invoice, cancellationToken);
         if (error is not null) return error;
         invoice.Status = PurchaseInvoiceStatus.Posted;
         invoice.PostedAtUtc = DateTime.UtcNow;
         invoice.UpdatedAtUtc = invoice.PostedAtUtc.Value;
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
     }
 
@@ -179,6 +200,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         Guid id, Guid actorUserId,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(
             predicate: i => i.Id == id,
             includes: [i => i.Lines],
@@ -263,8 +285,9 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                     balance,
                     cancellationToken);
             }
+            // BR-FIN-01: inventory cost enters in USD at the invoice's own rate.
             await StockCostAccounting.ReceiveAsync(_unitOfWork, balance, receivedQuantity,
-                group.Sum(l => l.Quantity * l.UnitCost) / receivedQuantity,
+                group.Sum(l => l.Quantity * l.UnitCostUsd) / receivedQuantity,
                 $"Purchase receipt {invoice.Number}", cancellationToken);
         }
 
@@ -297,6 +320,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
         // Save the invoice, balances, and movements together.
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new(
             PurchaseInvoiceResultStatus.Success,
@@ -411,6 +435,13 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         return null;
     }
 
+    // Converts an invoice-currency amount to USD; null when it would round to zero.
+    internal static decimal? ToUsd(decimal amount, decimal currencyPerUsd)
+    {
+        var usd = decimal.Round(amount / currencyPerUsd, 6, MidpointRounding.AwayFromZero);
+        return amount > 0 && usd == 0 ? null : usd;
+    }
+
     private static PurchaseInvoiceDto ToDto(PurchaseInvoice invoice)
     {
         var lines = invoice.Lines
@@ -420,8 +451,12 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 l.LineNumber,
                 l.ProductId,
                 l.Quantity,
-                l.UnitCost,
-                l.Quantity * l.UnitCost))
+                l.UnitPrice,
+                l.Quantity * l.UnitPrice)
+            {
+                UnitCostUsd = l.UnitCostUsd,
+                LineAmountUsd = decimal.Round(l.Quantity * l.UnitCostUsd, 6, MidpointRounding.AwayFromZero)
+            })
             .ToList();
 
         return new PurchaseInvoiceDto(
@@ -436,7 +471,10 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             invoice.CreatedAtUtc,
             invoice.PostedAtUtc,
             lines.Sum(l => l.LineAmount),
-            lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId };
+            lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId,
+            FinanceApproved = invoice.FinanceApproved, FinanceReviewReason = invoice.FinanceReviewReason,
+            Currency = invoice.Currency, CurrencyPerUsd = invoice.CurrencyPerUsd,
+            TotalUsd = lines.Sum(l => l.LineAmountUsd) };
     }
 
     private static PurchaseInvoiceResult Failure(

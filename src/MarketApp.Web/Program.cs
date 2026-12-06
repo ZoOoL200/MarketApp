@@ -174,6 +174,7 @@ builder.Services
     })
     .RedactLoggedHeaders(new[] { "Authorization" });
 
+builder.Services.AddScoped<InboxChanges>();
 builder.Services.AddHttpClient<PortalApiClient>(client=>{client.BaseAddress=apiUri;client.Timeout=TimeSpan.FromSeconds(90);client.MaxResponseContentBufferSize=4*1024*1024;}).RedactLoggedHeaders(new[]{"Authorization"});
 var app = builder.Build();
 app.UseForwardedHeaders();
@@ -192,6 +193,7 @@ app.UseHttpsRedirection();
 app.UseRouting();
 
 app.UseAuthentication();
+app.Use(async (ctx,next)=>{ctx.User=MarketApp.Application.Common.Security.OwnerAccess.Effective(ctx.User);await next();});
 app.UseAuthorization();
 
 app.UseAntiforgery();

@@ -11,6 +11,10 @@ public class SalesInvoice
     public DateTime? ReconciledAtUtc { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Number { get; set; } = "";
+    public DateOnly? ReceiptDay { get; set; }
+    public long? ReceiptSequence { get; set; }
+    public string? ReceiptBranchCode { get; set; }
+    public string? OfflineReference { get; set; }
     public Guid ClientSaleId { get; set; }
     public string RequestHash { get; set; } = "";
     public Guid BranchId { get; set; }

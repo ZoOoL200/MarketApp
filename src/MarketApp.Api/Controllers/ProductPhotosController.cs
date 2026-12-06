@@ -71,7 +71,7 @@ public class ProductPhotosController(
         StatusCodes.Status201Created)]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.Stakeholder)]
+        Roles = AppRoles.PurchasingManager)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ProductPhotoLimits.MaximumRequestBytes)]
     [RequestFormLimits(
@@ -129,7 +129,7 @@ public class ProductPhotosController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.Stakeholder)]
+        Roles = AppRoles.PurchasingManager)]
     public async Task<IActionResult> SetOrder(
         Guid productId,
         Guid photoId,
@@ -149,7 +149,7 @@ public class ProductPhotosController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Authorize(
         Policy = "AuthenticatedUser",
-        Roles = AppRoles.Stakeholder)]
+        Roles = AppRoles.PurchasingManager)]
     public async Task<IActionResult> Delete(
         Guid productId,
         Guid photoId,

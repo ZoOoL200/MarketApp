@@ -1,0 +1,22 @@
+<dialog class="ux-dialog @(Side ? "ux-drawer" : "ux-modal")" aria-labelledby="@heading" dir="rtl">
+    <header class="ux-tools">
+        <h2 id="@heading" tabindex="-1" autofocus>@Title</h2>
+        <button type="button" data-close-dialog class="workspace-icon-button" aria-label="إغلاق النافذة"
+                disabled="@Busy" @onclick="OnClose"><MarketIcon Name="close" /></button>
+    </header>
+    <div class="ux-body" aria-busy="@(Busy ? "true" : "false")">
+        <PortalMessages Busy="@Busy" Error="@Error" Success="@Success" />
+        @ChildContent
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback OnClose { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Side { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Success { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private readonly string heading = $"dialog-{Guid.NewGuid():N}";
+}

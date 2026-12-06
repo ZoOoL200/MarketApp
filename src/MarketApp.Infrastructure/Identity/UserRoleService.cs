@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Data;
 using MarketApp.Application.Common.Exceptions;
 using MarketApp.Application.Common.Security;
@@ -86,9 +86,7 @@ public sealed class UserRoleService : IUserRoleService
                 IsolationLevel.Serializable,
                 cancellationToken);
 
-        var requiredActorRole = stakeholderTarget
-            ? AppRoles.SystemAdmin
-            : AppRoles.Stakeholder;
+        var requiredActorRole = AppRoles.SystemAdmin;
 
         // Check the actor in the database as well as in the controller.
         var actor = await _context.Users
@@ -268,6 +266,8 @@ public sealed class UserRoleService : IUserRoleService
     private static bool IsOperationalRole(string role)
     {
         return role is
+            AppRoles.FinanceManager or
+            AppRoles.SystemAuditor or
             AppRoles.PurchasingManager or
             AppRoles.WarehouseOperator;
     }
@@ -275,6 +275,8 @@ public sealed class UserRoleService : IUserRoleService
     private static bool IsStaffRole(string role)
     {
         return role is
+            AppRoles.FinanceManager or
+            AppRoles.SystemAuditor or
             AppRoles.PurchasingManager or
             AppRoles.WarehouseOperator or
             AppRoles.BranchManager or

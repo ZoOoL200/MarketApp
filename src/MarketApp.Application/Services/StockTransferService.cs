@@ -41,6 +41,8 @@ public class StockTransferService : IStockTransferService
                 validationError);
         }
 
+        await using var transaction=await _unitOfWork.BeginSerializableAsync(cancellationToken);
+        var rate=await UsdPriceMath.ActiveRateAsync(_unitOfWork,cancellationToken);
         var now = DateTime.UtcNow;
         var id = Guid.NewGuid();
 
@@ -68,7 +70,7 @@ public class StockTransferService : IStockTransferService
                 LineNumber = index + 1,
                 ProductId = line.ProductId,
                 Quantity = line.Quantity,
-                BaselineUnitPrice = line.BaselineUnitPrice
+                BaselineUnitPrice = 0m // Only Finance may supply destination prices.
             });
         }
 
@@ -98,6 +100,13 @@ public class StockTransferService : IStockTransferService
         }
 
         var source = await _unitOfWork.InventoryLocations.FindAsync(predicate: l => l.Id == transfer.SourceLocationId, cancellationToken: cancellationToken);
+        transfer.FinalLocationId = request.FinalLocationId;
+        if (request.FinalLocationId is Guid finalId)
+        {
+            var final = await _unitOfWork.InventoryLocations.FindAsync(l => l.Id == finalId && l.IsActive, cancellationToken: cancellationToken);
+            if (source!.BranchId is null || destination.BranchId is not null || final?.BranchId is null || final.BranchId == source.BranchId)
+                return Failure(StockTransferResultStatus.InvalidRequest, "اختر مخزناً نهائياً في فرع آخر عبر المركزي.");
+        }
         if (source!.BranchId is Guid sourceBranch)
         {
             var sourcePrices = await _unitOfWork.BranchProductPrices.GetAllAsync(predicate: p => p.BranchId == sourceBranch && productIds.Contains(p.ProductId), cancellationToken: cancellationToken);
@@ -107,11 +116,14 @@ public class StockTransferService : IStockTransferService
                 line.BaselineRevisionAtCreation = null; // Internal/return transfers never revise branch baseline.
             }
         }
+        if(rate is not null && source.BranchId == destination.BranchId)
+            foreach(var line in transfer.Lines){line.BaselineUsd=UsdPriceMath.ToUsd(line.BaselineUnitPrice,rate.SdgPerUsd);line.ExchangeRateId=rate.Id;}
         await _unitOfWork.StockTransfers.AddAsync(
             transfer,
             cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Success(transfer);
     }
@@ -164,6 +176,8 @@ public class StockTransferService : IStockTransferService
         Guid? actorUserId,
         CancellationToken cancellationToken)
     {
+        await using var transaction=await _unitOfWork.BeginSerializableAsync(cancellationToken);
+        var rate=await UsdPriceMath.ActiveRateAsync(_unitOfWork,cancellationToken);
         var transfer = await _unitOfWork.StockTransfers.FindAsync(
             predicate: t => t.Id == id,
             includes: [t => t.Lines],
@@ -204,6 +218,22 @@ public class StockTransferService : IStockTransferService
                     : "Only a draft transfer can be shipped.");
         }
 
+        if (!receiving)
+        {
+            var source = await _unitOfWork.InventoryLocations.FindAsync(l => l.Id == transfer.SourceLocationId, cancellationToken: cancellationToken);
+            var destination = await _unitOfWork.InventoryLocations.FindAsync(l => l.Id == transfer.DestinationLocationId, cancellationToken: cancellationToken);
+            if (transfer.FinalLocationId is Guid finalId &&
+                !await _unitOfWork.InventoryLocations.AnyAsync(l=>l.Id==finalId && l.IsActive && l.BranchId!=null &&
+                    l.Branch != null && l.Branch.IsActive,cancellationToken))
+                return Failure(StockTransferResultStatus.Conflict,"المخزن النهائي غير نشط. ألغِ المسودة وأنشئ مساراً صالحاً.");
+            if (source is not null && destination is not null && source.BranchId != destination.BranchId && (destination.BranchId != null || transfer.FinalLocationId != null))
+            {
+                if (transfer.FinanceReviewerId is null)
+                    return Failure(StockTransferResultStatus.Conflict, "بانتظار موافقة المالية قبل الشحن.");
+                if (destination.BranchId is null && transfer.CentralReviewerId is null)
+                    return Failure(StockTransferResultStatus.Conflict, "بانتظار قبول مسؤول المخزن المركزي قبل الشحن.");
+            }
+        }
         if (transfer.Lines.Count == 0)
         {
             return Failure(
@@ -285,6 +315,13 @@ public class StockTransferService : IStockTransferService
             }
 
             priceChanges = prepared.Changes;
+            if(rate is not null)
+            {
+                priceChanges=priceChanges.Where(c=>c.Line.BaselineUsd.HasValue).ToList();
+                foreach(var c in priceChanges)
+                    if(c.Line.MinimumUsd is null && c.Price.MinimumSellingUsd is decimal min&&min<c.Line.BaselineUsd)
+                        throw new MarketApp.Application.Common.Exceptions.PriceFloorException(c.Price.BranchId,c.Price.ProductId);
+            }
         }
 
         var runningQuantities = changes.ToDictionary(c => c.Balance.ProductId, c => c.Balance.Quantity);
@@ -293,12 +330,12 @@ public class StockTransferService : IStockTransferService
             var lines = transfer.Lines.Where(l => l.ProductId == change.Balance.ProductId).ToList();
             if (receiving)
                 await StockCostAccounting.ReceiveAsync(_unitOfWork, change.Balance, change.Quantity,
-                    lines.Any(l => l.PurchaseUnitCostSnapshot is null) ? null
-                        : lines.Sum(l => l.Quantity * l.PurchaseUnitCostSnapshot!.Value) / change.Quantity,
+                    lines.Any(l => l.UnitCostUsdSnapshot is null) ? null
+                        : lines.Sum(l => l.Quantity * l.UnitCostUsdSnapshot!.Value) / change.Quantity,
                     $"Transfer receipt {transfer.Number}", cancellationToken);
             else
             {
-                foreach (var line in lines) line.PurchaseUnitCostSnapshot = change.Balance.AveragePurchaseUnitCost;
+                foreach (var line in lines) line.UnitCostUsdSnapshot = change.Balance.AverageUnitCostUsd;
                 change.Balance.Quantity -= change.Quantity;
             }
 
@@ -331,6 +368,41 @@ public class StockTransferService : IStockTransferService
         foreach (var change in priceChanges)
         {
             var price = change.Price;
+            if (change.Line.MinimumUsd.HasValue)
+            {
+                var reviewRate = rate;
+                if (reviewRate is null && await _unitOfWork.ExchangeRateStates.FindAsync(x => x.Id == 1, cancellationToken: cancellationToken) is { } state)
+                    reviewRate = await _unitOfWork.ExchangeRates.FindAsync(x => x.Id == state.CurrentRateId, cancellationToken: cancellationToken);
+                var reviewed = change.Line;
+                BranchProductPriceHistory h;
+                if (reviewRate is not null)
+                    h = UsdPriceMath.Apply(price, reviewed.BaselineUsd, reviewed.MinimumUsd, reviewRate, actorUserId,
+                        $"Received transfer {transfer.Number}.", BranchPriceChangeType.TransferReceipt, now, true);
+                else
+                {
+                    h = new() { BranchProductPrice=price, BranchProductPriceId=price.Id, Revision=price.Revision+1,
+                        OldBaselineUnitPrice=price.BaselineUnitPrice, OldMinimumSellingPrice=price.MinimumSellingPrice,
+                        BaselineUsd=reviewed.BaselineUsd, MinimumSellingUsd=reviewed.MinimumUsd,
+                        ChangedAtUtc=now, ChangedByUserId=actorUserId, ChangeType=BranchPriceChangeType.TransferReceipt,
+                        Reason=$"Received transfer {transfer.Number} before first exchange rate." };
+                    price.BaselineUnitPrice=null; price.MinimumSellingPrice=null; price.ExchangeRateId=null; price.SdgPerUsd=null;
+                    price.BaselineUsd=reviewed.BaselineUsd; price.MinimumSellingUsd=reviewed.MinimumUsd;
+                    price.Revision++; price.BaselineRevision=price.Revision; price.UpdatedAtUtc=now;
+                }
+                h.StockTransferLineId=reviewed.Id; price.SuggestedUsd=reviewed.SuggestedUsd;
+                if(change.IsNew) await _unitOfWork.BranchProductPrices.AddAsync(price,cancellationToken);
+                await _unitOfWork.BranchProductPriceHistories.AddAsync(h,cancellationToken);
+                continue;
+            }
+            if(rate is not null)
+            {
+                if(change.IsNew)price.Revision=0;
+                var history=UsdPriceMath.Apply(price,change.Line.BaselineUsd,price.MinimumSellingUsd,rate,actorUserId,
+                    $"Received transfer {transfer.Number}.",BranchPriceChangeType.TransferReceipt,now,true);
+                history.StockTransferLineId=change.Line.Id;
+                if(change.IsNew)await _unitOfWork.BranchProductPrices.AddAsync(price,cancellationToken);
+                await _unitOfWork.BranchProductPriceHistories.AddAsync(history,cancellationToken);continue;
+            }
             var oldBaseline = price.BaselineUnitPrice;
             price.BaselineUnitPrice = change.Line.BaselineUnitPrice;
             price.Revision++;
@@ -389,6 +461,18 @@ public class StockTransferService : IStockTransferService
         {
             transfer.Status = StockTransferStatus.Received;
             transfer.ReceivedAtUtc = now;
+            if (transfer.FinalLocationId is Guid finalId)
+            {
+                var child = new StockTransfer { Number=transfer.Number+"-2", SourceLocationId=transfer.DestinationLocationId,
+                    DestinationLocationId=finalId, ParentTransferId=transfer.Id, FinanceReviewerId=transfer.FinanceReviewerId,
+                    CreatedAtUtc=now, UpdatedAtUtc=now, Notes=$"المرحلة الثانية من التحويل {transfer.Number}" };
+                foreach(var l in transfer.Lines)
+                    child.Lines.Add(new StockTransferLine { StockTransferId=child.Id, LineNumber=l.LineNumber, ProductId=l.ProductId,
+                        Quantity=l.Quantity, BaselineUsd=l.BaselineUsd, MinimumUsd=l.MinimumUsd, SuggestedUsd=l.SuggestedUsd,
+                        ExchangeRateId=l.ExchangeRateId, BaselineUnitPrice=l.BaselineUnitPrice, BaselineRevisionAtCreation=l.BaselineRevisionAtCreation,
+                        ReviewedPriceRevision=l.ReviewedPriceRevision });
+                await _unitOfWork.StockTransfers.AddAsync(child,cancellationToken);
+            }
         }
         else
         {
@@ -398,6 +482,7 @@ public class StockTransferService : IStockTransferService
 
         // Status, movements, balances, pricing, and history share one transaction.
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Success(transfer);
     }
@@ -447,13 +532,18 @@ public class StockTransferService : IStockTransferService
             pricesByProduct.TryGetValue(group.Key, out var price);
 
             // Even changing a baseline and later changing it back makes this stale.
+            if (line.ReviewedPriceRevision is int atReview && price is not null &&
+                await _unitOfWork.BranchProductPriceHistories.AnyAsync(h => h.BranchProductPriceId == price.Id &&
+                    h.Revision > atReview && h.ChangeType != BranchPriceChangeType.ExchangeRateChange, cancellationToken))
+                continue;
             if ((price?.BaselineRevision ?? 0) != line.BaselineRevisionAtCreation)
             {
                 continue;
             }
 
             // No value change means no additional revision or history entry.
-            if (price?.BaselineUnitPrice == line.BaselineUnitPrice)
+            if ((line.MinimumUsd is null || (price?.MinimumSellingUsd == line.MinimumUsd && price?.SuggestedUsd == line.SuggestedUsd)) &&
+                (line.BaselineUsd.HasValue ? price?.BaselineUsd == line.BaselineUsd : price?.BaselineUnitPrice == line.BaselineUnitPrice))
             {
                 continue;
             }
@@ -779,8 +869,8 @@ public class StockTransferService : IStockTransferService
         {
             var lines = transfer.Lines.Where(l => l.ProductId == change.Balance.ProductId).ToList();
             await StockCostAccounting.ReceiveAsync(_unitOfWork, change.Balance, change.Quantity,
-                lines.Any(l => l.PurchaseUnitCostSnapshot is null) ? null
-                    : lines.Sum(l => l.Quantity * l.PurchaseUnitCostSnapshot!.Value) / change.Quantity,
+                lines.Any(l => l.UnitCostUsdSnapshot is null) ? null
+                    : lines.Sum(l => l.Quantity * l.UnitCostUsdSnapshot!.Value) / change.Quantity,
                 $"Transfer returned {transfer.Number}", cancellationToken);
 
             if (change.IsNew)

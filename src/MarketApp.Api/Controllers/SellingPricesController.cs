@@ -9,7 +9,7 @@ namespace MarketApp.Api.Controllers;
 [Route("api/branches/{branchId:guid}/selling-prices")]
 [Authorize(
     Policy = "AuthenticatedUser",
-    Roles = AppRoles.Stakeholder + ","
+    Roles = AppRoles.FinanceManager + ","
         + AppRoles.BranchManager + ","
         + AppRoles.Seller)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -33,7 +33,7 @@ public class SellingPricesController : ControllerBase
         Guid productId,
         CancellationToken cancellationToken)
     {
-        if (!await _branchAccessService.CanAccessAsync(
+        if (!User.IsInRole(AppRoles.FinanceManager) && !await _branchAccessService.CanAccessAsync(
                 User, branchId, cancellationToken))
         {
             return Forbid();

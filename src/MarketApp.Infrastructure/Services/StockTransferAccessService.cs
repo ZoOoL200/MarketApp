@@ -167,6 +167,8 @@ public sealed class StockTransferAccessService
             transfer.ReturnRequestedAtUtc,
             transfer.ReturnedAtUtc,
             lines.Sum(line => line.BaselineAmount),
-            lines) {SourceLocationName=transfer.SourceLocation?.Name,DestinationLocationName=transfer.DestinationLocation?.Name};
+            lines) {NoLocalValuation=transfer.Lines.Any(l=>l.MinimumUsd.HasValue && !l.ExchangeRateId.HasValue), WaitingFor=transfer.Status!=MarketApp.Domain.Enums.StockTransferStatus.Draft || transfer.SourceLocation?.BranchId==transfer.DestinationLocation?.BranchId || (transfer.DestinationLocation?.BranchId == null && transfer.FinalLocationId == null)
+                ? null : transfer.FinanceReviewerId is null ? "بانتظار اعتماد المالية" : transfer.DestinationLocation?.BranchId is null && transfer.CentralReviewerId is null ? "بانتظار قبول المخزن المركزي" : null,
+                SourceLocationName=transfer.SourceLocation?.Name,DestinationLocationName=transfer.DestinationLocation?.Name};
     }
 }

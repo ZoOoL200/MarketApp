@@ -243,7 +243,7 @@ public sealed partial class SalesApiTests
         {
             "/api/products",
             "/api/purchase-invoices",
-            "/api/users"
+            "/api/audit"
         })
         {
             var response = await _client.GetAsync(route);
@@ -266,7 +266,7 @@ public sealed partial class SalesApiTests
                 IsActive = false
             });
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
 
         await using var db = NewDb();
 

@@ -69,7 +69,7 @@ public sealed class PhotoWorkflowTests : IDisposable
         db.Products.Add(new() { Id = _productId, Category = category, Name = "Test", Sku = "PHOTO-1" });
         db.SaveChanges();
         _client = _server.CreateClient();
-        _client.DefaultRequestHeaders.Add("X-Test-Role", "Stakeholder");
+        _client.DefaultRequestHeaders.Add("X-Test-Role", "PurchasingManager");
     }
 
     private PhotoDb NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
@@ -135,6 +135,7 @@ public sealed class PhotoWorkflowTests : IDisposable
     [Theory]
     [InlineData("Seller")]
     [InlineData("BranchManager")]
+    [InlineData("Stakeholder")]
     public async Task Staff_can_read_but_cannot_change_photos(string role)
     {
         var photo = await UploadOk();
@@ -308,7 +309,7 @@ public sealed class PhotoWorkflowTests : IDisposable
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
-            var keep = new[] { typeof(Product), typeof(Category), typeof(ProductPhoto) };
+            var keep = new[] { typeof(Product), typeof(Category), typeof(ProductPhoto), typeof(MarketApp.Domain.Entity.Monitoring.AuditEvent), typeof(MarketApp.Domain.Entity.Monitoring.NotificationOutbox), typeof(MarketApp.Domain.Entity.Monitoring.UserNotification), typeof(MarketApp.Domain.Entity.Monitoring.AuditReview) };
             foreach (var entity in modelBuilder.Model.GetEntityTypes().ToArray())
                 if (!keep.Contains(entity.ClrType)) modelBuilder.Ignore(entity.ClrType);
             foreach (var entity in modelBuilder.Model.GetEntityTypes())

@@ -22,7 +22,7 @@ public sealed class UserRolesController : ControllerBase
     }
 
     [HttpPut("users/{id:guid}/operational-roles")]
-    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.SystemAdmin)]
     [ProducesResponseType(
         typeof(UserDetailsDto),
         StatusCodes.Status200OK)]

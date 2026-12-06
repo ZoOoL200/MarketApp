@@ -24,6 +24,8 @@ public record StockTransferDto(
     decimal TotalBaselineAmount,
     IReadOnlyList<StockTransferLineDto> Lines)
 {
+    public bool NoLocalValuation {get;init;}
+    public string? WaitingFor {get;init;}
     public string? SourceLocationName {get;init;}
     public string? DestinationLocationName {get;init;}
 }

@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MarketApp.Api.Controllers;
 
 [ApiController, Route("api/stakeholder-expenses")]
-[Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
+[Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class StakeholderExpensesController(IStakeholderExpenseService service, IStakeholderExpenseQueries queries) : ControllerBase
 {

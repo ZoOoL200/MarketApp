@@ -1,4 +1,5 @@
 @page "/users"
+@page "/admin/stakeholders"
 @rendermode @(new InteractiveServerRenderMode(prerender:false))
-@attribute [Authorize(Roles="Stakeholder")]
-<PageTitle>المستخدمون | ماركت</PageTitle><h1>المستخدمون</h1><UserWorkspace Admin="false"/>
+@attribute [Authorize(Roles="SystemAdmin")]
+<PageTitle>المستخدمون | ماركت</PageTitle><UserWorkspace/>

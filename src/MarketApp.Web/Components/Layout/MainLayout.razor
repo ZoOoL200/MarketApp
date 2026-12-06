@@ -1,90 +1,58 @@
-@using MarketApp.Web.Components.Shared
-@using Microsoft.AspNetCore.Components.Web
 @inherits LayoutComponentBase
-@using Microsoft.AspNetCore.Components.Authorization
 
-<a class="market-skip-link" href="#main-content">
-    الانتقال إلى المحتوى
-</a>
-
-<div class="market-app">
-    <aside class="market-sidebar">
-        <a class="market-brand" href="/" aria-label="ماركت - الرئيسية">
-            <span class="market-brand-mark" aria-hidden="true">م</span>
-
-            <div>
-                <strong>ماركت</strong>
-                <small>بوابة الإدارة</small>
-            </div>
-        </a>
-
+<a class="market-skip-link" href="#main-content">الانتقال إلى المحتوى</a>
+<div class="market-app" data-workspace>
+    <aside id="workspace-sidebar" class="market-sidebar" aria-label="أقسام ماركت">
+        <div class="workspace-brand-row">
+            <a class="market-brand" href="/" aria-label="ماركت - الرئيسية">
+                <span class="market-brand-mark" aria-hidden="true"><MarketIcon Name="box" /></span>
+                <span><strong>ماركت<span class="workspace-brand-dot">.</span></strong><small>إدارة أعمالك، بوضوح</small></span>
+            </a>
+            <button type="button" class="workspace-icon-button workspace-sidebar-close" data-menu-close aria-label="إغلاق القائمة"><MarketIcon Name="close" /></button>
+        </div>
+        <div class="workspace-nav-search" data-nav-search-wrap hidden>
+            <MarketIcon Name="search" />
+            <label class="workspace-sr-only" for="workspace-nav-search">البحث في أقسام القائمة</label>
+            <input id="workspace-nav-search" type="search" placeholder="ابحث عن قسم…  Ctrl K" aria-keyshortcuts="Control+k Meta+k" autocomplete="off" data-nav-search />
+        </div>
         <NavMenu />
+        <div class="workspace-sidebar-footer"><span class="workspace-footer-mark">م</span><span>ماركت لإدارة الأعمال<small>الفروع · المخزون · المبيعات</small></span></div>
     </aside>
-
+    <button class="workspace-backdrop" type="button" data-menu-close hidden aria-label="إغلاق القائمة"></button>
     <div class="market-main">
         <header class="market-topbar">
+            <div class="workspace-topbar-start">
+                <button type="button" class="workspace-icon-button" data-menu-toggle hidden aria-controls="workspace-sidebar" aria-expanded="true" aria-label="إظهار أو إخفاء القائمة"><MarketIcon Name="menu" /></button>
+                <span class="workspace-topbar-title">مساحة العمل<small>بوابة إدارة ماركت</small></span>
+            </div>
             <AuthorizeView>
                 <Authorized Context="authentication">
-                    <div class="market-account">
-                        <strong>
-                            <bdi>
-                                @(authentication.User
-                                    .FindFirst("market:full_name")?.Value
-                                    ?? "حساب المستخدم")
-                            </bdi>
-                        </strong>
-
-                        <small>
-                            <bdi dir="ltr">
-                                @authentication.User.Identity?.Name
-                            </bdi>
-                        </small>
-                        <ManagerBranchLabel @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                    <div class="workspace-topbar-account">
+                        <ThemePicker />
+                        @if (MarketApp.Web.Services.PortalNavigation.For(authentication.User).Any(item => item.Url == "notifications"))
+                        {
+                            <NotificationBell @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                        }
+                        <a class="workspace-avatar" href="/account" aria-label="حسابي"><MarketIcon Name="user" /></a>
+                        <div class="market-account">
+                            <strong><bdi>@(authentication.User.FindFirst("market:full_name")?.Value ?? "حساب المستخدم")</bdi></strong>
+                            <small><bdi dir="ltr">@authentication.User.Identity?.Name</bdi></small>
+                            <ManagerBranchLabel @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                        </div>
+                        <form method="post" action="/account/logout" data-enhance="false">
+                            <AntiforgeryToken />
+                            <button type="submit" class="workspace-icon-button workspace-logout" aria-label="تسجيل الخروج" title="تسجيل الخروج"><MarketIcon Name="logout" /></button>
+                        </form>
                     </div>
-
-                    <form method="post"
-                          action="/account/logout"
-                          data-enhance="false">
-                        <AntiforgeryToken />
-
-                        <button type="submit"
-                                class="market-button market-button-secondary">
-                            تسجيل الخروج
-                        </button>
-                    </form>
                 </Authorized>
-
-                <NotAuthorized>
-                    <span class="market-muted">بوابة الإدارة</span>
-
-                    <a href="/account/login"
-                       class="market-button"
-                       data-enhance-nav="false">
-                        تسجيل الدخول
-                    </a>
-                </NotAuthorized>
+                <NotAuthorized><a href="/account/login" class="market-button" data-enhance-nav="false">تسجيل الدخول</a></NotAuthorized>
             </AuthorizeView>
         </header>
-
-        <main id="main-content"
-              class="market-content"
-              tabindex="-1">
-
-            <AuthorizeView>
-                <Authorized>
-                    <SessionMonitor @rendermode="new InteractiveServerRenderMode(prerender: false)" />
-                </Authorized>
-            </AuthorizeView>
-
+        <main id="main-content" class="market-content" tabindex="-1">
+            <AuthorizeView><Authorized><SessionMonitor @rendermode="new InteractiveServerRenderMode(prerender: false)" /></Authorized></AuthorizeView>
             @Body
         </main>
+        <footer class="workspace-footer"><span>ماركت · إدارة أبسط لأعمالك</span><a href="/account">إعدادات حسابي</a></footer>
     </div>
 </div>
-
-<div id="blazor-error-ui" data-nosnippet>
-    حدث خطأ غير متوقع.
-
-    <a href="." class="reload">إعادة تحميل الصفحة</a>
-
-    <a class="dismiss" role="button" aria-label="إغلاق">×</a>
-</div>
+<div id="blazor-error-ui" data-nosnippet>حدث خطأ غير متوقع. <a href="." class="reload">إعادة تحميل الصفحة</a><a class="dismiss" role="button" aria-label="إغلاق">×</a></div>

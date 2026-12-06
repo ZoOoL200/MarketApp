@@ -1,0 +1,131 @@
+/* Reuse the portal theme for shared controls and both dialog layouts. */
+.market-content { min-width:0; }
+.market-content :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible,
+.market-confirm :focus-visible { outline:3px solid var(--market-primary); outline-offset:3px; }
+.market-sidebar :focus-visible { outline:3px solid #c8c5ff; outline-offset:2px; }
+.market-content :is(input,select,textarea,[data-focus-on-open],[role=alert],[tabindex]) { scroll-margin-block:6rem 4rem; }
+.market-content :is(.market-button,.monitor-tabs button,.ux-period button):not([hidden]) {
+    display:inline-flex; align-items:center; justify-content:center; gap:.45rem;
+    transition:background-color .14s, border-color .14s, box-shadow .14s;
+}
+.market-button .market-icon,.monitor-tabs .market-icon,.ux-expand .market-icon {
+    width:1.12rem; height:1.12rem; flex:none; vertical-align:middle;
+}
+.market-content :is(button:disabled,input:disabled,select:disabled) { cursor:not-allowed; }
+.market-content :is(.purchase-table-wrap,.categories-table-container,.sr-ledger) {
+    max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain;
+}
+.market-content :is(.purchase-table,.categories-table,.sr-ledger table) { font-variant-numeric:tabular-nums; }
+.market-content :is(.purchase-table,.categories-table,.sr-ledger table) th { white-space:nowrap; }
+.market-content :is(.purchase-table,.categories-table,.sr-ledger table) tbody tr:is(:hover,:focus-within)>* {
+    background-color:var(--panel-hover);
+}
+.market-content :is(.purchase-table,.categories-table) .market-button { padding:.45rem .85rem; min-height:38px; white-space:nowrap; }
+.market-content :is(.purchase-table,.categories-table) td { vertical-align:middle; }
+.market-content :is(input[type=number],input[type=email],input[type=tel],bdi[dir=ltr]) { direction:ltr; unicode-bidi:isolate; }
+.market-content :is(.products-heading,.monitor-heading,.suppliers-actions,.categories-actions,.monitor-actions) { flex-wrap:wrap; }
+.market-content :is(.portal-form-grid,.supplier-form-grid)>* { min-width:0; }
+.market-content :is(.portal-form-grid,.supplier-form-grid,.ux-filter,.ux-tools) :is(input,select,textarea) { max-width:100%; min-width:0; }
+.market-content .portal-picker .portal-options {
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.55rem;
+}
+.portal-picker .portal-options .market-button { text-align:start; justify-content:space-between; overflow-wrap:anywhere; }
+.portal-options bdi { font-size:.82rem; color:var(--market-muted); }
+.ux-expand,.ux-directory {
+    margin-block:1rem; padding:1.25rem; background:var(--market-surface);
+    border:1px solid var(--market-border); border-radius:14px;
+}
+.ux-expand summary { font-weight:650; cursor:pointer; }
+.ux-expand summary .market-icon { margin-inline:.4rem; color:var(--market-primary); }
+.ux-expand .purchase-panel { margin:1rem 0 0; }
+.ux-tools,.ux-filter,.ux-actions,.ux-identity,.ux-period {
+    display:flex; align-items:center; gap:.75rem; flex-wrap:wrap;
+}
+.ux-tools { justify-content:space-between; }
+.ux-tools h2 { margin:0; font-size:1.16rem; font-weight:700; }
+.ux-tools form { flex:1 1 21rem; max-width:36rem; }
+.ux-tools form input { flex:1 1 12rem; padding-inline:.85rem; }
+.ux-directory .purchase-table-wrap { margin-block:1rem; }
+.ux-directory .purchase-table td { white-space:normal; max-width:20rem; overflow-wrap:anywhere; }
+.ux-status { border-radius:6px; font-weight:600; padding:.25rem .55rem; font-size:.84rem; white-space:nowrap; }
+.ux-status.enabled { background:var(--success-bg); color:var(--success-text); }
+.ux-status.paused { background:var(--danger-bg); color:var(--danger-text); }
+.ux-filter { align-items:end; }
+.market-content .ux-filter>label { flex:1 1 14rem; margin:0; display:grid; gap:.45rem; min-width:0; }
+.market-content .ux-filter>label :is(input,select) { margin:0; width:100%; max-width:none; }
+.market-content .ux-filter .market-button { min-height:44px; }
+body:has(dialog.ux-dialog[open]) { overflow:hidden; }
+dialog.ux-dialog {
+    position:fixed; inset:0; margin:auto; padding:0; width:min(42rem,calc(100vw - 2rem)); max-width:100%;
+    max-height:calc(100dvh - 2rem); border:1px solid var(--market-border);
+    background:var(--market-surface); color:var(--market-text); border-radius:16px;
+    box-shadow:0 18px 65px #090d213d; overflow:hidden; text-align:start;
+}
+dialog.ux-dialog[open] { display:flex; flex-direction:column; }
+dialog.ux-dialog::backdrop { background:#0b11266e; backdrop-filter:blur(2px); }
+dialog.ux-drawer {
+    width:min(33rem,100vw); margin:0 auto 0 0; max-height:100dvh; height:100dvh;
+    border-radius:0; border-width:0 1px 0 0;
+}
+.ux-dialog .ux-tools { padding:1rem 1.4rem; border-bottom:1px solid var(--market-border); flex-wrap:nowrap; }
+.ux-dialog h2 { overflow-wrap:anywhere; }
+.ux-dialog .workspace-icon-button { color:var(--market-text); flex:none; }
+.ux-body { overflow:auto; min-height:0; padding:1.35rem; overscroll-behavior:contain; }
+.ux-drawer .ux-body { display:flex; flex-direction:column; flex:1; }
+.ux-dialog fieldset { min-width:0; border:0; padding:0; margin:0; }
+.ux-dialog legend { float:none; font-size:1rem; font-weight:700; margin:0 0 .7rem; }
+.ux-dialog .ux-fields { display:grid; gap:1rem; }
+.ux-dialog :is(.portal-form-grid,.supplier-form-grid) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:0 0 1rem; }
+.ux-dialog .supplier-form-wide { grid-column:1/-1; }
+.ux-dialog label:not(.portal-checkbox,.supplier-active-option) { display:grid; gap:.4rem; font-weight:600; }
+.ux-dialog :is(input:not([type=checkbox]),select,textarea) { padding:.6rem .75rem; min-width:0; width:100%; }
+.ux-dialog .ux-identity { background:var(--panel-soft); border-radius:12px; padding:1rem; margin-bottom:1rem; overflow-wrap:anywhere; }
+.ux-identity .market-icon { color:var(--market-primary); width:2rem; height:2rem; }
+.ux-identity bdi { color:var(--market-muted); }
+.ux-fields fieldset { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; margin-block:1rem; }
+.ux-dialog label.portal-checkbox {
+    display:flex; align-items:center; gap:.65rem; border:1px solid var(--market-border);
+    border-radius:10px; padding:.75rem; cursor:pointer; overflow-wrap:anywhere; font-size:.91rem; margin:0;
+}
+.ux-dialog label.portal-checkbox:has(:checked) { background:var(--market-primary-soft); border-color:var(--market-primary); }
+.ux-dialog input[type=checkbox] { width:1.1rem; height:1.1rem; accent-color:#5750c7; flex:none; }
+.ux-dialog :is(.ux-actions,.supplier-editor-actions,.categories-actions) {
+    position:sticky; bottom:-1.35rem; z-index:1; margin-top:auto; padding-block:1rem;
+    background:var(--market-surface); border-top:1px solid var(--market-border);
+}
+.ux-dialog .monitor-toast { position:static; margin-bottom:1rem; box-shadow:none; }
+.ux-dialog .validation-message,.ux-dialog .validation-errors { color:var(--danger-text); margin-top:.6rem; }
+.ux-dialog .audit-detail pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:32vh; text-align:left; }
+.ux-dialog .audit-detail textarea { min-height:7rem; }
+.market-content market-sales-report {
+    --paper:var(--market-surface); --wash:var(--panel-soft); --ink:var(--market-text); --muted:var(--market-muted);
+    --rule:var(--market-border); --brand:var(--market-primary); --focus:var(--market-primary); font-family:inherit;
+}
+.market-content :is(.sr-results,.sr-controls) { border-radius:14px; }
+.ux-period { gap:.4rem; }
+.ux-period button,.ux-day { border:1px solid var(--market-border); border-radius:8px; padding:.55rem .8rem; color:var(--market-text); background:var(--market-surface); min-height:42px; }
+.ux-period button:not(:disabled):hover,.ux-day:hover { background:var(--market-primary-soft); border-color:var(--market-primary); }
+.ux-day { color:var(--market-primary); font-weight:700; }
+.ux-profile { display:grid; grid-template-columns:auto minmax(0,1fr); gap:1rem; padding:1rem; background:var(--panel-soft); border-radius:12px; }
+.ux-profile dd { margin:0; overflow-wrap:anywhere; text-align:right; }
+.ux-checkout {
+    display:flex; flex-wrap:wrap; gap:1rem; align-items:center; justify-content:space-between;
+    position:sticky; bottom:0; z-index:3; padding:1rem 1.25rem;
+    border:1px solid var(--market-border); border-radius:14px; background:var(--market-surface);
+    box-shadow:0 -4px 22px #1015220c; font-variant-numeric:tabular-nums;
+}
+.market-content .workspace-branch-intro,.market-content .workspace-branch-overview .purchase-table th { background:var(--panel-soft); }
+@media (prefers-reduced-motion:no-preference) {
+    .ux-modal[open] { animation:ux-appear .16s ease-out; }
+    .ux-drawer[open] { animation:ux-slide .2s ease-out; }
+    @keyframes ux-appear { from { opacity:0; transform:translateY(6px); } }
+    @keyframes ux-slide { from { transform:translateX(-100%); } }
+}
+@media (max-width:620px) {
+    .ux-dialog :is(.portal-form-grid,.supplier-form-grid),.ux-fields fieldset,.ux-profile { grid-template-columns:minmax(0,1fr); }
+    .ux-directory { padding:.8rem; }
+    .ux-tools form input { flex-basis:100%; }
+    .ux-actions .market-button,.ux-period button { flex:1; }
+    .ux-period { width:100%; }
+}
+@media print { .ux-period { display:none; } .ux-day { border:0; padding:0; } }

@@ -10,7 +10,12 @@ public sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesIn
     public void Configure(EntityTypeBuilder<SalesInvoice> b)
     {
         b.HasKey(x => x.Id);
-        b.Property(x => x.Number).HasMaxLength(40).IsRequired();
+        b.Property(x => x.Number).HasMaxLength(64).IsRequired();
+        b.Property(x => x.ReceiptBranchCode).HasMaxLength(32);
+        b.Property(x => x.OfflineReference).HasMaxLength(40);
+        b.HasIndex(x => new { x.BranchId, x.ReceiptDay, x.ReceiptSequence }).IsUnique().HasDatabaseName("UX_Sale_Branch_Day_Sequence");
+        b.HasIndex(x => new { x.ReceiptBranchCode, x.ReceiptDay, x.ReceiptSequence }).IsUnique().HasDatabaseName("UX_Sale_Code_Day_Sequence");
+        b.HasIndex(x => new { x.BranchId, x.OfflineReference }).HasDatabaseName("IX_Sale_OfflineReference");
         b.HasIndex(x => x.Number).IsUnique();
         b.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
         b.Property(x => x.Notes).HasMaxLength(1000);
@@ -46,13 +51,16 @@ public sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<Sal
         b.Property(x => x.MinimumSellingPriceSnapshot).HasPrecision(18, 4);
         b.Property(x => x.SellingUnitPrice).HasPrecision(18, 4);
         b.HasIndex(x => new { x.SalesInvoiceId, x.LineNumber }).IsUnique();
-        b.HasIndex(x => new { x.SalesInvoiceId, x.ProductId }).IsUnique();
+        b.Property(x => x.SourceLocationName).HasMaxLength(100).IsRequired();
+        b.HasOne<MarketApp.Domain.Entity.Main.InventoryLocation>().WithMany().HasForeignKey(x => x.SourceLocationId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.SalesInvoiceId, x.ProductId, x.SourceLocationId })
+            .IsUnique().HasDatabaseName("UX_SalesLines_Product_Source");
         b.HasOne(x => x.SalesInvoice).WithMany(x => x.Lines).HasForeignKey(x => x.SalesInvoiceId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         b.ToTable("SalesInvoiceLines", t =>
         {
             t.HasCheckConstraint("CK_SalesLines_Quantity", "\"Quantity\" > 0 AND \"ReturnedQuantity\" >= 0 AND \"ReturnedQuantity\" <= \"Quantity\"");
-            t.HasCheckConstraint("CK_SalesLines_Price", "\"BaselineUnitPriceSnapshot\" >= 0 AND \"MinimumSellingPriceSnapshot\" >= 0 AND \"SellingUnitPrice\" >= \"MinimumSellingPriceSnapshot\"");
+            t.HasCheckConstraint("CK_SalesLines_Price", "\"BaselineUnitPriceSnapshot\" >= 0 AND \"MinimumSellingPriceSnapshot\" >= 0 AND \"SellingUnitPrice\" >= CASE WHEN \"LegacyBelowBaseline\" THEN \"MinimumSellingPriceSnapshot\" ELSE \"BaselineUnitPriceSnapshot\" END");
             t.HasCheckConstraint("CK_SalesLines_Sequence", "\"LineNumber\" > 0 AND \"PriceRevisionSnapshot\" > 0");
         });
     }

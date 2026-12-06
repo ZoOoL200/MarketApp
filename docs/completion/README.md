@@ -13,7 +13,7 @@ This updates the existing API, Application, Infrastructure and Web projects in t
 | Accounts | All five management roles can log in; seller-only accounts use the seller client. Own-profile endpoint, email confirmation and password reset links |
 | Purchasing | PurchasingManager creates suppliers and purchase invoices and posts invoices; Stakeholder can review |
 | Transfers | WarehouseOperator prepares and ships; assigned BranchManager receives. Return request and physical source return remain separate actions |
-| Pricing | Stakeholder changes baseline; manager sets minimum selling price. Revision checks and price history |
+| Pricing | Stakeholder changes baseline; finance sets the recommendation; assigned managers can read it. Revision checks and price history |
 | Sales | Online branch-manager sale entry; sale lists, details, partial/full healthy returns; immutable request IDs for retries |
 | Expenses | Branch Salary/Other; separate Stakeholder Rent/Other ledger; void with reason |
 | Reports | Branch profit and stakeholder profit, with branch/date filters and missing-cost warnings |

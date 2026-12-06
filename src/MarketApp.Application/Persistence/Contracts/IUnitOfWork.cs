@@ -7,6 +7,14 @@ namespace MarketApp.Application.Persistence.Contracts;
 
 public interface IUnitOfWork
 {
+    Task<long> NextSaleSequenceAsync(Guid branchId, string code, DateOnly day, CancellationToken ct);
+    bool IsRetryableSaleConflict(Exception error);
+    void ClearRolledBackSale();
+
+    IGeneralRepository<ExchangeRate> ExchangeRates { get; }
+    IGeneralRepository<ExchangeRateState> ExchangeRateStates { get; }
+    IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies { get; }
+    IGeneralRepository<UsdPricingActivation> UsdPricingActivations { get; }
     IGeneralRepository<Category> Categories { get; }
 
     IGeneralRepository<Product> Products { get; }

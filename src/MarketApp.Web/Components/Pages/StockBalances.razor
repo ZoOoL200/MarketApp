@@ -36,7 +36,7 @@
                 class="market-button market-button-secondary"
                 disabled="@_loading"
                 @onclick="RefreshAsync">
-            تحديث
+            <MarketIcon Name="exchange" /> تحديث
         </button>
     </header>
 
@@ -368,7 +368,7 @@
 
     private static string FormatQuantity(decimal quantity) =>
         quantity.ToString(
-            "#,0.###",
+            "#,0.00",
             CultureInfo.InvariantCulture);
 
     public void Dispose()

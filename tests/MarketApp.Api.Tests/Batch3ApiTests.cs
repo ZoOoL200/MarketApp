@@ -15,9 +15,40 @@ namespace MarketApp.Api.Tests;
 public sealed partial class SalesApiTests
 {
     [Fact]
+    public async Task Staff_roles_and_branches_change_together()
+    {
+        await CreateTestAdministratorAsync();
+        await LoginAsTestAdministratorAsync();
+        using var scope = _host.Services.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        if (!await manager.RoleExistsAsync(AppRoles.PurchasingManager))
+            Assert.True((await manager.CreateAsync(new IdentityRole<Guid>
+                { Id = Guid.NewGuid(), Name = AppRoles.PurchasingManager })).Succeeded);
+        var path = $"/api/users/{_seller}/access";
+        Task<HttpResponseMessage> Save(List<string> roles, List<Guid> branches) =>
+            _client.PutAsJsonAsync(path, new UpdateUserAccessDto { Roles = roles, BranchIds = branches });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save([AppRoles.SystemAdmin], [])).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save([], [])).StatusCode);
+        var response = await Save([AppRoles.PurchasingManager], []);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var updated = (await response.Content.ReadFromJsonAsync<UserDetailsDto>())!;
+        Assert.Empty(updated.BranchIds);
+        Assert.Equal(AppRoles.PurchasingManager, Assert.Single(updated.Roles));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save([AppRoles.Seller], [])).StatusCode);
+        var unchanged = (await _client.GetFromJsonAsync<UserDetailsDto>($"/api/users/{_seller}"))!;
+        Assert.Equal(AppRoles.PurchasingManager, Assert.Single(unchanged.Roles));
+        var restored = await Save([AppRoles.Seller, AppRoles.PurchasingManager], [_otherBranch]);
+        restored.EnsureSuccessStatusCode();
+        var result = (await restored.Content.ReadFromJsonAsync<UserDetailsDto>())!;
+        Assert.Equal(_otherBranch, Assert.Single(result.BranchIds));
+        Assert.Contains(AppRoles.Seller, result.Roles);
+    }
+
+    [Fact]
     public async Task Staff_access_changes_revoke_JWT_and_restrict_assignments()
     {
-        var token = await Login(); Role(AppRoles.Stakeholder, _owner);
+        var token = await Login(); Role(AppRoles.SystemAdmin, _owner);
         var response = await _client.PutAsJsonAsync($"/api/users/{_seller}/access", new UpdateUserAccessDto { IsActive = false });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         _client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
@@ -32,7 +63,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Four_character_staff_password_and_reset_invalidate_old_session()
     {
-        Role(AppRoles.Stakeholder, _owner);
+        Role(AppRoles.SystemAdmin, _owner);
         var created = await _client.PostAsJsonAsync("/api/users", new CreateUserRequestDto { UserName = "newstaff", FullName = "New Staff", Email = "new@example.com", Password = "1234", Role = AppRoles.Seller, BranchIds = [_branch] });
         Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
         var token = await Login(); string encoded;
@@ -55,6 +86,7 @@ public sealed partial class SalesApiTests
         Role(AppRoles.Stakeholder, _owner);
         foreach (var route in new[] { "/api/users", "/api/purchase-invoices", "/api/stock-transfers" })
         {
+            Role(route == "/api/users" ? AppRoles.SystemAdmin : AppRoles.Stakeholder, _owner);
             var response = await _client.GetAsync(route + "?pageSize=1"); Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync(route + "?pageSize=" + (route == "/api/purchase-invoices" ? 201 : 101))).StatusCode);
         }
@@ -97,16 +129,19 @@ public sealed partial class SalesApiTests
             db.InventoryLocations.Add(new() { Id = warehouse, Name = "Warehouse", Code = "WH" });
             db.Suppliers.Add(new() { Id = supplier, Name = "Supplier", Code = "SUP" }); await db.SaveChangesAsync();
         }
+        await EnsureParityRateForCostFixture();
         Role(AppRoles.PurchasingManager, _owner);
         var created = await _client.PostAsJsonAsync("/api/purchase-invoices", new CreatePurchaseInvoiceDto { SupplierId = supplier, InventoryLocationId = warehouse, InvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow), Lines = [new() { ProductId = _product, Quantity = 5, UnitCost = 80 }] });
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
         var purchase = (await created.Content.ReadFromJsonAsync<PurchaseInvoiceDto>())!;
+        await ApprovePurchase(purchase.Id); Role(AppRoles.PurchasingManager, _owner);
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/post", null)).StatusCode);
         Role(AppRoles.WarehouseOperator, _owner);
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/purchase-invoices/{purchase.Id}/receive", null)).StatusCode);
         var transferResponse = await _client.PostAsJsonAsync("/api/stock-transfers", new CreateStockTransferDto { SourceLocationId = warehouse, DestinationLocationId = _location, Lines = [new() { ProductId = _product, Quantity = 3, BaselineUnitPrice = 110 }] });
         Assert.True(transferResponse.IsSuccessStatusCode, await transferResponse.Content.ReadAsStringAsync());
         var transfer = (await transferResponse.Content.ReadFromJsonAsync<StockTransferDto>())!;
+        await PriceTransfer(transfer.Id,110,150,150); Role(AppRoles.WarehouseOperator,_owner);
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/stock-transfers/{transfer.Id}/ship", null)).StatusCode);
         await using (var db = NewDb())
         {

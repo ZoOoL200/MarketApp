@@ -13,6 +13,7 @@ public interface IPortalQueries
     Task<BranchDto?> BranchAsync(ClaimsPrincipal user,Guid id,CancellationToken ct);
     Task<PagedResult<InventoryLocationDto>> LocationsAsync(ClaimsPrincipal user,InventoryLocationQueryDto page,CancellationToken ct);
     Task<InventoryLocationDto?> LocationAsync(ClaimsPrincipal user,Guid id,CancellationToken ct);
+    Task<IReadOnlyList<PurchaseStockRow>?> PurchaseStockAsync(ClaimsPrincipal user, Guid invoiceId, CancellationToken ct);
     Task<PagedResult<StockBalanceDto>> StockAsync(ClaimsPrincipal user,StockQueryDto page,CancellationToken ct);
     Task<PagedResult<StockMovementDto>> MovementsAsync(ClaimsPrincipal user,StockQueryDto page,CancellationToken ct);
     Task<IReadOnlyList<StaffLookupDto>> StaffAsync(Guid branchId,CancellationToken ct);

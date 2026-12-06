@@ -1,0 +1,7 @@
+tfoot .purchase-grand-total,
+tfoot .purchase-grand-total strong,
+tfoot .purchase-grand-total bdi {
+    background-color: #4338a8;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+}

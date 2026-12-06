@@ -6,7 +6,7 @@ using MarketApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace MarketApp.Api.Controllers;
-[ApiController, Route("api"), Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.Stakeholder)]
+[ApiController, Route("api"), Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AccountingController(IAccountingService service, IAccountingQueries queries) : ControllerBase
 {

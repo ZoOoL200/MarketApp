@@ -1,0 +1,73 @@
+@page "/purchase-costs"
+@page "/purchase-costs/{InvoiceId:guid}"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Purchases
+@attribute [Authorize(Roles="FinanceManager")]
+<PageTitle>مراجعة المشتريات | ماركت</PageTitle>
+<h1>مراجعة فواتير المشتريات</h1>
+<p>راجع المورد والأصناف والكميات وتكلفتها. الموافقة تسمح للمشتريات بالترحيل، ولا تُضيف بضاعة إلى المخزون.</p>
+<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+<section class="purchase-panel">
+<label>رقم الفاتورة أو اسم المورد <input maxlength="100" @bind="search" @bind:event="oninput" @bind:after="SearchSoon"/></label>
+<label>من تاريخ الفاتورة <input type="date" @bind="from" @bind:after="Search"/></label>
+<label>إلى تاريخ الفاتورة <input type="date" @bind="to" @bind:after="Search"/></label>
+<label class="portal-checkbox"><input type="checkbox" @bind="pendingOnly" @bind:after="Search"/> بانتظار المراجعة فقط</label>
+@if(list is not null){
+<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الفاتورة</th><th>المورد</th><th>التاريخ</th><th>المبلغ بالدولار</th><th>القرار</th><th></th></tr></thead><tbody>
+@foreach(var row in list.Items){
+<tr><td><bdi>@row.Number</bdi></td><td>@row.SupplierName</td><td>@row.InvoiceDate</td><td>@Money(row.TotalUsd)</td><td>@Decision(row)</td>
+<td><button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Select(row.Id)">التفاصيل</button></td></tr>}
+@if(list.Items.Count==0){<tr><td colspan="6">لا توجد فواتير مطابقة.</td></tr>}
+</tbody></table></div><PortalPager Page="@(page)" Total="@list.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
+</section>
+@if(details is not null){
+<section class="purchase-panel" data-focus-on-open @key="details.Invoice.Id">
+<h2>فاتورة <bdi>@details.Invoice.Number</bdi></h2>
+<p>@details.Invoice.SupplierName · @details.Invoice.InvoiceDate · @Decision(details.Invoice)</p>
+<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر الوحدة (@details.Invoice.Currency)</th><th>تكلفة الوحدة (USD)</th></tr></thead><tbody>
+@foreach(var l in details.Lines){<tr><td>@l.ProductName</td><td>@(l.Quantity.ToString("N2"))</td><td>@Money(l.UnitPrice)</td><td>@Money(l.UnitCostUsd)</td></tr>}
+</tbody></table></div><p>إجمالي الفاتورة: <bdi>@Money(details.Invoice.TotalAmount) @details.Invoice.Currency</bdi> · بالدولار: <bdi>@Money(details.Invoice.TotalUsd) USD</bdi> · السعر: @details.Invoice.CurrencyPerUsd لكل دولار</p>
+@if(details.Invoice.FinanceReviewReason is not null){<p>ملاحظة المالية: @details.Invoice.FinanceReviewReason</p>}
+@if(details.Invoice.Status=="Draft" && details.Invoice.FinanceApproved is null){
+<fieldset disabled="@Busy"><legend>قرار المالية</legend>
+<label>ملاحظة (مطلوبة عند الإعادة) <input @bind="reason" @bind:event="oninput" maxlength="1000"/></label>
+<ConfirmButton Disabled="@Busy" Title="اعتماد الفاتورة" Message="هل راجعت البنود وتوافق على ترحيل هذه الفاتورة؟" OnConfirmed="()=>Review(true)">الموافقة على الفاتورة</ConfirmButton>
+<ConfirmButton Disabled="@(Busy || string.IsNullOrWhiteSpace(reason))" Title="إعادة للمشتريات" Message="سيظهر السبب للمشتريات ولن يمكن ترحيل هذه الفاتورة." OnConfirmed="()=>Review(false)">إعادة مع السبب</ConfirmButton>
+</fieldset>}
+</section>}
+@code{
+[Parameter] public Guid? InvoiceId{get;set;}
+const string Path="api/finance/purchase-costs";
+PagedResult<PurchaseCostSummary>? list; PurchaseCostDetails? details;
+bool pendingOnly=true; int page=1,version; string search="",reason=""; Guid? loadedRoute;
+string? lastQuery; DateTime? from,to;
+static string Money(decimal? value)=>value?.ToString("N2")??"غير متاح";
+static string Decision(PurchaseCostSummary row)=>row.FinanceApproved switch {true=>"معتمدة",false=>"معادة للمشتريات",_ when row.Status=="Draft"=>"بانتظار المالية",_=>"سابقة للمراجعة المالية"};
+protected override async Task LoadAsync(){await ReadList();if(InvoiceId is Guid id){details=await Read(id);loadedRoute=id;}}
+protected override async Task OnParametersSetAsync(){if(SessionKey is not null && InvoiceId is Guid id && loadedRoute!=id){await Select(id);loadedRoute=id;}}
+Task<PurchaseCostDetails> Read(Guid id)=>Api.GetAsync<PurchaseCostDetails>(SessionKey,$"{Path}/{id}",Lifetime.Token);
+async Task ReadList(){
+ var query=$"{Path}?PageNumber={page}&PageSize=25&PendingOnly={pendingOnly}&Search={Uri.EscapeDataString(search)}";
+ if(from.HasValue && to.HasValue && from>to){lastQuery=null;list=null;Error="تاريخ البداية يجب أن يسبق النهاية.";return;}
+ if(from.HasValue)query+=$"&From={from:yyyy-MM-dd}";
+ if(to.HasValue)query+=$"&To={to:yyyy-MM-dd}";
+ lastQuery=query;
+ var result=await Api.GetAsync<PagedResult<PurchaseCostSummary>>(SessionKey,query,Lifetime.Token);
+ if(lastQuery==query){list=result;Error=null;}
+}
+async Task SearchSoon(){
+ var v=++version;
+ try{await Task.Delay(280,Lifetime.Token);if(v==version){page=1;await ReadList();}}
+ catch(OperationCanceledException) when(Lifetime.IsCancellationRequested){}
+ catch(HttpRequestException ex) when(ex.StatusCode==System.Net.HttpStatusCode.Unauthorized){Navigation.NavigateTo("/account/login",forceLoad:true);}
+ catch(Exception ex) when(ex is HttpRequestException or PortalApiException or OperationCanceledException or System.Text.Json.JsonException){if(v==version)Error="تعذّر تحميل نتائج البحث.";}
+}
+Task Search()=>RunAsync(async()=>{page=1;await ReadList();});
+Task ChangePage(int value)=>RunAsync(async()=>{page=value;await ReadList();});
+Task Select(Guid id)=>RunAsync(async()=>{details=await Read(id);reason="";});
+Task Review(bool approve)=>RunAsync(async()=>{if(details is null)return;
+ details=await Api.PostAsync<PurchaseCostDetails>(SessionKey,$"{Path}/{details.Invoice.Id}/review",new ReviewPurchaseDto{Approve=approve,Reason=string.IsNullOrWhiteSpace(reason)?null:reason.Trim()},Lifetime.Token);
+ reason="";Success=approve?"تم اعتماد الفاتورة للترحيل.":"أعيدت الفاتورة إلى المشتريات.";await ReadList();});
+}

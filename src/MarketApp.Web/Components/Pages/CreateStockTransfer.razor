@@ -14,53 +14,55 @@
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy" />
 @if(uncertain){<p role="alert">لم نتأكد من نتيجة الإنشاء. راجع قائمة التحويلات قبل إنشاء فاتورة أخرى لمنع التكرار.</p>}
 <fieldset class="purchase-panel" disabled="@(Busy || uncertain)">
+    <div class="portal-form-grid">
     <label>المصدر <select @bind="sourceId" @bind:after="SourceChanged"><option value="@Guid.Empty">اختر المصدر</option>@foreach(var l in locations.Where(l=>l.CanSource)){<option value="@l.Id">@Location(l)</option>}</select></label>
     <label>الوجهة <select @bind="destinationId" @bind:after="DestinationChanged"><option value="@Guid.Empty">اختر الوجهة</option>@foreach(var l in Destinations){<option value="@l.Id">@Location(l)</option>}</select></label>
-    <p>عند تغيير المصدر أو الوجهة يتم تفريغ البنود لتحديث اقتراحات الأسعار.</p>
+    @if(Source?.BranchId is not null && Destination is {BranchId:null})
+    {
+        <label>بعد استلام المركزي <select @bind="finalId"><option value="@Guid.Empty">تنتهي الشحنة في المركزي</option>
+        @foreach(var l in onward.Where(l=>l.BranchId!=Source.BranchId)){<option value="@l.Id">@Location(l)</option>}</select></label>
+    }
+    </div>
+    <p>لا يتغير الرصيد عند الحفظ. تعتمد المالية أسعار التحويل بين الفروع بالدولار قبل الشحن.</p>
     @if(sourceId!=Guid.Empty && destinationId!=Guid.Empty)
     {
         <ProductPicker Selected="AddProduct" />
-        <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>رصيد المصدر الآن</th><th>الكمية</th><th>سعر الأساس</th><th>حذف</th></tr></thead><tbody>
-        @foreach(var line in lines){<tr @key="line.ProductId"><td>@ProductName(line.ProductId)</td><td>@line.Available</td><td><input type="number" min="0.001" max="1000000000" step="0.001" @bind="line.Quantity" aria-label="الكمية" /></td><td>
-        @if(Source?.BranchId is null && Destination?.BranchId is not null){<input type="number" min="0" max="1000000000" step="0.0001" @bind="line.Baseline" aria-label="سعر الأساس" />}else{<span>@line.Baseline.ToString("N4")</span>}
-        <small>@line.PriceNote</small></td><td><button type="button" class="market-button market-button-secondary" @onclick="()=>lines.Remove(line)">حذف</button></td></tr>}
+        <h2 role="status">بنود التحويل (@lines.Count)</h2>
+        <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>رصيد المصدر الآن</th><th>الكمية</th><th>حذف</th></tr></thead><tbody>
+        @foreach(var line in lines){<tr @key="line.ProductId"><td>@ProductName(line.ProductId)</td><td>@(line.Available.ToString("N2"))</td><td><DecimalInput TValue="decimal" min="0.001" max="1000000000" step="0.001" @bind-Value="line.Quantity" aria-label="@($"كمية {ProductName(line.ProductId)}")" /></td><td><button type="button" class="market-button market-button-secondary" @onclick="()=>lines.Remove(line)">حذف</button></td></tr>}
         </tbody></table></div>
     }
     <label>ملاحظات <textarea maxlength="1000" @bind="notes"></textarea></label>
-    <button type="button" class="market-button" disabled="@(lines.Count==0 || sourceId==Guid.Empty || destinationId==Guid.Empty)" @onclick="Create">حفظ المسودة</button>
+    <button type="button" class="market-button" disabled="@(lines.Count==0 || sourceId==Guid.Empty || destinationId==Guid.Empty)" @onclick="Create"><MarketIcon Name="receipt" /> حفظ المسودة</button>
 </fieldset>
 @code {
     List<TransferLocationDto> locations=[]; List<Line> lines=[];
-    Guid sourceId,destinationId;string? notes;bool uncertain;
+    List<TransferLocationDto> onward=[]; Guid sourceId,destinationId,finalId;string? notes;bool uncertain;
     TransferLocationDto? Source=>locations.FirstOrDefault(l=>l.Id==sourceId);
     TransferLocationDto? Destination=>locations.FirstOrDefault(l=>l.Id==destinationId);
     IEnumerable<TransferLocationDto> Destinations=>locations.Where(l=>sourceId!=Guid.Empty && l.Id!=sourceId && (Source?.BranchId is null || l.BranchId is null || l.BranchId==Source.BranchId));
     static string Location(TransferLocationDto l)=>l.Name+" — "+(l.BranchName??"المخزن المركزي");
-    protected override async Task LoadAsync()=>locations=await Api.GetAsync<List<TransferLocationDto>>(SessionKey,"api/transfer-preparation/locations",Lifetime.Token);
-    void SourceChanged(){destinationId=Guid.Empty;lines.Clear();} void DestinationChanged()=>lines.Clear();
+    protected override async Task LoadAsync(){locations=await Api.GetAsync<List<TransferLocationDto>>(SessionKey,"api/transfer-preparation/locations",Lifetime.Token);
+
+    }
+    void SourceChanged(){destinationId=Guid.Empty;finalId=Guid.Empty;lines.Clear();}
+    Task DestinationChanged(){finalId=Guid.Empty;lines.Clear();
+        if(Source?.BranchId is null || Destination is not {BranchId:null} || onward.Count!=0)return Task.CompletedTask;
+        return RunAsync(async()=>{onward=await Api.GetAsync<List<TransferLocationDto>>(SessionKey,"api/transfer-preparation/onward-destinations",Lifetime.Token);});}
     Task AddProduct(Guid id)=>RunAsync(async()=>{
         if(lines.Any(l=>l.ProductId==id))return;
         await ReadProductNames([id]);
         var stock=await Api.GetAsync<PagedResult<StockBalanceDto>>(SessionKey,$"api/stock/balances?InventoryLocationId={sourceId}&ProductId={id}&PageSize=1",Lifetime.Token);
         var line=new Line{ProductId=id,Quantity=1,Available=stock.Items.FirstOrDefault()?.Quantity??0};
-        var branch=Destination?.BranchId??Source?.BranchId; decimal? baseline=null;
-        if(branch.HasValue){try{var price=await Api.GetAsync<BaselineResult>(SessionKey,$"api/transfer-preparation/branches/{branch}/products/{id}",Lifetime.Token);baseline=price.BaselineUnitPrice;}catch(PortalApiException ex)when(ex.StatusCode==HttpStatusCode.NotFound){}}
-        if(baseline.HasValue){line.Baseline=baseline.Value;line.PriceNote="سعر الأساس الحالي";}
-        else if(Source?.BranchId is null && Destination?.BranchId is not null){
-            var costs=await Api.AllAsync<StockCostDto>(SessionKey,$"api/transfer-preparation/source-costs?locationId={sourceId}",Lifetime.Token);
-            var cost=costs.FirstOrDefault(c=>c.ProductId==id);
-            if(cost?.AveragePurchaseUnitCost is decimal value){line.Baseline=decimal.Round(value,4,MidpointRounding.AwayFromZero);line.PriceNote="اقتراح من تكلفة مخزون المصدر؛ راجعه قبل الحفظ";}
-            else{line.PriceNote="لا يوجد أساس أو تكلفة معروفة؛ أدخل سعر الأساس";}
-        }else{line.PriceNote="هذا النقل لا يغير سعر الأساس";}
         lines.Add(line);
     });
     Task Create()=>RunAsync(async()=>{
-        if(lines.Any(l=>l.Quantity<=0 || l.Quantity>l.Available || l.Quantity>1000000000m || decimal.Round(l.Quantity,3)!=l.Quantity || l.Baseline<0 || l.Baseline>1000000000m || decimal.Round(l.Baseline,4)!=l.Baseline)){Error="راجع الكميات المتاحة ودقة الكمية (3 منازل) والسعر (4 منازل).";return;}
-        var request=new CreateStockTransferDto{SourceLocationId=sourceId,DestinationLocationId=destinationId,Notes=notes,Lines=lines.Select(l=>new CreateStockTransferLineDto{ProductId=l.ProductId,Quantity=l.Quantity,BaselineUnitPrice=l.Baseline}).ToList()};
+        if(lines.Any(l=>l.Quantity<=0 || l.Quantity>l.Available || l.Quantity>1000000000m || decimal.Round(l.Quantity,3)!=l.Quantity)){Error="راجع الكميات المتاحة ودقة الكمية (3 منازل).";return;}
+        var request=new CreateStockTransferDto{SourceLocationId=sourceId,DestinationLocationId=destinationId,FinalLocationId=finalId==Guid.Empty?null:finalId,Notes=notes,Lines=lines.Select(l=>new CreateStockTransferLineDto{ProductId=l.ProductId,Quantity=l.Quantity}).ToList()};
         uncertain=true;
         try{var result=await Api.PostAsync<StockTransferDto>(SessionKey,"api/stock-transfers",request,Lifetime.Token);if(result is not null){uncertain=false;Navigation.NavigateTo($"/stock-transfers/{result.Id}");}}
         catch(PortalApiException ex)when((int)ex.StatusCode<500){uncertain=false;throw;}
     });
-    sealed class Line{public Guid ProductId{get;set;} public decimal Quantity{get;set;} public decimal Baseline{get;set;} public decimal Available{get;set;} public string PriceNote{get;set;}="";}
-    sealed record BaselineResult(decimal? BaselineUnitPrice);
+    sealed class Line{public Guid ProductId{get;set;} public decimal Quantity{get;set;} public decimal Available{get;set;}}
+
 }

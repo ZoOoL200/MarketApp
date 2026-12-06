@@ -34,7 +34,7 @@
             <p class="market-eyebrow">إدارة المشتريات</p>
             <h1>فاتورة شراء جديدة</h1>
             <p class="market-muted">
-                أضف المنتجات ثم أكمل بيانات الفاتورة واحفظها كمسودة.
+                أدخل تكلفة شراء الوحدة بالدولار الأمريكي (USD) مباشرة. لا تحوّل المبلغ إلى الجنيه بنفسك. بعد الحفظ تراجع المالية الفاتورة. يمكنك ترحيلها بعد الموافقة، ويزيد الرصيد عند استلام المخزن فقط.
             </p>
         </div>
 
@@ -85,7 +85,12 @@
         }
 
         <section class="purchase-panel">
-            <h2>إضافة المنتجات</h2>
+            <div class="ux-tools">
+                <h2><MarketIcon Name="box" /> إضافة المنتجات</h2>
+                <button type="button" data-jump="purchase-lines" class="market-button market-button-secondary">
+                    <MarketIcon Name="receipt" /> <span role="status">بنود الفاتورة (@_model.Lines.Count)</span>
+                </button>
+            </div>
 
             <form class="directory-search"
                   role="search"
@@ -104,15 +109,15 @@
                            maxlength="200"
                            autocomplete="off"
                            dir="auto"
-                           disabled="@(_saving || _uncertain || _productsLoading)"
-                           @bind="_productSearch"
+                           disabled="@(_saving || _uncertain)"
+                           @bind="_productSearch" @bind:after="QueueProductSearch"
                            @bind:event="oninput" />
                 </div>
 
                 <button type="submit"
                         class="market-button"
                         disabled="@(_saving || _uncertain || _productsLoading)">
-                    بحث
+                    <MarketIcon Name="search" /> بحث
                 </button>
             </form>
 
@@ -191,7 +196,7 @@
                 </div>
 
                 <section class="supplier-editor">
-                    <h2>بيانات الفاتورة</h2>
+                    <h2 id="purchase-lines" tabindex="-1">بيانات الفاتورة</h2>
 
                     <div class="supplier-form-grid">
                         <div class="market-field">
@@ -286,8 +291,8 @@
                             <tr>
                                 <th scope="col">المنتج</th>
                                 <th scope="col">الكمية</th>
-                                <th scope="col">تكلفة شراء الوحدة</th>
-                                <th scope="col">الإجمالي</th>
+                                <th scope="col">تكلفة شراء الوحدة (USD)</th>
+                                <th scope="col">الإجمالي (USD)</th>
                                 <th scope="col">إزالة</th>
                             </tr>
                         </thead>
@@ -304,7 +309,7 @@
                                     </td>
 
                                     <td class="purchase-input-cell">
-                                        <InputNumber class="market-input"
+                                        <DecimalInput class="market-input"
                                                      TValue="decimal?"
                                                      @bind-Value="line.Quantity"
                                                      min="0.001"
@@ -317,7 +322,7 @@
                                     </td>
 
                                     <td class="purchase-input-cell">
-                                        <InputNumber class="market-input"
+                                        <DecimalInput class="market-input"
                                                      TValue="decimal?"
                                                      @bind-Value="line.UnitCost"
                                                      min="0"
@@ -351,9 +356,9 @@
                         <tfoot>
                             <tr>
                                 <th scope="row" colspan="3">
-                                    الإجمالي التقديري
+                                    الإجمالي التقديري (USD)
                                 </th>
-                                <td colspan="2">
+                                <td colspan="2" class="purchase-grand-total">
                                     <strong>
                                         <bdi>
                                             @(_model.TotalAmount.HasValue
@@ -516,9 +521,21 @@
         }
     }
 
+    private int searchVersion;
+    private async Task QueueProductSearch()
+    {
+        int version = ++searchVersion;
+        try
+        {
+            await Task.Delay(300, _lifetime.Token);
+            if (version == searchVersion) await SearchProductsAsync();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+    }
+
     private async Task SearchProductsAsync()
     {
-        if (_saving || _uncertain || _productsLoading)
+        if (_saving || _uncertain)
         {
             return;
         }
@@ -527,6 +544,7 @@
 
         if (search.Length > 200)
         {
+            _productsLoading = false;
             _productError = "الحد الأقصى للبحث 200 حرف.";
             return;
         }
@@ -543,11 +561,12 @@
 
     private async Task LoadProductsAsync(int pageNumber)
     {
-        if (_productsLoading || _saving || _uncertain)
+        if (_saving || _uncertain)
         {
             return;
         }
 
+        int request = ++searchVersion;
         _productsLoading = true;
         _productError = null;
         _products = null;
@@ -575,6 +594,7 @@
                     _lifetime.Token);
             }
 
+            if (request != searchVersion) return;
             _products = page;
             _productsPage = page.PageNumber;
         }
@@ -592,12 +612,13 @@
             or JsonException
             or OperationCanceledException)
         {
+            if (request != searchVersion) return;
             _productError =
                 "تعذر تحميل المنتجات. اضغط بحث لإعادة المحاولة.";
         }
         finally
         {
-            _productsLoading = false;
+            if (request == searchVersion) _productsLoading = false;
         }
     }
 

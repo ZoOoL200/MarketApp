@@ -9,6 +9,8 @@ public class StockTransferLineConfiguration
 {
     public void Configure(EntityTypeBuilder<StockTransferLine> builder)
     {
+        builder.Property(x => x.MinimumUsd).HasPrecision(24, 12);
+        builder.Property(x => x.SuggestedUsd).HasPrecision(24, 12);
         builder.ToTable("StockTransferLines", table =>
         {
             table.HasCheckConstraint(

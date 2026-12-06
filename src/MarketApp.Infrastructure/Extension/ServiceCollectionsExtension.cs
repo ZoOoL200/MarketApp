@@ -27,6 +27,8 @@ public static class ServiceCollectionsExtension
             ?? throw new InvalidOperationException(
                 "Connection string 'MarketDatabase' was not found.");
 
+        services.AddHttpContextAccessor();
+        services.AddHostedService<MarketApp.Infrastructure.Monitoring.NotificationDispatcher>();
         services.AddDbContext<AppDbContext>(options =>
             options.UseNpgsql(connectionString));
 
@@ -191,6 +193,13 @@ public static class ServiceCollectionsExtension
             StakeholderExpenseQueries>();
 
         services.AddScoped<IAccountingQueries, AccountingQueries>();
+        services.AddScoped<ManagerLedgerService>();
+            services.AddScoped<ExchangeRateService>();
+            services.AddScoped<UsdPricingService>();
+            services.AddScoped<PurchaseCurrencyService>();
+            services.AddScoped<BulkPricingService>();
+            services.AddScoped<ProductReportService>();
+            services.AddScoped<SalesActivityReports>();
 
         services.AddScoped<
             IInventoryOperationsQueries,

@@ -47,6 +47,7 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy="AuthenticatedUser",Roles="PurchasingManager")]
     public async Task<ActionResult<CategoryDto>> Create(
         [FromBody] SaveCategoryDto request,
         CancellationToken cancellationToken)
@@ -61,6 +62,7 @@ public class CategoriesController : ControllerBase
             category);
     }
 
+    [Authorize(Policy="AuthenticatedUser",Roles="PurchasingManager")]
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<CategoryDto>> Update(
         Guid id,
@@ -80,6 +82,7 @@ public class CategoriesController : ControllerBase
         return Ok(category);
     }
 
+    [Authorize(Policy="AuthenticatedUser",Roles="PurchasingManager")]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(204)]
     public async Task<IActionResult> Delete(

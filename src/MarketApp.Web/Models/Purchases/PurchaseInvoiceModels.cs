@@ -7,9 +7,10 @@ public sealed record PurchaseInvoiceLineItem(
     int LineNumber,
     Guid ProductId,
     decimal Quantity,
-    decimal UnitCost,
-    decimal LineAmount)
+    decimal? UnitCost,
+    decimal? LineAmount)
 {
+    public decimal? EnteredUsd { get; init; }
     public string? ProductName { get; init; }
 
     public string? ProductSku { get; init; }
@@ -26,9 +27,12 @@ public sealed record PurchaseInvoiceItem(
     string? Notes,
     DateTime CreatedAtUtc,
     DateTime? PostedAtUtc,
-    decimal TotalAmount,
+    decimal? TotalAmount,
     IReadOnlyList<PurchaseInvoiceLineItem> Lines)
 {
+    public bool? FinanceApproved { get; init; }
+    public string? FinanceReviewReason { get; init; }
+    public string CurrencyStatus { get; init; } = "LegacySdg";
     public DateTime? ReceivedAtUtc { get; init; }
     public Guid? ReceivedByUserId { get; init; }
     public string? SupplierName { get; init; }
@@ -77,13 +81,13 @@ public static class PurchaseInvoiceDisplay
             : "—";
 
     public static string Quantity(decimal value) =>
-        value.ToString("#,0.###", CultureInfo.InvariantCulture);
+        value.ToString("#,0.00", CultureInfo.InvariantCulture);
 
     public static string UnitCost(decimal value) =>
-        value.ToString("N4", CultureInfo.InvariantCulture);
+        value.ToString("N2", CultureInfo.InvariantCulture);
 
     public static string Amount(decimal value) =>
-        value.ToString("#,0.00#####", CultureInfo.InvariantCulture);
+        value.ToString("#,0.00", CultureInfo.InvariantCulture);
 
     public static string Text(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "غير مسجل" : value;

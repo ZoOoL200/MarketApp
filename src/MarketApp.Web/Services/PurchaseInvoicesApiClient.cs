@@ -247,6 +247,8 @@ public sealed class PurchaseInvoicesApiClient(
                     StringComparison.Ordinal) == true =>
                     "الاستلام سيتجاوز الحد المسموح لكمية المخزون.",
 
+                _ when detail?.Any(c => c >= '\u0600' && c <= '\u06FF') == true => detail!,
+
                 _ => response.StatusCode == HttpStatusCode.BadRequest
                     ? "راجع بيانات الفاتورة والكميات والتكاليف."
                     : "حدث تعارض في البيانات. حدّث الفاتورة قبل المحاولة."
