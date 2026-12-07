@@ -32,6 +32,13 @@ public class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.Property(b => b.CashFloatSdg)
             .HasPrecision(18, 2);
 
-        builder.ToTable("Branches", t => t.HasCheckConstraint("CK_Branches_CashFloat", "\"CashFloatSdg\" >= 0"));
+        builder.Property(b => b.HeldCashSdg)
+            .HasPrecision(20, 7);
+
+        builder.ToTable("Branches", t =>
+        {
+            t.HasCheckConstraint("CK_Branches_CashFloat", "\"CashFloatSdg\" >= 0");
+            t.HasCheckConstraint("CK_Branches_HeldCash", "\"HeldCashSdg\" >= 0");
+        });
     }
 }

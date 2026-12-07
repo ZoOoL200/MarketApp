@@ -16,4 +16,7 @@ public class Branch
 
     // BR-CLS-09: fixed change float that stays in the drawer; 0 when the branch keeps none.
     public decimal CashFloatSdg { get; set; }
+
+    // Confirmed cash surpluses that stay in the drawer as أمانة until finance releases them.
+    public decimal HeldCashSdg { get; set; }
 }
