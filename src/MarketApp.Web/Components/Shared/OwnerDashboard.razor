@@ -1,0 +1,248 @@
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@using MarketApp.Application.DTOs.Pricing
+@using MarketApp.Application.DTOs.Sales
+
+<div class="wa-stack wa-dashboard">
+    <div class="wa-page-head">
+        <div>
+            <h1>@Greeting</h1>
+            <p>@WaFormat.DayName(today) @WaFormat.Date(today) · حتى @WaFormat.Clock(loadedAtUtc) · @branches.Count @(branches.Count == 1 ? "فرع" : "فروع")</p>
+        </div>
+        @if (inbox?.Items.Count > 0)
+        {
+            <div class="wa-actions"><a class="wa-btn wa-btn-primary" href="/approvals"><span class="wa-icon" aria-hidden="true">inbox</span>مراجعة الموافقات · @inbox.Items.Count</a></div>
+        }
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (failed.Count > 0)
+    {
+        <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>تعذر تحميل: @string.Join("، ", failed). الأرقام المعروضة ناقصة.</span></div>
+    }
+
+    <div class="wa-kpis">
+        <a class="wa-kpi" href="/sales">
+            <span class="wa-kpi-label">مبيعات اليوم</span>
+            <span class="wa-kpi-value">@WaFormat.Amount(TodayNet) <small>ج.س</small></span>
+            <span class="wa-kpi-sub">@(rate is decimal r && r > 0 ? $"≈ {WaFormat.Usd(TodayNet / r)} · " : "")@SalesBranchCount @(SalesBranchCount == 1 ? "فرع" : "فروع")</span>
+        </a>
+        <a class="wa-kpi" href="/sales">
+            <span class="wa-kpi-label">الفواتير</span>
+            <span class="wa-kpi-value">@TodayCount.ToString("N0")</span>
+            <span class="wa-kpi-sub">@(TodayCount > 0 ? $"متوسط الفاتورة {WaFormat.Sdg(TodayGross / TodayCount)}" : "لا فواتير بعد اليوم")</span>
+        </a>
+        <a class="wa-kpi" href="/approvals">
+            <span class="wa-kpi-label">بانتظار موافقتك</span>
+            <span class="wa-kpi-value">@(inbox?.Items.Count ?? 0)</span>
+            <span class="wa-kpi-sub">@ApprovalBreakdown</span>
+        </a>
+        <a class="wa-kpi" href="/branches">
+            <span class="wa-kpi-label">الفروع المتصلة</span>
+            <span class="wa-kpi-value">@OnlineCount من @BranchesWithRegisters</span>
+            <span class="wa-kpi-sub @(OfflineBranches.Any() ? "wa-warn-text" : "")">@ConnectionSummary</span>
+        </a>
+    </div>
+
+    <div class="wa-grid-2">
+        <section class="wa-card">
+            <div class="wa-card-head"><h2>المبيعات · آخر 7 أيام</h2><span class="wa-num wa-strong">@WaFormat.Sdg(week.Sum(d => d.Net))</span></div>
+            <div class="wa-card-body wa-stack" style="gap:8px">
+                <div class="wa-bars" role="img" aria-label="@ChartAria">
+                    @foreach (var day in week)
+                    {
+                        <div class="wa-bar @(day.Day == today ? "is-today" : "")"><span>@Compact(day.Net)</span><i style="height:@BarHeight(day.Net)"></i></div>
+                    }
+                </div>
+                <div class="wa-bar-labels">
+                    @foreach (var day in week)
+                    {
+                        <span>@(day.Day == today ? "اليوم" : day.Day.ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture))</span>
+                    }
+                </div>
+                <span class="wa-chart-note">@ScaleNote · صافي بعد المرتجعات · اليوم حتى @WaFormat.Clock(loadedAtUtc)</span>
+            </div>
+        </section>
+
+        <section class="wa-card">
+            <div class="wa-card-head"><h2>الفروع اليوم</h2><a class="wa-btn wa-btn-quiet wa-btn-sm" href="/branches">متابعة الفروع</a></div>
+            @foreach (var b in branches)
+            {
+                var status = Status(b.Id);
+                <div class="wa-row">
+                    <div class="wa-row-main">
+                        <span class="wa-row-title">فرع @b.Name</span>
+                        <span class="wa-row-sub">@(status.LastSeen is DateTime seen ? $"آخر مزامنة {WaFormat.When(seen)}" : "لم يتصل كاشير بعد")</span>
+                    </div>
+                    <span class="wa-pill @status.Pill">@status.Label</span>
+                    <div class="wa-row-end">
+                        <div>@WaFormat.Sdg(salesToday.GetValueOrDefault(b.Id).Net)</div>
+                        <div class="wa-row-sub" style="font-weight:400">@salesToday.GetValueOrDefault(b.Id).Count فاتورة</div>
+                    </div>
+                </div>
+            }
+            @if (branches.Count == 0 && !Busy)
+            {
+                <div class="wa-empty">لا توجد فروع نشطة.</div>
+            }
+        </section>
+
+        <section class="wa-card">
+            <div class="wa-card-head"><h2>بانتظار موافقتك</h2><a class="wa-btn wa-btn-quiet wa-btn-sm" href="/approvals">عرض الكل</a></div>
+            @foreach (var item in inbox?.Items.Take(4) ?? [])
+            {
+                <a class="wa-row" href="/approvals">
+                    <span class="wa-tag">@ApprovalInbox.TypeLabel(item.Kind)</span>
+                    <div class="wa-row-main"><span class="wa-row-title">@item.Title</span><span class="wa-row-sub">@item.Sub</span></div>
+                    <span class="wa-row-end @Tone(item.Tone)">@item.AmountText</span>
+                </a>
+            }
+            @if (inbox is { Items.Count: 0 })
+            {
+                <div class="wa-empty">لا شيء بانتظارك الآن.</div>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    readonly record struct DaySales(DateOnly Day, decimal Net, decimal Gross, int Count);
+    readonly record struct BranchStatus(string Label, string Pill, DateTime? LastSeen);
+
+    List<BranchDto> branches = [];
+    List<CashierRegisterDto> registers = [];
+    Dictionary<Guid, (decimal Net, decimal Gross, int Count)> salesToday = [];
+    List<DaySales> week = [];
+    ApprovalInbox? inbox;
+    decimal? rate;
+    readonly List<string> failed = [];
+    DateTime loadedAtUtc = DateTime.UtcNow;
+    DateOnly today = WaFormat.Today();
+
+    string Greeting
+    {
+        get
+        {
+            var name = (User.FindFirst("market:full_name")?.Value ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            var greeting = WaFormat.Local(loadedAtUtc).Hour < 12 ? "صباح الخير" : "مساء الخير";
+            return name is null ? greeting : $"{greeting}، {name}";
+        }
+    }
+
+    decimal TodayNet => salesToday.Values.Sum(v => v.Net);
+    decimal TodayGross => salesToday.Values.Sum(v => v.Gross);
+    int TodayCount => salesToday.Values.Sum(v => v.Count);
+    int SalesBranchCount => salesToday.Count(v => v.Value.Count > 0);
+    IEnumerable<Guid> BranchIdsWithRegisters => registers.Select(r => r.BranchId).Distinct().Where(id => branches.Any(b => b.Id == id));
+    int BranchesWithRegisters => BranchIdsWithRegisters.Count();
+    int OnlineCount => BranchIdsWithRegisters.Count(id => registers.Any(r => r.BranchId == id && r.Online));
+    IEnumerable<BranchDto> OfflineBranches => branches.Where(b => registers.Any(r => r.BranchId == b.Id) && !registers.Any(r => r.BranchId == b.Id && r.Online));
+
+    string ConnectionSummary
+    {
+        get
+        {
+            if (BranchesWithRegisters == 0) return "لم يتصل أي كاشير بعد";
+            var off = OfflineBranches.ToList();
+            if (off.Count == 0) return "كل الفروع متصلة";
+            if (off.Count > 1) return $"{off.Count} فروع غير متصلة";
+            var seen = registers.Where(r => r.BranchId == off[0].Id).Max(r => r.LastSeenAtUtc);
+            return $"{off[0].Name} غير متصل منذ {Since(seen)}";
+        }
+    }
+
+    string ApprovalBreakdown
+    {
+        get
+        {
+            if (inbox is null || inbox.Items.Count == 0) return "لا شيء بانتظارك";
+            var parts = new List<string>();
+            int Count(string kind) => inbox.Items.Count(i => i.Kind == kind);
+            if (Count(ApprovalInbox.Withdrawal) is > 0 and var wd) parts.Add($"{wd} سحب");
+            if (Count(ApprovalInbox.Closing) is > 0 and var cl) parts.Add($"{cl} إقفال");
+            var stock = Count(ApprovalInbox.GoodsRequest) + Count(ApprovalInbox.Transfer);
+            if (stock > 0) parts.Add($"{stock} مخزون");
+            if (Count(ApprovalInbox.Purchase) is > 0 and var pu) parts.Add($"{pu} مشتريات");
+            return string.Join(" · ", parts);
+        }
+    }
+
+    BranchStatus Status(Guid branchId)
+    {
+        var list = registers.Where(r => r.BranchId == branchId).ToList();
+        if (list.Count == 0) return new("لا يوجد كاشير", "", null);
+        var seen = list.Max(r => r.LastSeenAtUtc);
+        return list.Any(r => r.Online) ? new("متصل", "wa-pill-ok", seen) : new($"غير متصل منذ {Since(seen)}", "wa-pill-warn", seen);
+    }
+
+    string Since(DateTime utc)
+    {
+        var span = loadedAtUtc - utc;
+        if (span.TotalMinutes < 60) return $"{Math.Max(1, (int)span.TotalMinutes)} دقيقة";
+        if (span.TotalHours < 2) return "ساعة";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours} ساعات";
+        return span.TotalDays < 2 ? "يوم" : $"{(int)span.TotalDays} أيام";
+    }
+
+    static string Tone(string tone) => tone switch { "err" => "wa-err-text", "warn" => "wa-warn-text", "info" => "wa-info-text", "ok" => "wa-ok-text", _ => "" };
+
+    decimal Max => Math.Max(1, week.Count == 0 ? 1 : week.Max(d => d.Net));
+    bool Millions => Max >= 1_000_000;
+    string Compact(decimal v) => Millions ? (v / 1_000_000m).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : (v / 1000m).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+    string ScaleNote => Millions ? "بالمليون ج.س" : "بالألف ج.س";
+    string BarHeight(decimal v) => $"{Math.Round(Math.Max(0, v) / Max * 78m, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)}%";
+    string ChartAria => "المبيعات اليومية: " + string.Join("، ", week.Select(d => $"{d.Day:dd/MM} {WaFormat.Sdg(d.Net)}"));
+
+    protected override async Task LoadAsync()
+    {
+        loadedAtUtc = DateTime.UtcNow;
+        today = WaFormat.Today(loadedAtUtc);
+        branches = (await Api.AllAsync<BranchDto>(SessionKey, "api/branches?IsActive=true", Lifetime.Token)).Where(b => b.IsActive).OrderBy(b => b.Name).ToList();
+
+        var tasks = new List<Task>
+        {
+            Guard("حالة الاتصال", async () => registers = await Api.GetAsync<List<CashierRegisterDto>>(SessionKey, "api/registers", Lifetime.Token)),
+            Guard("الموافقات", async () => inbox = await ApprovalInbox.LoadAsync(Api, SessionKey, Lifetime.Token)),
+            Guard("سعر الصرف", async () => rate = (await Api.GetAsync<CurrentExchangeRateDto>(SessionKey, "api/finance/exchange-rates/current", Lifetime.Token)).Rate?.SdgPerUsd),
+            Guard("المبيعات", LoadSales)
+        };
+        await Task.WhenAll(tasks);
+        if (inbox?.Failed.Count > 0) failed.AddRange(inbox.Failed.Select(f => "الموافقات: " + f));
+    }
+
+    async Task LoadSales()
+    {
+        var first = today.AddDays(-6);
+        var months = new[] { first, today }.Select(d => new DateOnly(d.Year, d.Month, 1)).Distinct().ToArray();
+        var days = Enumerable.Range(0, 7).Select(i => first.AddDays(i)).ToDictionary(d => d, d => new DaySales(d, 0, 0, 0));
+        var perBranch = new Dictionary<Guid, (decimal, decimal, int)>();
+        foreach (var branch in branches)
+        {
+            foreach (var month in months)
+            {
+                var report = await Api.GetAsync<SalesActivityReport>(SessionKey, $"api/sales-reports/{branch.Id}?date={month:yyyy-MM-dd}&period=month", Lifetime.Token);
+                foreach (var day in report.Days.Where(d => days.ContainsKey(d.Day)))
+                {
+                    var sum = days[day.Day];
+                    days[day.Day] = sum with { Net = sum.Net + day.NetSdg, Gross = sum.Gross + day.GrossSdg, Count = sum.Count + day.SalesCount };
+                    if (day.Day == today) perBranch[branch.Id] = (day.NetSdg, day.GrossSdg, day.SalesCount);
+                }
+            }
+        }
+        salesToday = perBranch;
+        week = days.Values.OrderBy(d => d.Day).ToList();
+    }
+
+    async Task Guard(string label, Func<Task> work)
+    {
+        try { await work(); }
+        catch (Exception e) when (e is HttpRequestException { StatusCode: not System.Net.HttpStatusCode.Unauthorized } or PortalApiException or System.Text.Json.JsonException)
+        {
+            lock (failed) failed.Add(label);
+        }
+    }
+}

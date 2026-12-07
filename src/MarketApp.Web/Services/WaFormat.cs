@@ -1,0 +1,55 @@
+using System.Globalization;
+using MarketApp.Application.Services;
+
+namespace MarketApp.Web.Services;
+
+// Number and time display of the design system: Latin digits, thousands separators, branch time (Khartoum).
+public static class WaFormat
+{
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+
+    // Negative amounts carry a leading minus sign that reads correctly inside Arabic text.
+    public static string Amount(decimal value)
+    {
+        var abs = Math.Abs(value);
+        var text = decimal.Round(abs, 2) == decimal.Round(abs, 0) ? abs.ToString("N0", Invariant) : abs.ToString("N2", Invariant);
+        return value < 0 ? "− " + text : text;
+    }
+
+    public static string Sdg(decimal value) => Amount(value) + " ج.س";
+    public static string Usd(decimal value) => "$" + value.ToString("N2", Invariant);
+
+    public static string Quantity(decimal value) =>
+        decimal.Round(value, 0) == value ? value.ToString("N0", Invariant) : value.ToString("0.###", Invariant);
+
+    public static DateTime Local(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SaleReceiptNumber.BranchZone);
+
+    public static DateOnly Today(DateTime? nowUtc = null) => SaleReceiptNumber.BusinessDay(nowUtc ?? DateTime.UtcNow);
+
+    public static string Clock(DateTime utc)
+    {
+        var t = Local(utc);
+        var hour = t.Hour % 12 == 0 ? 12 : t.Hour % 12;
+        return $"{hour}:{t.Minute:00} {(t.Hour < 12 ? "ص" : "م")}";
+    }
+
+    // «اليوم 10:20 ص» · «أمس 11:05 م» · «03/12 · 1:40 م»
+    public static string When(DateTime utc, DateTime? nowUtc = null)
+    {
+        var day = SaleReceiptNumber.BusinessDay(utc);
+        var today = Today(nowUtc);
+        var prefix = day == today ? "اليوم" : day == today.AddDays(-1) ? "أمس" : day.ToString("dd/MM", Invariant) + " ·";
+        return $"{prefix} {Clock(utc)}";
+    }
+
+    public static string Date(DateOnly day) => day.ToString("dd/MM/yyyy", Invariant);
+
+    public static string DayName(DateOnly day) => day.DayOfWeek switch
+    {
+        DayOfWeek.Sunday => "الأحد", DayOfWeek.Monday => "الاثنين", DayOfWeek.Tuesday => "الثلاثاء",
+        DayOfWeek.Wednesday => "الأربعاء", DayOfWeek.Thursday => "الخميس", DayOfWeek.Friday => "الجمعة", _ => "السبت"
+    };
+
+    public static string Items(int n) => n switch { 1 => "صنف واحد", 2 => "صنفان", >= 3 and <= 10 => $"{n} أصناف", _ => $"{n} صنفاً" };
+}

@@ -1,0 +1,352 @@
+@page "/approvals"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits PortalPageBase
+@attribute [Authorize(Roles = "FinanceManager")]
+@using MarketApp.Application.DTOs.Finance
+@using MarketApp.Application.DTOs.Purchases
+@using MarketApp.Application.DTOs.Sales
+@using MarketApp.Application.DTOs.StockTransfers
+<PageTitle>صندوق الموافقات | ود الاستاذ</PageTitle>
+
+<div class="wa-stack wa-approvals">
+    <div class="wa-page-head">
+        <div><h1>صندوق الموافقات</h1><p>طلبات الفروع التي تحتاج قرارك. يُبلَّغ الفرع فور القرار.</p></div>
+    </div>
+    @if (inbox?.Failed.Count > 0)
+    {
+        <div class="wa-alert wa-alert-warn" role="alert"><span class="wa-icon" aria-hidden="true">warning</span><span>تعذر تحميل: @string.Join("، ", inbox.Failed). البقية معروضة. <button type="button" class="wa-btn wa-btn-quiet wa-btn-sm" @onclick="Reload">إعادة المحاولة</button></span></div>
+    }
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    <div class="wa-tabs" role="tablist" aria-label="نوع الطلب">
+        <button type="button" role="tab" class="wa-tab" aria-selected="@(tab == "all" ? "true" : "false")" @onclick='() => SetTab("all")'>الكل <span class="wa-count">@(inbox?.Items.Count ?? 0)</span></button>
+        @foreach (var (kind, label) in ApprovalInbox.Kinds)
+        {
+            var count = inbox?.Items.Count(i => i.Kind == kind) ?? 0;
+            <button type="button" role="tab" class="wa-tab" aria-selected="@(tab == kind ? "true" : "false")" @onclick="() => SetTab(kind)">@label <span class="wa-count">@count</span></button>
+        }
+    </div>
+
+    @if (inbox is null)
+    {
+        <div class="wa-card wa-empty" role="status">@(Busy ? "جارٍ تحميل الطلبات…" : "")</div>
+    }
+    else
+    {
+        <div class="wa-ap-grid">
+            <div class="wa-card wa-ap-list">
+                @foreach (var item in Visible)
+                {
+                    <button type="button" class="wa-ap-row @(item.Id == selectedId ? "is-selected" : "")" aria-pressed="@(item.Id == selectedId ? "true" : "false")" @onclick="() => Select(item.Id)">
+                        <span class="wa-ap-row-main">
+                            <span class="wa-ap-row-tags"><span class="wa-tag">@ApprovalInbox.TypeLabel(item.Kind)</span><bdi class="wa-code">@item.Number</bdi></span>
+                            <span class="wa-ap-row-title">@item.Title</span>
+                            <span class="wa-row-sub">@item.Sub</span>
+                        </span>
+                        <span class="wa-ap-row-amount @ToneClass(item.Tone)">@item.AmountText</span>
+                    </button>
+                }
+                @if (!Visible.Any())
+                {
+                    <div class="wa-ap-empty"><span class="wa-icon" aria-hidden="true">task_alt</span><strong>لا شيء بانتظارك هنا</strong><span>ستظهر الطلبات الجديدة فور وصولها من الفروع.</span></div>
+                }
+            </div>
+            @if (Selected is { } current)
+            {
+                <section class="wa-card wa-ap-detail" aria-label="تفاصيل الطلب">
+                    <div class="wa-ap-detail-head">
+                        <div class="wa-ap-row-tags"><span class="wa-tag">@ApprovalInbox.TypeLabel(current.Kind)</span><bdi class="wa-code">@current.Number</bdi></div>
+                        <h2>@current.Title</h2>
+                        <span class="wa-muted">@current.Sub</span>
+                    </div>
+                    <div class="wa-ap-detail-body">
+                        @switch (current.Source)
+                        {
+                            case WithdrawalDto w:
+                                <div class="wa-ap-amount"><span>المبلغ</span><strong>@WaFormat.Sdg(w.Amount)</strong></div>
+                                <dl class="wa-facts">
+                                    <dt>طلبه</dt><dd>@inbox.Person(w.ManagerUserId)</dd>
+                                    <dt>السبب</dt><dd>@w.Note</dd>
+                                    <dt>يُصرف من درج الفرع</dt><dd>@(w.PaidFromDrawer ? "نعم" : "لا")</dd>
+                                    @if (w.AvailableBeforeSdg is decimal available)
+                                    {
+                                        <dt>رصيد المدير الآن</dt><dd>@WaFormat.Sdg(available)</dd>
+                                        <dt>بعد الاعتماد</dt><dd class="@(available - w.Amount < 0 ? "wa-err-text" : "")">@WaFormat.Sdg(available - w.Amount)</dd>
+                                    }
+                                </dl>
+                                @if (IsAdvance(w))
+                                {
+                                    <div class="wa-alert wa-alert-warn"><span class="wa-icon" aria-hidden="true">warning</span><span>المبلغ أكبر من رصيد المدير بـ @WaFormat.Sdg(w.Amount - w.AvailableBeforeSdg!.Value). اعتماده يعني سلفة تُخصم من حصته لاحقاً.</span></div>
+                                }
+                                break;
+                            case DailyClosingDto c:
+                                <div class="wa-ap-amount"><span>يُورَّد للمالك</span><strong>@WaFormat.Sdg(c.Amounts.TotalDue)</strong></div>
+                                <dl class="wa-facts">
+                                    <dt>مبيعات نقداً</dt><dd>@WaFormat.Amount(c.Amounts.CashSales)</dd>
+                                    <dt>مبيعات بنكك</dt><dd>@WaFormat.Amount(c.Amounts.BankakSales)</dd>
+                                    @if (c.Amounts.CashRefunds + c.Amounts.BankakRefunds > 0)
+                                    {
+                                        <dt>مرتجعات</dt><dd>− @WaFormat.Amount(c.Amounts.CashRefunds + c.Amounts.BankakRefunds)</dd>
+                                    }
+                                    <dt>مصروفات من الدرج</dt><dd>− @WaFormat.Amount(c.Amounts.DrawerExpenses)</dd>
+                                    <dt>سحوبات من الدرج</dt><dd>− @WaFormat.Amount(c.Amounts.DrawerWithdrawals)</dd>
+                                    <dt class="wa-strong">النقد المطلوب</dt><dd class="wa-strong">@WaFormat.Amount(c.Amounts.ExpectedCash)</dd>
+                                    <dt class="wa-strong">بنكك المطلوب</dt><dd class="wa-strong">@WaFormat.Amount(c.Amounts.ExpectedBankak)</dd>
+                                    <dt>العهدة في الدرج</dt><dd>@WaFormat.Amount(c.Amounts.CashFloat)</dd>
+                                    @if (c.Amounts.HeldCash > 0)
+                                    {
+                                        <dt>أمانة في الدرج</dt><dd>@WaFormat.Amount(c.Amounts.HeldCash)</dd>
+                                    }
+                                    @if (c.Amounts.PendingOfflineCash > 0)
+                                    {
+                                        <dt>نقد مبيعات دون اتصال قيد المراجعة</dt><dd>@WaFormat.Amount(c.Amounts.PendingOfflineCash)</dd>
+                                    }
+                                    <dt class="wa-strong">النقد المعدود</dt><dd class="wa-strong">@WaFormat.Amount(c.CountedCash)</dd>
+                                </dl>
+                                @if (c.CashDifference < 0)
+                                {
+                                    <div class="wa-alert wa-alert-err"><span class="wa-icon" aria-hidden="true">error</span><span>عجز @WaFormat.Sdg(c.Shortage). عند الاعتماد يُخصم من رصيد مدير الفرع.</span></div>
+                                }
+                                else if (c.CashDifference > 0)
+                                {
+                                    <div class="wa-alert wa-alert-info"><span class="wa-icon" aria-hidden="true">info</span><span>زيادة @WaFormat.Sdg(c.Surplus). عند الاعتماد تبقى في الدرج أمانة.</span></div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(c.ManagerNote))
+                                {
+                                    <p class="wa-ap-note"><span class="wa-icon" aria-hidden="true">sticky_note_2</span><span><span class="wa-muted">ملاحظة الفرع: </span>@c.ManagerNote</span></p>
+                                }
+                                break;
+                            case GoodsRequestDto r:
+                                <div class="wa-ap-amount"><span>المطلوب</span><strong>@current.AmountText</strong></div>
+                                <div class="wa-lines"><div class="wa-lines-head"><span>الصنف</span><span>الكمية</span></div>
+                                    @foreach (var line in r.Lines)
+                                    {
+                                        <div><span>@line.ProductName</span><span class="wa-num">@WaFormat.Quantity(line.Quantity)</span></div>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(r.Note))
+                                {
+                                    <p class="wa-ap-note"><span class="wa-icon" aria-hidden="true">sticky_note_2</span><span><span class="wa-muted">ملاحظة الفرع: </span>@r.Note</span></p>
+                                }
+                                break;
+                            case TransferReviewRow t:
+                                <dl class="wa-facts">
+                                    <dt>من</dt><dd>@t.Source</dd>
+                                    <dt>إلى</dt><dd>@t.Destination</dd>
+                                    @if (t.FinalDestination is not null)
+                                    {
+                                        <dt>الوجهة النهائية</dt><dd>@t.FinalDestination</dd>
+                                    }
+                                </dl>
+                                <div class="wa-lines"><div class="wa-lines-head"><span>الصنف</span><span>الكمية</span></div>
+                                    @foreach (var line in t.Lines)
+                                    {
+                                        <div><span>@line.Name</span><span class="wa-num">@WaFormat.Quantity(line.Quantity)</span></div>
+                                    }
+                                </div>
+                                @if (t.NeedsPrices)
+                                {
+                                    <div class="wa-alert wa-alert-info"><span class="wa-icon" aria-hidden="true">info</span><span>يحتاج أسعار التحويل بالدولار قبل الاعتماد. افتحه في شاشة اعتماد التحويلات.</span></div>
+                                }
+                                break;
+                            case PurchaseCostSummary p:
+                                <div class="wa-ap-amount"><span>الإجمالي</span><strong>≈ @WaFormat.Usd(p.TotalUsd)</strong></div>
+                                <dl class="wa-facts">
+                                    <dt>المورد</dt><dd>@p.SupplierName</dd>
+                                    <dt>تاريخ الفاتورة</dt><dd>@WaFormat.Date(p.InvoiceDate)</dd>
+                                    <dt>بعملة الفاتورة</dt><dd><bdi dir="ltr">@WaFormat.Amount(p.TotalAmount) @p.Currency</bdi></dd>
+                                    @if (p.Currency != "USD")
+                                    {
+                                        <dt>السعر مقابل الدولار</dt><dd><bdi dir="ltr">$1 = @WaFormat.Amount(p.CurrencyPerUsd) @p.Currency</bdi></dd>
+                                    }
+                                </dl>
+                                break;
+                        }
+                    </div>
+                    <div class="wa-ap-actions">
+                        @switch (current.Kind)
+                        {
+                            case ApprovalInbox.Withdrawal:
+                                <button type="button" class="wa-btn wa-btn-primary wa-btn-lg wa-grow" disabled="@Busy" @onclick="() => Open(IsAdvance((WithdrawalDto)current.Source) ? Dialog.ApproveAdvance : Dialog.Approve)"><span class="wa-icon" aria-hidden="true">check</span>اعتماد السحب</button>
+                                <button type="button" class="wa-btn wa-btn-danger wa-btn-lg" disabled="@Busy" @onclick="() => Open(Dialog.Reject)">رفض…</button>
+                                break;
+                            case ApprovalInbox.Closing:
+                                <button type="button" class="wa-btn wa-btn-primary wa-btn-lg wa-grow" disabled="@Busy" @onclick="() => Open(Dialog.Approve)"><span class="wa-icon" aria-hidden="true">check</span>اعتماد الإقفال</button>
+                                <button type="button" class="wa-btn wa-btn-danger wa-btn-lg" disabled="@Busy" @onclick="() => Open(Dialog.Reject)">إرجاع للعدّ…</button>
+                                break;
+                            case ApprovalInbox.GoodsRequest:
+                                <a class="wa-btn wa-btn-primary wa-btn-lg wa-grow" href="@($"/stock-transfers/new?goodsRequest={current.Id}")"><span class="wa-icon" aria-hidden="true">local_shipping</span>اعتماد وتجهيز شحنة</a>
+                                <button type="button" class="wa-btn wa-btn-danger wa-btn-lg" disabled="@Busy" @onclick="() => Open(Dialog.Reject)">رفض…</button>
+                                break;
+                            case ApprovalInbox.Transfer:
+                                <a class="wa-btn wa-btn-primary wa-btn-lg wa-grow" href="/transfer-reviews"><span class="wa-icon" aria-hidden="true">fact_check</span>مراجعة الأسعار والاعتماد</a>
+                                break;
+                            case ApprovalInbox.Purchase:
+                                <a class="wa-btn wa-btn-primary wa-btn-lg wa-grow" href="@($"/purchase-costs/{current.Id}")"><span class="wa-icon" aria-hidden="true">fact_check</span>مراجعة الفاتورة</a>
+                                break;
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    }
+</div>
+
+@if (dialog is not Dialog.None && Selected is { } target)
+{
+    <dialog class="ux-dialog wa-dialog" aria-labelledby="ap-dialog-title">
+        <div class="wa-dialog-body">
+            <h2 id="ap-dialog-title" tabindex="-1">@DialogTitle(target)</h2>
+            <p>@DialogText(target)</p>
+            @if (Error is not null)
+            {
+                <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+            }
+            @if (dialog is Dialog.Reject)
+            {
+                <label class="wa-field"><span>@(target.Kind == ApprovalInbox.Closing ? "سبب الإرجاع (يصل للفرع)" : "سبب الرفض (يصل للفرع)")</span>
+                    <textarea class="wa-textarea" rows="3" maxlength="1000" @bind="reason" @bind:event="oninput" placeholder="مثل: تجاوز حد السلف لهذا الشهر…" aria-invalid="@(reasonTried && reason.Trim().Length < 3 ? "true" : "false")"></textarea>
+                </label>
+                @if (reasonTried && reason.Trim().Length < 3)
+                {
+                    <span class="wa-field-error" role="alert"><span class="wa-icon" aria-hidden="true">error</span>اكتب السبب بثلاثة أحرف على الأقل</span>
+                }
+            }
+            else if (target.Kind == ApprovalInbox.Closing)
+            {
+                <label class="wa-field"><span>ملاحظة (اختياري)</span><textarea class="wa-textarea" rows="2" maxlength="1000" @bind="reason" @bind:event="oninput"></textarea></label>
+            }
+        </div>
+        <div class="wa-dialog-actions">
+            <button type="button" class="wa-btn @(dialog is Dialog.Reject ? "wa-btn-danger" : "wa-btn-primary")" disabled="@Busy" @onclick="Decide">@DialogConfirm(target)</button>
+            <button type="button" class="wa-btn wa-btn-secondary" data-close-dialog @onclick="Close">إلغاء</button>
+        </div>
+    </dialog>
+}
+@if (toast is not null)
+{
+    <div class="wa-toast" role="status" aria-live="polite"><span class="wa-icon wa-toast-icon" aria-hidden="true">check_circle</span>@toast</div>
+}
+
+@code {
+    enum Dialog { None, Approve, ApproveAdvance, Reject }
+    ApprovalInbox? inbox;
+    string tab = "all";
+    Guid? selectedId;
+    Dialog dialog;
+    string reason = "";
+    bool reasonTried;
+    string? toast;
+    CancellationTokenSource? toastTimer;
+
+    IEnumerable<ApprovalInbox.Item> Visible => inbox?.Items.Where(i => tab == "all" || i.Kind == tab) ?? [];
+    ApprovalInbox.Item? Selected => Visible.FirstOrDefault(i => i.Id == selectedId) ?? Visible.FirstOrDefault();
+
+    protected override async Task LoadAsync()
+    {
+        inbox = await ApprovalInbox.LoadAsync(Api, SessionKey, Lifetime.Token);
+        selectedId ??= inbox.Items.FirstOrDefault()?.Id;
+    }
+
+    Task Reload() => RunAsync(LoadAsync);
+    void SetTab(string kind) { tab = kind; selectedId = Visible.FirstOrDefault()?.Id; }
+    void Select(Guid id) => selectedId = id;
+    void Open(Dialog kind) { selectedId = Selected?.Id; dialog = kind; reason = ""; reasonTried = false; }
+    void Close() => dialog = Dialog.None;
+
+    static bool IsAdvance(WithdrawalDto w) => w.AvailableBeforeSdg is decimal available && w.Amount > available;
+    static string ToneClass(string tone) => tone switch { "err" => "wa-err-text", "warn" => "wa-warn-text", "info" => "wa-info-text", "ok" => "wa-ok-text", _ => "" };
+
+    string DialogTitle(ApprovalInbox.Item item) => (dialog, item.Kind) switch
+    {
+        (Dialog.Reject, ApprovalInbox.Closing) => $"إرجاع {item.Number} للعدّ",
+        (Dialog.Reject, _) => $"رفض {item.Number}",
+        (Dialog.ApproveAdvance, _) => "اعتماد السحب كسلفة",
+        (_, ApprovalInbox.Closing) => "اعتماد الإقفال",
+        _ => "اعتماد السحب"
+    };
+
+    string DialogText(ApprovalInbox.Item item)
+    {
+        switch (item.Source)
+        {
+            case WithdrawalDto w when dialog is Dialog.Reject:
+                return $"لن يُصرف مبلغ {WaFormat.Sdg(w.Amount)}، ويصل السبب إلى {item.BranchName}.";
+            case WithdrawalDto w when dialog is Dialog.ApproveAdvance:
+                return $"المبلغ {WaFormat.Sdg(w.Amount)} أكبر من رصيد المدير بـ {WaFormat.Sdg(w.Amount - w.AvailableBeforeSdg!.Value)}. سيُعتمد كسلفة تُخصم من حصته. هل تؤكد؟";
+            case WithdrawalDto w:
+                return $"سيُعتمد صرف {WaFormat.Sdg(w.Amount)} ويُخصم من رصيد المدير. هل تؤكد؟";
+            case DailyClosingDto c when dialog is Dialog.Reject:
+                return "تعود سجلات هذا الإقفال مفتوحة ليعيد المدير العدّ ويرسل إقفالاً جديداً.";
+            case DailyClosingDto c:
+                return c.CashDifference switch
+                {
+                    < 0 => $"تؤكد استلام {WaFormat.Sdg(c.Amounts.TotalDue - c.Shortage)}، ويُسجَّل عجز {WaFormat.Sdg(c.Shortage)} على مدير الفرع. لا يمكن تعديل الإقفال بعد الاعتماد.",
+                    > 0 => $"تؤكد استلام {WaFormat.Sdg(c.Amounts.TotalDue)}، وتبقى الزيادة {WaFormat.Sdg(c.Surplus)} أمانة في الدرج. لا يمكن تعديل الإقفال بعد الاعتماد.",
+                    _ => $"تؤكد استلام {WaFormat.Sdg(c.Amounts.TotalDue)}. لا يمكن تعديل الإقفال بعد الاعتماد."
+                };
+            case GoodsRequestDto:
+                return $"لن يُجهَّز هذا الطلب، ويصل السبب إلى {item.BranchName}.";
+            default:
+                return "";
+        }
+    }
+
+    string DialogConfirm(ApprovalInbox.Item item) => (dialog, item.Kind) switch
+    {
+        (Dialog.Reject, ApprovalInbox.Closing) => "أرجِع الإقفال",
+        (Dialog.Reject, _) => "ارفض الطلب",
+        (Dialog.ApproveAdvance, _) => "نعم، اعتمد كسلفة",
+        (_, ApprovalInbox.Closing) => "نعم، اعتمد الإقفال",
+        _ => "نعم، اعتمد السحب"
+    };
+
+    Task Decide() => RunAsync(async () =>
+    {
+        if (Selected is not { } item) return;
+        var note = reason.Trim();
+        if (dialog is Dialog.Reject && note.Length < 3) { reasonTried = true; return; }
+        string done;
+        switch (item.Kind, dialog)
+        {
+            case (ApprovalInbox.Withdrawal, Dialog.Reject):
+                await Api.PostAsync<WithdrawalDto>(SessionKey, $"api/withdrawals/{item.Id}/reject", new DecideWithdrawalDto { Note = note }, Lifetime.Token);
+                done = $"رُفض {item.Number} وأُبلغ الفرع";
+                break;
+            case (ApprovalInbox.Withdrawal, _):
+                await Api.PostAsync<WithdrawalDto>(SessionKey, $"api/withdrawals/{item.Id}/approve", new DecideWithdrawalDto { AllowAdvance = dialog is Dialog.ApproveAdvance }, Lifetime.Token);
+                done = $"اعتُمد {item.Number}";
+                break;
+            case (ApprovalInbox.Closing, Dialog.Reject):
+                await Api.PostAsync<DailyClosingDto>(SessionKey, $"api/daily-closings/{item.Id}/return", new ReturnDailyClosingDto { Reason = note }, Lifetime.Token);
+                done = $"أُرجع {item.Number} للفرع";
+                break;
+            case (ApprovalInbox.Closing, _):
+                await Api.PostAsync<DailyClosingDto>(SessionKey, $"api/daily-closings/{item.Id}/confirm", new ConfirmDailyClosingDto { Note = note.Length == 0 ? null : note }, Lifetime.Token);
+                done = $"اعتُمد {item.Number}";
+                break;
+            case (ApprovalInbox.GoodsRequest, Dialog.Reject):
+                await Api.PostAsync<GoodsRequestDto>(SessionKey, $"api/goods-requests/{item.Id}/reject", new CloseGoodsRequestDto { Reason = note }, Lifetime.Token);
+                done = $"رُفض {item.Number} وأُبلغ الفرع";
+                break;
+            default:
+                return;
+        }
+        dialog = Dialog.None;
+        var index = Visible.ToList().FindIndex(i => i.Id == item.Id);
+        inbox!.Items.Remove(item);
+        selectedId = Visible.Skip(Math.Max(0, index)).FirstOrDefault()?.Id ?? Visible.LastOrDefault()?.Id;
+        ShowToast(done);
+    });
+
+    void ShowToast(string text)
+    {
+        toast = text;
+        toastTimer?.Cancel();
+        toastTimer = new CancellationTokenSource();
+        var token = toastTimer.Token;
+        _ = Task.Delay(3500, token).ContinueWith(_ => InvokeAsync(() => { toast = null; StateHasChanged(); }), token, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+    }
+}

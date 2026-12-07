@@ -13,7 +13,7 @@ public static class AdminNavigation
 
     // Screens of the design mapped to the closest page that exists today. Later batches replace the targets.
     private static Link Dash => new("", "الرئيسية", "space_dashboard");
-    private static Link Approvals => new("branch-requests", "صندوق الموافقات", "inbox", "الموافقات");
+    private static Link Approvals => new("approvals", "صندوق الموافقات", "inbox", "الموافقات");
     private static Link Branches => new("branches", "متابعة الفروع", "storefront", "الفروع");
     private static Link Sales => new("sales", "المبيعات", "receipt_long", "الفواتير");
     private static Link Products => new("products", "المنتجات والأسعار", "sell", "المنتجات");
@@ -98,7 +98,8 @@ public static class AdminNavigation
         "categories" => "category",
         "suppliers" => "handshake",
         "purchase-invoices" => "request_quote",
-        "branch-requests" => "inbox",
+        "approvals" => "inbox",
+        "branch-requests" => "assignment_late",
         "transfer-reviews" => "fact_check",
         "stock-transfers" => "local_shipping",
         "stock-balances" => "inventory_2",

@@ -3,6 +3,13 @@
 <PageTitle>الرئيسية | ود الاستاذ</PageTitle>
 <AuthorizeView>
     <Authorized Context="auth">
+        @if (AdminNavigation.For(auth.User).Key == "owner" && MarketApp.Application.Common.Security.OwnerAccess.Effective(auth.User).IsInRole("FinanceManager"))
+        {
+            <OwnerDashboard @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+            <DashboardSummary @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+        }
+        else
+        {
         <section class="workspace-welcome">
             <div><p class="market-eyebrow">الرئيسية / مساحة العمل</p><h1>مرحباً، <bdi>@(auth.User.FindFirst("market:full_name")?.Value ?? auth.User.Identity?.Name ?? "بك")</bdi></h1><p class="market-muted">كل ما تحتاجه لمتابعة أعمالك، في مكان واحد.</p></div>
             <div class="workspace-role-list" aria-label="أدوار حسابك">@foreach (var role in PortalPresentation.RolesFor(auth.User)) { <span class="workspace-role">@role</span> }</div>
@@ -35,5 +42,6 @@
                 }
             </div>
         </section>
+        }
     </Authorized>
 </AuthorizeView>
