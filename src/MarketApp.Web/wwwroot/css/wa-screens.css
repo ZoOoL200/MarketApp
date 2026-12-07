@@ -1,0 +1,73 @@
+/* ود الاستاذ — redesigned screens (approvals, dashboard, …). Uses wa-tokens.css and wa-shell.css. */
+
+.wa-strong { font-weight: 700; color: var(--wa-text); }
+.wa-grow { flex: 1 1 180px; }
+
+/* Facts list: label on the start side, value on the end side */
+.wa-facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.wa-facts dt { color: var(--wa-text-2); font-weight: 400; }
+.wa-facts dd { margin: 0; text-align: left; font-weight: 500; }
+.wa-facts dt.wa-strong, .wa-facts dd.wa-strong { font-weight: 700; color: var(--wa-text); }
+
+/* Item lines */
+.wa-lines { border: 1px solid var(--wa-divider); border-radius: var(--wa-radius-sm); overflow: hidden; font-size: 14px; }
+.wa-lines > div { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--wa-divider); align-items: center; }
+.wa-lines > div > :last-child { text-align: left; font-weight: 600; }
+.wa-lines > .wa-lines-head { border-top: 0; padding: 8px 12px; background: var(--wa-table-head); font-size: 12px; font-weight: 600; color: var(--wa-text-2); }
+
+/* ---------- Approvals inbox ---------- */
+.wa-ap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
+.wa-ap-list { overflow: hidden; }
+.wa-ap-row {
+    width: 100%;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+    padding: 14px 18px;
+    border: 0; border-bottom: 1px solid var(--wa-divider);
+    background: var(--wa-surface);
+    text-align: start; cursor: pointer;
+    color: var(--wa-text);
+    font-variant-numeric: tabular-nums;
+}
+.wa-ap-row:last-child { border-bottom: 0; }
+.wa-ap-row:hover { background: var(--wa-table-head); }
+.wa-ap-row.is-selected { background: var(--wa-brand-tint); box-shadow: inset -3px 0 0 var(--wa-brand-fg); }
+.wa-ap-row-main { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.wa-ap-row-tags { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wa-ap-row-tags .wa-code { font-size: 13px; color: var(--wa-text-2); }
+.wa-ap-row-title { font-size: 15px; font-weight: 600; }
+.wa-ap-row-amount { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.wa-ap-empty { padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; color: var(--wa-text-2); font-size: 14px; }
+.wa-ap-empty .wa-icon { font-size: 36px; color: var(--wa-disabled); }
+.wa-ap-empty strong { font-family: var(--wa-font-heading); font-size: 16px; font-weight: 600; color: var(--wa-text); }
+.wa-ap-detail { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; position: sticky; top: 76px; }
+.wa-ap-detail-head { padding: 16px 20px; border-bottom: 1px solid var(--wa-divider); display: flex; flex-direction: column; gap: 6px; }
+.wa-ap-detail-head h2 { margin: 0; font-family: var(--wa-font-heading); font-size: 20px; line-height: 1.5; font-weight: 700; }
+.wa-ap-detail-head .wa-muted { font-size: 14px; color: var(--wa-text-2); }
+.wa-ap-detail-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+.wa-ap-amount { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--wa-radius); background: var(--wa-bg); }
+.wa-ap-amount span { font-size: 14px; color: var(--wa-text-2); }
+.wa-ap-amount strong { font-family: var(--wa-font-heading); font-size: 24px; font-weight: 700; }
+.wa-ap-note { margin: 0; display: flex; gap: 8px; font-size: 14px; line-height: 1.6; }
+.wa-ap-note .wa-icon { color: var(--wa-text-2); }
+.wa-ap-actions { padding: 14px 20px; border-top: 1px solid var(--wa-divider); display: flex; gap: 8px; flex-wrap: wrap; }
+.wa-ap-actions:empty { display: none; }
+@media (max-width: 899px) { .wa-ap-detail { position: static; } }
+
+/* Dialog */
+.wa-dialog-body { padding: 20px 20px 8px; display: flex; flex-direction: column; gap: 12px; }
+.wa-dialog-body h2 { margin: 0; font-family: var(--wa-font-heading); font-size: 18px; font-weight: 700; }
+.wa-dialog-body p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--wa-text-2); }
+.wa-dialog-actions { padding: 12px 20px 20px; display: flex; gap: 8px; flex-wrap: wrap; }
+.wa-toast-icon { color: #8FD3A7; }
+@media (max-width: 639px) { .wa-toast { bottom: 80px; } }
+
+/* ---------- Owner dashboard ---------- */
+.wa-bars { height: 190px; display: flex; align-items: flex-end; gap: 10px; border-bottom: 1px solid var(--wa-border); }
+.wa-bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+.wa-bar span { font-size: 12px; color: var(--wa-text-3); font-variant-numeric: tabular-nums; }
+.wa-bar i { display: block; width: 100%; max-width: 44px; min-height: 2px; background: var(--wa-brand-selected); border-radius: 4px 4px 0 0; }
+.wa-bar.is-today span { color: var(--wa-brand-fg); font-weight: 700; }
+.wa-bar.is-today i { background: var(--wa-brand); }
+.wa-bar-labels { display: flex; gap: 10px; }
+.wa-bar-labels span { flex: 1; min-width: 0; text-align: center; font-size: 12px; color: var(--wa-text-3); font-variant-numeric: tabular-nums; }
+.wa-chart-note { font-size: 12px; color: var(--wa-text-3); }

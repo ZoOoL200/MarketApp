@@ -4,6 +4,7 @@ public static class PortalNavigation
 {
 public sealed record Item(string Url,string Label,string Description,string Roles);
 public static readonly Item[] Items=[
+new("approvals","صندوق الموافقات","السحوبات والإقفالات وطلبات البضاعة بانتظار قرارك","FinanceManager"),
 new("products","المنتجات","الصور والتصنيفات وحالة المنتجات","Stakeholder,PurchasingManager,WarehouseOperator,BranchManager"),
 new("categories","التصنيفات","تنظيم المنتجات","Stakeholder,PurchasingManager"),
 new("suppliers","الموردون","بيانات الموردين والاتصال","Stakeholder,PurchasingManager"),
