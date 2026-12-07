@@ -345,6 +345,8 @@ a.wa-kpi:hover { border-color: var(--wa-disabled); text-decoration: none; color:
 .wa-field-hint { font-size: 12px; color: var(--wa-text-3); }
 .wa-search { position: relative; display: flex; align-items: center; }
 .wa-search .wa-icon { position: absolute; inset-inline-start: 12px; color: var(--wa-text-3); pointer-events: none; }
+/* The icon font sets direction: ltr on the glyph, so its own logical inset would point left; anchor it to the page direction. */
+[dir="rtl"] .wa-search .wa-icon { left: auto; right: 12px; }
 .wa-search .wa-input { padding-inline-start: 40px; }
 
 /* ---------- Tables & rows ---------- */

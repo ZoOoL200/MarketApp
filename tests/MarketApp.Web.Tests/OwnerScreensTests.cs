@@ -51,7 +51,7 @@ public sealed partial class PortalWebTests
                 new { id = Guid.NewGuid(), branchId = Bahri, name = "كاشير 1", lastUserId = Manager, lastSeenAtUtc = now.AddMinutes(-2), pendingSales = 0, online = true },
                 new { id = Guid.NewGuid(), branchId = Souq, name = "كاشير 1", lastUserId = Manager, lastSeenAtUtc = now.AddHours(-1).AddMinutes(-5), pendingSales = 3, online = false } },
             "/api/finance/exchange-rates/current" => new { version = 3, rate = new { id = Guid.NewGuid(), clientOperationId = Guid.NewGuid(), version = 3, sdgPerUsd = 2450m, approvedAtUtc = now, approvedByUserId = Manager, approvedByName = "المالك", reason = "x" } },
-            _ when path.EndsWith("/staff") => new[] { new { id = Manager, fullName = "أحمد عثمان", userName = "ahmed" } },
+            _ when path == "/api/finance/branch-managers" => new[] { new { branchId = Bahri, userId = Manager, fullName = "أحمد عثمان" } },
             _ when path.StartsWith("/api/sales-reports/") => SalesMonth(path.Contains(Bahri.ToString()) ? 1_240_000m : 980_000m, r.RequestUri.Query, today),
             _ => Paged()
         };

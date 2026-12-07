@@ -41,7 +41,7 @@
             <span class="wa-kpi-value">@(inbox?.Items.Count ?? 0)</span>
             <span class="wa-kpi-sub">@ApprovalBreakdown</span>
         </a>
-        <a class="wa-kpi" href="/branches">
+        <a class="wa-kpi" href="/branch-monitor">
             <span class="wa-kpi-label">الفروع المتصلة</span>
             <span class="wa-kpi-value">@OnlineCount من @BranchesWithRegisters</span>
             <span class="wa-kpi-sub @(OfflineBranches.Any() ? "wa-warn-text" : "")">@ConnectionSummary</span>
@@ -69,7 +69,7 @@
         </section>
 
         <section class="wa-card">
-            <div class="wa-card-head"><h2>الفروع اليوم</h2><a class="wa-btn wa-btn-quiet wa-btn-sm" href="/branches">متابعة الفروع</a></div>
+            <div class="wa-card-head"><h2>الفروع اليوم</h2><a class="wa-btn wa-btn-quiet wa-btn-sm" href="/branch-monitor">متابعة الفروع</a></div>
             @foreach (var b in branches)
             {
                 var status = Status(b.Id);

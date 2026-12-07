@@ -14,7 +14,8 @@ public static class AdminNavigation
     // Screens of the design mapped to the closest page that exists today. Later batches replace the targets.
     private static Link Dash => new("", "الرئيسية", "space_dashboard");
     private static Link Approvals => new("approvals", "صندوق الموافقات", "inbox", "الموافقات");
-    private static Link Branches => new("branches", "متابعة الفروع", "storefront", "الفروع");
+    private static Link Branches => new("branches", "الفروع", "storefront", "الفروع");
+    private static Link BranchMonitor => new("branch-monitor", "متابعة الفروع", "storefront", "الفروع");
     private static Link Sales => new("sales", "المبيعات", "receipt_long", "الفواتير");
     private static Link Products => new("products", "المنتجات والأسعار", "sell", "المنتجات");
     private static Link Stock => new("stock-balances", "المخزون", "inventory_2");
@@ -51,7 +52,7 @@ public static class AdminNavigation
     {
         if (user.IsInRole(AppRoles.Stakeholder))
             return new("owner", "المالك", [
-                new("الإدارة", [Dash, Approvals, Branches, Sales]),
+                new("الإدارة", [Dash, Approvals, BranchMonitor, Sales]),
                 new("المخزون", [Products, Stock, Transfers]),
                 new("المشتريات", [PurchaseInvoices, Suppliers]),
                 new("الإعدادات والرقابة", [Rate, Users, Audit])]);
@@ -99,6 +100,7 @@ public static class AdminNavigation
         "suppliers" => "handshake",
         "purchase-invoices" => "request_quote",
         "approvals" => "inbox",
+        "branch-monitor" => "storefront",
         "branch-requests" => "assignment_late",
         "transfer-reviews" => "fact_check",
         "stock-transfers" => "local_shipping",
