@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MarketApp.Cashier.Core/MarketApp.Cashier.Core.csproj" />
     <Project Path="src/MarketApp.Cashier/MarketApp.Cashier.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MarketApp.Cashier.Core.Tests/MarketApp.Cashier.Core.Tests.csproj" />
     <Project Path="tests/MarketApp.Web.Tests/MarketApp.Web.Tests.csproj" />
   </Folder>
   <Project Path="src/MarketApp.Api/MarketApp.Api.csproj" />

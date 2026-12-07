@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- UI-free cashier logic: API client, device settings, offline outbox, 24h selling window, cart and payment.
+       Shared by any desktop shell (WPF today, WinUI 3 if chosen) and tested on any OS. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MarketApp.Cashier.Core.Tests" />
+    <ProjectReference Include="../MarketApp.Application/MarketApp.Application.csproj" />
+  </ItemGroup>
+</Project>
