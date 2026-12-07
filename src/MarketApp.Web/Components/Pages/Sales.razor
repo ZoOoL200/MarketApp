@@ -5,7 +5,7 @@
 @using MarketApp.Application.DTOs.Branches
 @using MarketApp.Application.DTOs.Sales
 @attribute [Authorize(Roles="Stakeholder,FinanceManager,BranchManager")]
-<PageTitle>المبيعات والمرتجعات | ماركت</PageTitle><h1>المبيعات والمرتجعات</h1><AuthorizeView Roles="BranchManager"><a class="market-button" href="/sales/new"><MarketIcon Name="plus" /> فاتورة بيع جديدة</a></AuthorizeView><AuthorizeView Roles="FinanceManager"><a class="market-button market-button-secondary" href="/sales/register-review">مراجعة بيع الكاشير دون اتصال</a></AuthorizeView><PortalMessages Error="@Error" Busy="@Busy"/>
+<PageTitle>المبيعات والمرتجعات | ود الاستاذ</PageTitle><h1>المبيعات والمرتجعات</h1><AuthorizeView Roles="BranchManager"><a class="market-button" href="/sales/new"><MarketIcon Name="plus" /> فاتورة بيع جديدة</a></AuthorizeView><AuthorizeView Roles="FinanceManager"><a class="market-button market-button-secondary" href="/sales/register-review">مراجعة بيع الكاشير دون اتصال</a></AuthorizeView><PortalMessages Error="@Error" Busy="@Busy"/>
 <div class="monitor-tabs" role="group" aria-label="نوع السجل">
     <button type="button" class="@(!showReturns ? "active" : "")" aria-pressed="@(!showReturns ? "true" : "false")" disabled="@Busy" @onclick="()=>Switch(false)"><MarketIcon Name="cart" /> المبيعات</button>
     <button type="button" class="@(showReturns ? "active" : "")" aria-pressed="@(showReturns ? "true" : "false")" disabled="@Busy" @onclick="()=>Switch(true)"><MarketIcon Name="return" /> المرتجعات</button>

@@ -7,7 +7,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Monitoring
 @attribute [Authorize(Roles="SystemAuditor")]
-<PageTitle>سجل التدقيق | ماركت</PageTitle>
+<PageTitle>سجل التدقيق | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">الرقابة والمراجعة</p><h1>سجل التدقيق</h1><p class="market-muted">تاريخ العمليات من تاريخ تفعيل التدقيق. الملاحظات لا تغيّر السجل الأصلي.</p></div><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh"><MarketIcon Name="exchange" /> تحديث</button></div>
 
 @if (selected is null)

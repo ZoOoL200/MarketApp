@@ -88,7 +88,7 @@ dialog.ux-drawer {
     border-radius:10px; padding:.75rem; cursor:pointer; overflow-wrap:anywhere; font-size:.91rem; margin:0;
 }
 .ux-dialog label.portal-checkbox:has(:checked) { background:var(--market-primary-soft); border-color:var(--market-primary); }
-.ux-dialog input[type=checkbox] { width:1.1rem; height:1.1rem; accent-color:#5750c7; flex:none; }
+.ux-dialog input[type=checkbox] { width:1.1rem; height:1.1rem; accent-color:var(--wa-brand-fg); flex:none; }
 .ux-dialog :is(.ux-actions,.supplier-editor-actions,.categories-actions) {
     position:sticky; bottom:-1.35rem; z-index:1; margin-top:auto; padding-block:1rem;
     background:var(--market-surface); border-top:1px solid var(--market-border);

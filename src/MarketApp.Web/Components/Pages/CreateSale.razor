@@ -6,7 +6,7 @@
 @using MarketApp.Application.DTOs.Sales
 @using MarketApp.Domain.Enums
 @attribute [Authorize(Roles="BranchManager")]
-<PageTitle>بيع جديد | ماركت</PageTitle><h1>فاتورة بيع جديدة</h1><p>بيع متصل بالإنترنت. لا تغلق الصفحة قبل تأكيد نتيجة البيع. إذا تغيّر السعر أثناء إعداد الفاتورة، احذف المنتج وأعد البحث عنه لإضافة السعر الحالي.</p><PortalMessages Error="@Error" Busy="@Busy"/>
+<PageTitle>بيع جديد | ود الاستاذ</PageTitle><h1>فاتورة بيع جديدة</h1><p>بيع متصل بالإنترنت. لا تغلق الصفحة قبل تأكيد نتيجة البيع. إذا تغيّر السعر أثناء إعداد الفاتورة، احذف المنتج وأعد البحث عنه لإضافة السعر الحالي.</p><PortalMessages Error="@Error" Busy="@Busy"/>
 <fieldset class="purchase-panel" disabled="@(pending is not null)"><div class="portal-form-grid"><label>الفرع <select disabled="@Busy" @bind="branchId" @bind:after="BranchChanged"><option value="@Guid.Empty">اختر الفرع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label><label>الموقع <select disabled="@Busy" @bind="locationId"><option value="@Guid.Empty">اختر الموقع</option>@foreach(var l in locations){<option value="@l.Id">@l.Name</option>}</select></label></div>
 <div class="portal-picker"><div class="ux-filter">
 <label>بحث المنتجات <input data-product-query type="search" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200"/></label><button disabled="@Busy" class="market-button market-button-secondary" data-product-search @onclick="SubmitSearch"><MarketIcon Name="search" /> بحث</button></div>

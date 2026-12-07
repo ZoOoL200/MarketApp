@@ -1,6 +1,6 @@
 // Progressive enhancement of the static Blazor shell. No credentials or API data are stored.
 (() => {
-    const mobile = window.matchMedia('(max-width: 900px)');
+    const mobile = window.matchMedia('(max-width: 1079px)');
     let workspace;
     let lastToggle;
     let isOpen = true;
@@ -10,9 +10,9 @@
         isOpen = open;
         workspace.classList.toggle('workspace-menu-closed', !open);
         workspace.classList.toggle('workspace-mobile-open', open && mobile.matches);
-        workspace.querySelector('.market-sidebar').inert = !open;
-        workspace.querySelector('.market-main').inert = open && mobile.matches;
-        workspace.querySelector('[data-menu-toggle]').setAttribute('aria-expanded', String(open));
+        workspace.querySelector('.wa-side').inert = !open;
+        workspace.querySelector('.wa-main').inert = open && mobile.matches;
+        workspace.querySelectorAll('[data-menu-toggle]').forEach(t => t.setAttribute('aria-expanded', String(open && mobile.matches)));
         workspace.querySelector('.workspace-backdrop').hidden = !(open && mobile.matches);
         document.body.classList.toggle('workspace-scroll-lock', open && mobile.matches);
         if (restoreFocus) lastToggle?.focus();
@@ -23,7 +23,7 @@
         if (!workspace) return;
         workspace.classList.add('workspace-enhanced');
         workspace.querySelector('[data-menu-toggle]').hidden = false;
-        workspace.querySelector('[data-nav-search-wrap]').hidden = false;
+        const searchWrap = workspace.querySelector('[data-nav-search-wrap]'); if (searchWrap) searchWrap.hidden = false;
         setOpen(!mobile.matches);
     }
     document.addEventListener('click', event => {
@@ -31,15 +31,15 @@
         const toggle = event.target.closest('[data-menu-toggle]');
         if (toggle) {
             lastToggle = toggle; setOpen(!isOpen);
-            if (isOpen && mobile.matches) workspace.querySelector('[data-menu-close]').focus();
+            if (isOpen && mobile.matches) workspace.querySelector('.wa-side [data-menu-close]')?.focus();
         } else if (event.target.closest('[data-menu-close]')) setOpen(false, true);
-        else if (mobile.matches && event.target.closest('.market-navigation a')) setOpen(false);
+        else if (mobile.matches && event.target.closest('.wa-nav a')) setOpen(false);
     });
     document.addEventListener('keydown', event => {
         if (!workspace || !mobile.matches || !isOpen) return;
         if (event.key === 'Escape') { event.preventDefault(); setOpen(false, true); }
         if (event.key !== 'Tab') return;
-        const focusable = [...workspace.querySelector('.market-sidebar').querySelectorAll('a[href], button, input')]
+        const focusable = [...workspace.querySelector('.wa-side').querySelectorAll('a[href], button, input')]
             .filter(element => element.getClientRects().length && !element.disabled);
         const first = focusable[0], last = focusable.at(-1);
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }

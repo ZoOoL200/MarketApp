@@ -3,7 +3,7 @@
 @inherits PortalPageBase
 @using MarketApp.Application.DTOs.Sales
 @attribute [Authorize(Roles="FinanceManager")]
-<PageTitle>المراجعة المالية | ماركت</PageTitle>
+<PageTitle>المراجعة المالية | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">مسؤول المالية</p><h1>المراجعة المالية</h1><p class="market-muted">هامش المالك بين الشراء وسعر الأساس، وفق الأسعار المسجلة وقت البيع.</p></div></div><PortalMessages Error="@Error" Busy="@Busy"/>
 <p><a class="market-button market-button-secondary" href="/sales-reports"><MarketIcon Name="calendar" /> تقارير المبيعات</a> <a class="market-button market-button-secondary" href="/product-reports">تقارير المنتجات والتصنيفات والفترات</a></p>
 <fieldset class="purchase-panel" disabled="@Busy"><legend>فترة التقرير</legend><div class="portal-form-grid"><label>الفرع<select @bind="branchId"><option value="@Guid.Empty">كل الفروع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label><label>من (UTC)<input type="date" @bind="from"/></label><label>إلى — شامل (UTC)<input type="date" @bind="to"/></label></div><p>اختر فترة التقرير حسب الحاجة، حتى سنة كاملة.</p><button class="market-button" @onclick="Generate"><MarketIcon Name="chart" /> عرض التقرير</button></fieldset>
