@@ -1,4 +1,5 @@
 using MarketApp.Domain.Entity.Main;
+using MarketApp.Domain.Enums;
 
 namespace MarketApp.Domain.Entity.Sales;
 
@@ -25,5 +26,11 @@ public class SalesInvoice
     public DateTime SoldAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public string? Notes { get; set; }
+    // BR-FIN-07: cash + Bankak always equal the invoice total.
+    public PaymentMethod PaymentMethod { get; set; }
+    public decimal CashAmountSdg { get; set; }
+    public decimal BankakAmountSdg { get; set; }
+    public string? BankakReference { get; set; }
+    public Guid? DailyClosingId { get; set; }
     public ICollection<SalesInvoiceLine> Lines { get; set; } = new List<SalesInvoiceLine>();
 }

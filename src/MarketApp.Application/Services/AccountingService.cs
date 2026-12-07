@@ -31,7 +31,8 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
         if (actual != expected) throw new ConflictException("This identifier was already used with different data or a different user.");
     }
     public static ExpenseDto ToDto(BranchExpense e) => new(e.Id, e.BranchId, e.ClientExpenseId, e.Category, e.EmployeeUserId,
-        e.Amount, e.OccurredAtUtc, e.Description, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason);
+        e.Amount, e.OccurredAtUtc, e.Description, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason)
+        { PaidFromDrawer = e.PaidFromDrawer, DailyClosingId = e.DailyClosingId };
     public async Task<StockCostDto> InitializeCostAsync(Guid actorId, InitializeStockCostDto request, CancellationToken ct)
     {
         Validate(request); Scale(request.UnitCostUsd!.Value, 6); Scale(request.ExpectedQuantity, 3); Reason(request.Reason);
@@ -89,7 +90,8 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
             throw new RequestException(400, "المدير ليس له راتب. استخدم سجل صرف المستحقات المالية للمدير.");
         var expense = new BranchExpense { BranchId = branchId, ClientExpenseId = request.ClientExpenseId, RequestHash = hash,
             Category = request.Category, EmployeeUserId = request.EmployeeUserId, Amount = request.Amount,
-            OccurredAtUtc = request.OccurredAtUtc, Description = request.Description.Trim(), CreatedByUserId = actorId };
+            OccurredAtUtc = request.OccurredAtUtc, Description = request.Description.Trim(), CreatedByUserId = actorId,
+            PaidFromDrawer = request.PaidFromDrawer };
         await work.BranchExpenses.AddAsync(expense, ct); await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(expense);
     }
@@ -104,6 +106,9 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
             if (expense.VoidedByUserId != actorId || expense.VoidReason != request.Reason.Trim()) throw new ConflictException("Expense was already voided with different details.");
             return ToDto(expense);
         }
+        // A closed drawer expense is part of a remittance the owner already counted.
+        if (expense.DailyClosingId is not null)
+            throw new ConflictException("هذا المصروف دخل في إقفال يومي سابق، فلا يمكن إلغاؤه.");
         expense.VoidedByUserId = actorId; expense.VoidedAtUtc = DateTime.UtcNow; expense.VoidReason = request.Reason.Trim();
         await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(expense);

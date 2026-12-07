@@ -25,6 +25,19 @@ public sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesIn
             "ManagerSharePercentSnapshot" BETWEEN 0 AND 100 AND
             ("ManagerUserIdSnapshot" IS NOT NULL OR "ManagerSharePercentSnapshot" = 0)
             """));
+        b.Property(x => x.PaymentMethod).HasConversion<int>();
+        b.Property(x => x.CashAmountSdg).HasPrecision(20, 7);
+        b.Property(x => x.BankakAmountSdg).HasPrecision(20, 7);
+        b.Property(x => x.BankakReference).HasMaxLength(100);
+        b.HasOne<DailyClosing>().WithMany().HasForeignKey(x => x.DailyClosingId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.BranchId, x.DailyClosingId });
+        b.ToTable("SalesInvoices", t => t.HasCheckConstraint("CK_SalesInvoices_Payment", """
+            "CashAmountSdg" >= 0 AND "BankakAmountSdg" >= 0 AND
+            (("PaymentMethod" = 1 AND "BankakAmountSdg" = 0) OR
+             ("PaymentMethod" = 2 AND "CashAmountSdg" = 0) OR
+             ("PaymentMethod" = 3 AND "CashAmountSdg" > 0 AND "BankakAmountSdg" > 0)) AND
+            ("BankakReference" IS NULL OR "BankakAmountSdg" > 0)
+            """));
         b.HasIndex(x => new { x.BranchId, x.ClientSaleId }).IsUnique();
         b.HasIndex(x => new { x.BranchId, x.SoldAtUtc, x.Id });
         b.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);

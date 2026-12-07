@@ -14,6 +14,7 @@ public interface IUnitOfWork
     IGeneralRepository<ExchangeRate> ExchangeRates { get; }
     IGeneralRepository<ExchangeRateState> ExchangeRateStates { get; }
     IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies { get; }
+    IGeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing> DailyClosings { get; }
     IGeneralRepository<UsdPricingActivation> UsdPricingActivations { get; }
     IGeneralRepository<Category> Categories { get; }
 

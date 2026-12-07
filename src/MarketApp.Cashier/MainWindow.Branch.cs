@@ -231,6 +231,8 @@ public partial class MainWindow
                 await api.PostAsync<ReturnDto>($"{SalesPath}/sales/{part.Invoice}/returns", new CreateReturnDto
                 {
                     ClientReturnId = returnId, Reason = reason,
+                    // Legacy screen refunds from the drawer; the new cashier design lets the manager pick Bankak.
+                    RefundMethod = MarketApp.Domain.Enums.PaymentMethod.Cash,
                     Lines = [new() { SalesInvoiceLineId = part.Line.Id, Quantity = value, Restock = true }]
                 });
                 returnId = Guid.NewGuid();

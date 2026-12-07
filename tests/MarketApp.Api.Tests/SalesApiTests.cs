@@ -185,7 +185,8 @@ public sealed partial class SalesApiTests : IDisposable
     private CreateSaleDto Request(decimal quantity = 2, decimal price = 170) => new()
     {
         ClientSaleId = Guid.NewGuid(), InventoryLocationId = _location,
-        Lines = [new() { ProductId = _product, Quantity = quantity, SellingUnitPrice = price, PriceRevision = 1 }]
+        Lines = [new() { ProductId = _product, Quantity = quantity, SellingUnitPrice = price, PriceRevision = 1 }],
+        Payment = new() { Method = MarketApp.Domain.Enums.PaymentMethod.Cash }
     };
     private async Task<SaleDto> Post(CreateSaleDto? request = null)
     {

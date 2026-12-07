@@ -718,7 +718,10 @@ public partial class MainWindow : Window
                 {
                     ProductId = r.Id, PriceRevision = r.Revision, SellingUnitPrice = r.UnitPrice,
                     Quantity = part.Units, SourceLocationId = part.LocationId
-                })).ToList() };
+                })).ToList(),
+                // BR-FIN-07: Bankak by default, one tick for cash. Mixed payment comes with the new cashier design.
+                Payment = new() { Method = PayCash.IsChecked == true
+                    ? MarketApp.Domain.Enums.PaymentMethod.Cash : MarketApp.Domain.Enums.PaymentMethod.Bankak } };
             if (offline)
             {
                 QueueOffline(request);
@@ -749,6 +752,7 @@ public partial class MainWindow : Window
         RememberPosted(sale);
         DisplayRegister();
         rows.Clear();
+        PayCash.IsChecked = false;
         ProductQuery.Clear();
         Products.SelectedItem = null;
         Search.Clear();

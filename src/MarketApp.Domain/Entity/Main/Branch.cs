@@ -13,4 +13,7 @@ public class Branch
     public string? Phone { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    // BR-CLS-09: fixed change float that stays in the drawer; 0 when the branch keeps none.
+    public decimal CashFloatSdg { get; set; }
 }
