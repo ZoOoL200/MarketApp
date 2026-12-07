@@ -25,6 +25,10 @@ public class StockTransferLine
 
     public decimal Quantity { get; set; }
 
+    // BR-TRF: declared by the receiver at receipt; the stock never arrives and the loss is the owner's.
+    public decimal ShortQuantity { get; set; }
+    public decimal DamagedQuantity { get; set; }
+
     public decimal BaselineUnitPrice { get; set; }
 
     // Captured from the destination branch when the transfer is created.

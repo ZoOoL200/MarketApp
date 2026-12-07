@@ -34,6 +34,8 @@ public class StockTransfer
     public DateTime? ShippedAtUtc { get; set; }
 
     public DateTime? ReceivedAtUtc { get; set; }
+    public Guid? ReceivedByUserId { get; set; }
+    public string? ReceiptNote { get; set; }
     public string? ReturnReason { get; set; }
 
     public DateTime? ReturnRequestedAtUtc { get; set; }

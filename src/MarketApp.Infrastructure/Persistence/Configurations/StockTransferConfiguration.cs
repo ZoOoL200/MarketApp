@@ -75,6 +75,8 @@ public class StockTransferConfiguration
             .HasConversion<int>()
             .IsRequired();
 
+        builder.Property(t => t.ReceiptNote).HasMaxLength(1000);
+
         builder.Property(t => t.Notes)
             .HasMaxLength(1000);
 

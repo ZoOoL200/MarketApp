@@ -339,6 +339,112 @@ namespace MarketApp.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.GoodsRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("StockTransferId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientRequestId")
+                        .IsUnique();
+
+                    b.HasIndex("ClosedByUserId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("StockTransferId");
+
+                    b.HasIndex("BranchId", "CreatedAtUtc");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("GoodsRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GoodsRequest_Status", "(\"Status\" = 'Open' AND \"ClosedAtUtc\" IS NULL AND \"StockTransferId\" IS NULL) OR\n(\"Status\" = 'Fulfilled' AND \"ClosedAtUtc\" IS NOT NULL AND \"StockTransferId\" IS NOT NULL) OR\n(\"Status\" IN ('Rejected','Cancelled') AND \"ClosedAtUtc\" IS NOT NULL AND \"StockTransferId\" IS NULL AND \"CloseReason\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.GoodsRequestLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GoodsRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("GoodsRequestId", "LineNumber")
+                        .IsUnique();
+
+                    b.ToTable("GoodsRequestLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GoodsRequestLine_Quantity", "\"Quantity\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.StockBalance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -554,8 +660,15 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid?>("ParentTransferId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ReceiptNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<DateTime?>("ReceivedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReceivedByUserId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("ReturnReason")
                         .HasMaxLength(500)
@@ -626,6 +739,10 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");
 
+                    b.Property<decimal>("DamagedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
                     b.Property<Guid?>("ExchangeRateId")
                         .HasColumnType("uuid");
 
@@ -645,6 +762,10 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<int?>("ReviewedPriceRevision")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("ShortQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
 
                     b.Property<Guid>("StockTransferId")
                         .HasColumnType("uuid");
@@ -676,6 +797,8 @@ namespace MarketApp.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_StockTransferLines_LineNumber", "\"LineNumber\" > 0");
 
                             t.HasCheckConstraint("CK_StockTransferLines_Quantity", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_StockTransferLines_ReceiptLoss", "\"ShortQuantity\" >= 0 AND \"DamagedQuantity\" >= 0 AND \"ShortQuantity\" + \"DamagedQuantity\" <= \"Quantity\"");
 
                             t.HasCheckConstraint("CK_TransferCost_Nonnegative", "\"UnitCostUsdSnapshot\" >= 0");
                         });
@@ -3085,6 +3208,48 @@ namespace MarketApp.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.GoodsRequest", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Main.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Inventory.StockTransfer", null)
+                        .WithMany()
+                        .HasForeignKey("StockTransferId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.GoodsRequestLine", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Inventory.GoodsRequest", "GoodsRequest")
+                        .WithMany("Lines")
+                        .HasForeignKey("GoodsRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Main.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("GoodsRequest");
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.StockBalance", b =>
                 {
                     b.HasOne("MarketApp.Domain.Entity.Main.InventoryLocation", "InventoryLocation")
@@ -3813,6 +3978,11 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.GoodsRequest", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Inventory.StockTransfer", b =>

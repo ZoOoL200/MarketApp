@@ -51,14 +51,17 @@ public sealed partial class SalesApiTests
     public async Task Central_and_branch_transfer_authority_is_enforced_for_every_action()
     {
         var l=await ScopeLocations();Role(AppRoles.WarehouseOperator,_owner);Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsJsonAsync("/api/stock-transfers",TransferRequest(_location,l.Central))).StatusCode);
-        Role(AppRoles.BranchManager,_manager);Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsJsonAsync("/api/stock-transfers",TransferRequest(l.Central,_location))).StatusCode);Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsJsonAsync("/api/stock-transfers",TransferRequest(_location,l.Other))).StatusCode);
+        Role(AppRoles.BranchManager,_manager);Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsJsonAsync("/api/stock-transfers",TransferRequest(l.Central,_location))).StatusCode);
+        // BR-TRF: a branch now sends straight to another branch; the draft waits for one finance approval.
+        var direct=await CreateTransfer(_location,l.Other);Assert.Equal("بانتظار اعتماد المالية",(await _client.GetFromJsonAsync<StockTransferDto>($"/api/stock-transfers/{direct.Id}"))!.WaitingFor);
+        Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsync($"/api/stock-transfers/{direct.Id}/ship",null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{direct.Id}/cancel",null)).StatusCode);
         await using(var db=NewDb()){db.UserBranchAssignments.Add(new(){UserId=_manager,BranchId=_otherBranch});await db.SaveChangesAsync();}
-        Assert.Equal(HttpStatusCode.Forbidden,(await _client.PostAsJsonAsync("/api/stock-transfers",TransferRequest(_location,l.Other))).StatusCode);
         var t=await CreateTransfer(_location,l.Central);Role(AppRoles.WarehouseOperator,_owner);foreach(var action in new[]{"ship","cancel","confirm-return"})Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/stock-transfers/{t.Id}/{action}",null)).StatusCode);
         Role(AppRoles.BranchManager,_manager);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{t.Id}/ship",null)).StatusCode);Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/stock-transfers/{t.Id}/receive",null)).StatusCode);
         Role(AppRoles.WarehouseOperator,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{t.Id}/receive",null)).StatusCode);var outbound=await CreateTransfer(l.Central,l.Other);await PriceTransfer(outbound.Id,100,150,160);Role(AppRoles.WarehouseOperator,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{outbound.Id}/ship",null)).StatusCode);Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/stock-transfers/{outbound.Id}/receive",null)).StatusCode);
         Role(AppRoles.BranchManager,_manager);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/stock-transfers/{outbound.Id}/receive",null)).StatusCode);
-        Role(AppRoles.Stakeholder,_owner);var page=await _client.GetFromJsonAsync<PagedResult<StockTransferDto>>("/api/stock-transfers");Assert.Equal(2,page!.TotalCount);
+        Role(AppRoles.Stakeholder,_owner);var page=await _client.GetFromJsonAsync<PagedResult<StockTransferDto>>("/api/stock-transfers");Assert.Equal(3,page!.TotalCount);
         await using var check=NewDb();Assert.Equal(8,(await check.StockBalances.SingleAsync(b=>b.InventoryLocationId==_location)).Quantity);Assert.Equal(0,(await check.StockBalances.SingleAsync(b=>b.InventoryLocationId==l.Central)).Quantity);Assert.Equal(2,(await check.StockBalances.SingleAsync(b=>b.InventoryLocationId==l.Other)).Quantity);Assert.All(await check.StockMovements.ToListAsync(),m=>{Assert.NotNull(m.QuantityBefore);Assert.Equal(m.QuantityBefore+m.QuantityChange,m.QuantityAfter);});
     }
     [Fact]
