@@ -287,7 +287,7 @@ public sealed partial class SalesApiTests
     public async Task Offline_sale_without_branch_cost_is_refused_and_changes_nothing()
     {
         await using (var db = NewDb()) { (await db.StockBalances.SingleAsync()).AverageUnitCostUsd = null; await db.SaveChangesAsync(); }
-        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales/sync", Offline())).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await _client.PostAsJsonAsync(Base + "/sales/sync", Offline())).StatusCode); // Held (BR-SAL-13).
         await using var check = NewDb(); Assert.Empty(await check.SalesInvoiceLines.ToListAsync());
         Assert.Equal(10, (await check.StockBalances.SingleAsync()).Quantity);
     }

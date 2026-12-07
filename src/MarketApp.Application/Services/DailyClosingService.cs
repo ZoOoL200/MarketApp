@@ -52,6 +52,7 @@ public sealed class DailyClosingService(IUnitOfWork work, IManagerLedgerPosting 
         var withdrawals = await work.WithdrawalRequests.GetAllAsync(w => w.BranchId == branchId && w.PaidFromDrawer &&
             w.Status == WithdrawalStatus.Approved && w.DailyClosingId == null, trackChanges: track, cancellationToken: ct);
         var drawerWithdrawals = withdrawals.Sum(w => w.AmountSdg);
+        var pending = await work.PendingOfflineSales.GetAllAsync(p => p.BranchId == branchId && p.Status == PendingOfflineSale.Pending, cancellationToken: ct);
         var times = sales.Select(s => s.SoldAtUtc).Concat(returns.Select(r => r.CreatedAtUtc))
             .Concat(expenses.Select(e => e.OccurredAtUtc)).Concat(withdrawals.Select(w => w.DecidedAtUtc!.Value)).ToList();
         var amounts = new DailyClosingPreviewDto(branchId,
@@ -60,13 +61,14 @@ public sealed class DailyClosingService(IUnitOfWork work, IManagerLedgerPosting 
             cashSales, bankakSales, cashRefunds, bankakRefunds, drawerExpenses, drawerWithdrawals, branch.CashFloatSdg,
             // BR-CLS-02: sales − refunds − drawer expenses − drawer withdrawals, split by where the money is.
             cashSales - cashRefunds - drawerExpenses - drawerWithdrawals,
-            bankakSales - bankakRefunds) { HeldCash = branch.HeldCashSdg, WithdrawalsCount = withdrawals.Count };
+            bankakSales - bankakRefunds) { HeldCash = branch.HeldCashSdg, WithdrawalsCount = withdrawals.Count,
+              PendingOfflineCash = pending.Sum(p => p.CashSdg), PendingOfflineSales = pending.Count };
         return new(sales, returns, expenses, withdrawals, amounts);
     }
 
     private static DailyClosingPreviewDto Amounts(DailyClosing c) => new(c.BranchId, c.FirstRecordAtUtc, c.LastRecordAtUtc,
         c.SalesCount, c.ReturnsCount, c.ExpensesCount, c.CashSalesSdg, c.BankakSalesSdg, c.CashRefundsSdg, c.BankakRefundsSdg,
-        c.DrawerExpensesSdg, c.DrawerWithdrawalsSdg, c.CashFloatSdg, c.ExpectedCashSdg, c.ExpectedBankakSdg) { HeldCash = c.HeldCashSdg };
+        c.DrawerExpensesSdg, c.DrawerWithdrawalsSdg, c.CashFloatSdg, c.ExpectedCashSdg, c.ExpectedBankakSdg) { HeldCash = c.HeldCashSdg, PendingOfflineCash = c.PendingOfflineCashSdg };
 
     public static DailyClosingDto ToDto(DailyClosing c) => new(c.Id, c.Number, c.ClientClosingId, c.BranchId,
         c.SubmittedByUserId, c.SubmittedAtUtc, Amounts(c), c.CountedCashSdg, c.CashDifferenceSdg, c.ManagerNote, c.Status,
@@ -122,10 +124,10 @@ public sealed class DailyClosingService(IUnitOfWork work, IManagerLedgerPosting 
             SalesCount = a.SalesCount, ReturnsCount = a.ReturnsCount, ExpensesCount = a.ExpensesCount,
             CashSalesSdg = a.CashSales, BankakSalesSdg = a.BankakSales, CashRefundsSdg = a.CashRefunds,
             BankakRefundsSdg = a.BankakRefunds, DrawerExpensesSdg = a.DrawerExpenses, DrawerWithdrawalsSdg = a.DrawerWithdrawals,
-            CashFloatSdg = a.CashFloat, HeldCashSdg = a.HeldCash, ExpectedCashSdg = a.ExpectedCash, ExpectedBankakSdg = a.ExpectedBankak,
+            CashFloatSdg = a.CashFloat, HeldCashSdg = a.HeldCash, PendingOfflineCashSdg = a.PendingOfflineCash, ExpectedCashSdg = a.ExpectedCash, ExpectedBankakSdg = a.ExpectedBankak,
             CountedCashSdg = request.CountedCash,
             // BR-CLS-09: the float and the held surpluses stay in the drawer, so they come out before comparing.
-            CashDifferenceSdg = request.CountedCash - a.CashFloat - a.HeldCash - a.ExpectedCash,
+            CashDifferenceSdg = request.CountedCash - a.CashFloat - a.HeldCash - a.PendingOfflineCash - a.ExpectedCash,
             ManagerNote = note
         };
         foreach (var sale in open.Sales) sale.DailyClosingId = closing.Id;

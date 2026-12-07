@@ -51,6 +51,9 @@ public record DailyClosingPreviewDto(Guid BranchId, DateTime? FirstRecordAtUtc, 
     // Held surpluses (أمانة) that stay in the drawer with the float; the count includes them.
     public decimal HeldCash { get; init; }
     public int WithdrawalsCount { get; init; }
+    // BR-SAL-13: cash of offline sales held for review; it stays in the drawer like the float until they are posted or voided.
+    public decimal PendingOfflineCash { get; init; }
+    public int PendingOfflineSales { get; init; }
 }
 
 public record DailyClosingDto(Guid Id, string Number, Guid ClientClosingId, Guid BranchId,

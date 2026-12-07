@@ -16,6 +16,7 @@ public interface IUnitOfWork
     IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies { get; }
     IGeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing> DailyClosings { get; }
     IGeneralRepository<MarketApp.Domain.Entity.Sales.HeldCashMovement> HeldCashMovements { get; }
+    IGeneralRepository<MarketApp.Domain.Entity.Sales.PendingOfflineSale> PendingOfflineSales { get; }
     IGeneralRepository<MarketApp.Domain.Entity.Finance.WithdrawalRequest> WithdrawalRequests { get; }
     IGeneralRepository<UsdPricingActivation> UsdPricingActivations { get; }
     IGeneralRepository<Category> Categories { get; }
