@@ -500,6 +500,7 @@
         <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal"><TextBlock x:Name="Total" FlowDirection="LeftToRight" Foreground="{DynamicResource FocusBrush}" FontSize="30" FontWeight="Bold" VerticalAlignment="Center"/>
          <TextBlock Text="ج.س" Margin="5,0" Style="{StaticResource HintText}" VerticalAlignment="Center"/></StackPanel></Viewbox>
         <TextBlock x:Name="ModeNote" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
+        <CheckBox x:Name="PayCash" Margin="0,4,0,0" Content="الدفع نقدًا (الافتراضي بنكك)" ToolTip="اترك الخيار فارغًا إذا دفع العميل ببنكك"/>
        </StackPanel></Border>
        <DockPanel Margin="0,5,0,3">
         <Button x:Name="VoidDraft" Visibility="{Binding Visibility, ElementName=HoldDraft}" DockPanel.Dock="Right" Foreground="White" Background="#B32636" BorderBrush="#B32636" Content="إلغاء" ToolTip="إلغاء الفاتورة الحالية" Padding="10,4" Click="VoidDraftClick"/>

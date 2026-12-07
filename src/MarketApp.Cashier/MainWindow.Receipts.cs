@@ -247,6 +247,7 @@ public partial class MainWindow
         outbox.Add(queued);
         ApplyLocalDebit(sale);
         rows.Clear();
+        PayCash.IsChecked = false;
         Products.SelectedItem = null;
         Search.Clear();
         ProductQuery.Clear();

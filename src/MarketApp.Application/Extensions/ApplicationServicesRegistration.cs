@@ -23,6 +23,7 @@ public static class ApplicationServicesRegistration
         services.AddScoped<IStakeholderExpenseService, StakeholderExpenseService>();
         services.AddScoped<IAccountingService, AccountingService>();
         services.AddScoped<IInventoryOperationsService, InventoryOperationsService>();
+        services.AddScoped<IDailyClosingService, DailyClosingService>();
         return services;
     }
 }

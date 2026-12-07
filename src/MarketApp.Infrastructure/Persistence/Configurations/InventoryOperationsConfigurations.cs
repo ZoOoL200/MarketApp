@@ -16,6 +16,12 @@ public sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesRet
         b.HasIndex(x => x.Number).IsUnique();
         b.HasIndex(x => new { x.BranchId, x.ClientReturnId }).IsUnique();
         b.HasIndex(x => new { x.BranchId, x.CreatedAtUtc, x.Id });
+        b.Property(x => x.RefundMethod).HasConversion<int>();
+        b.Property(x => x.RefundSdg).HasPrecision(20, 7);
+        b.HasOne<DailyClosing>().WithMany().HasForeignKey(x => x.DailyClosingId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.BranchId, x.DailyClosingId });
+        b.ToTable("SalesReturns", t => t.HasCheckConstraint("CK_SalesReturns_Refund",
+            "\"RefundMethod\" IN (1, 2) AND \"RefundSdg\" >= 0"));
         b.HasOne(x => x.SalesInvoice).WithMany().HasForeignKey(x => x.SalesInvoiceId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);

@@ -36,7 +36,29 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
                 l.Quantity, l.SellingUnitPrice, l.Quantity * l.SellingUnitPrice) { ReturnedQuantity = l.ReturnedQuantity,
                     SourceLocationId = l.SourceLocationId, SourceLocationName = l.SourceLocationName,
                     BelowRecommendedPrice = l.SellingUnitPrice < l.MinimumSellingPriceSnapshot }).ToList())
-        { IsOffline = invoice.IsOffline, ReconciledByUserId = invoice.ReconciledByUserId, ReconciledAtUtc = invoice.ReconciledAtUtc };
+        { IsOffline = invoice.IsOffline, ReconciledByUserId = invoice.ReconciledByUserId, ReconciledAtUtc = invoice.ReconciledAtUtc,
+          PaymentMethod = invoice.PaymentMethod, CashAmount = invoice.CashAmountSdg, BankakAmount = invoice.BankakAmountSdg,
+          BankakReference = invoice.BankakReference, DailyClosingId = invoice.DailyClosingId };
+
+    // BR-FIN-07: split the total between the drawer and Bankak. No credit, so the two parts
+    // always add up to the whole invoice.
+    private static (decimal Cash, decimal Bankak, string? Reference) Split(SalePaymentDto payment, decimal total)
+    {
+        Validate(payment);
+        var reference = string.IsNullOrWhiteSpace(payment.BankakReference) ? null : payment.BankakReference.Trim();
+        if (payment.CashAmount is decimal given) Scale(given, 4);
+        var split = payment.Method switch
+        {
+            PaymentMethod.Cash when payment.CashAmount is null => (total, 0m),
+            PaymentMethod.Bankak when payment.CashAmount is null => (0m, total),
+            PaymentMethod.Mixed when payment.CashAmount is decimal cash && cash < total => (cash, total - cash),
+            PaymentMethod.Mixed => throw Invalid("في الدفع المختلط أدخل المبلغ النقدي، ويجب أن يكون أقل من إجمالي الفاتورة."),
+            PaymentMethod.Cash or PaymentMethod.Bankak => throw Invalid("المبلغ النقدي يُرسل في الدفع المختلط فقط."),
+            _ => throw Invalid("اختر طريقة الدفع: نقدًا أو بنكك أو مختلط.")
+        };
+        if (reference is not null && split.Item2 == 0) throw Invalid("رقم عملية بنكك يُسجَّل فقط عند الدفع ببنكك.");
+        return (split.Item1, split.Item2, reference);
+    }
     public Task<PostedSaleDto> SellAsync(Guid branchId, Guid actorId, CreateSaleDto request, CancellationToken ct = default)
         => PostAsync(branchId, actorId, request, null, null, ct);
 
@@ -74,6 +96,8 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             Validate(line); Scale(line.Quantity, 3); Scale(line.SellingUnitPrice, 4);
             if (line.ProductId == Guid.Empty) throw Invalid("Every line needs a product.");
         }
+        if (request.Payment is null) throw Invalid("اختر طريقة الدفع.");
+        var payment = Split(request.Payment, request.Lines.Sum(l => l.Quantity * l.SellingUnitPrice));
         Guid Source(CreateSaleLineDto line) => line.SourceLocationId ?? request.InventoryLocationId;
         if (request.Lines.GroupBy(l => (l.ProductId, Source(l))).Any(g => g.Count() > 1))
             throw Invalid("Combine repeated quantities for the same product and location.");
@@ -110,7 +134,9 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             SoldByUserId = actorId, RequestHash = hash, SoldAtUtc = reportedSoldAtUtc ?? now,
             IsOffline = reportedSoldAtUtc.HasValue, ReconciledByUserId = reconciledBy,
             ReconciledAtUtc = reconciledBy.HasValue ? now : null,
-            CreatedAtUtc = now, Notes = request.Notes?.Trim()
+            CreatedAtUtc = now, Notes = request.Notes?.Trim(),
+            PaymentMethod = request.Payment.Method!.Value, CashAmountSdg = payment.Cash,
+            BankakAmountSdg = payment.Bankak, BankakReference = payment.Reference
         };
         var day = SaleReceiptNumber.BusinessDay(invoice.SoldAtUtc);
         var sequence = await work.NextSaleSequenceAsync(branchId, branch.Code, day, ct);

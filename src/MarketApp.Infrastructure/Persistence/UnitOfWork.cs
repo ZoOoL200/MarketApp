@@ -16,6 +16,7 @@ public class UnitOfWork : IUnitOfWork
     public IGeneralRepository<ExchangeRate> ExchangeRates => new MarketApp.Infrastructure.Repositories.GeneralRepository<ExchangeRate>(_context);
     public IGeneralRepository<ExchangeRateState> ExchangeRateStates => new MarketApp.Infrastructure.Repositories.GeneralRepository<ExchangeRateState>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>(_context);
+    public IGeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing> DailyClosings => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing>(_context);
     public IGeneralRepository<UsdPricingActivation> UsdPricingActivations => new MarketApp.Infrastructure.Repositories.GeneralRepository<UsdPricingActivation>(_context);
     public IGeneralRepository<Category> Categories { get; }
 

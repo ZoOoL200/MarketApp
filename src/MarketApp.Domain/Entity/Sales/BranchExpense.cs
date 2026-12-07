@@ -12,6 +12,9 @@ public class BranchExpense
     public decimal Amount { get; set; }
     public DateTime OccurredAtUtc { get; set; }
     public string Description { get; set; } = "";
+    // BR-CLS-02: paid in cash from the branch drawer, so it lowers the day's remittance.
+    public bool PaidFromDrawer { get; set; }
+    public Guid? DailyClosingId { get; set; }
     public Guid CreatedByUserId { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public Guid? VoidedByUserId { get; set; }

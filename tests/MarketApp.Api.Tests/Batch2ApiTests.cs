@@ -14,7 +14,7 @@ public sealed partial class SalesApiTests
 {
     private CreateReturnDto ReturnRequest(SaleDto sale, decimal quantity = 1, bool restock = true) => new()
     {
-        ClientReturnId = Guid.NewGuid(), Reason = "Customer returned item",
+        ClientReturnId = Guid.NewGuid(), Reason = "Customer returned item", RefundMethod = MarketApp.Domain.Enums.PaymentMethod.Cash,
         Lines = [new() { SalesInvoiceLineId = sale.Lines[0].Id, Quantity = quantity, Restock = restock }]
     };
     private Task<HttpResponseMessage> ReturnSale(SaleDto sale, CreateReturnDto request)
