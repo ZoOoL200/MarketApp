@@ -245,8 +245,8 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("AmountSdg")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
                     b.Property<Guid>("BranchId")
                         .HasColumnType("uuid");
@@ -1642,6 +1642,9 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid>("ClientExpenseId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ConvertedToWithdrawalId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1687,6 +1690,9 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ConvertedToWithdrawalId")
+                        .IsUnique();
 
                     b.HasIndex("CreatedByUserId");
 
@@ -3201,6 +3207,11 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasForeignKey("BranchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Finance.WithdrawalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ConvertedToWithdrawalId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
