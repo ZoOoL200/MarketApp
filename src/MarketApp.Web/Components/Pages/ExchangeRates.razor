@@ -4,7 +4,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Pricing
 @attribute [Authorize(Roles="FinanceManager")]
-<PageTitle>سعر الصرف | ماركت</PageTitle>
+<PageTitle>سعر الصرف | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">المالية · USD / SDG</p><h1>سعر الصرف المعتمد</h1><p class="market-muted">عدد الجنيهات السودانية المقابلة لدولار أمريكي واحد. السجل متاح لمن يحمل دور مسؤول المالية.</p></div></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(current is not null&&!current.ProductPricingConnected)

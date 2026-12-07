@@ -7,7 +7,7 @@
 @using Microsoft.Extensions.Caching.Memory
 @inject IMemoryCache Cache
 @attribute [Authorize(Roles="FinanceManager")]
-<PageTitle>التسعير الجماعي | ماركت</PageTitle>
+<PageTitle>التسعير الجماعي | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">الأسعار · معاينة ثم اعتماد</p><h1>التسعير الجماعي</h1><p class="market-muted">تحديث سعر البيع المعتمد للتصنيف أو لجميع المنتجات. يستطيع البائع البيع بسعر أعلى منه.</p></div><a class="market-button market-button-secondary" href="/usd-pricing">الأسعار الفردية</a></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 <section class="purchase-panel"><p>يشمل التعديل سجلات أسعار المنتجات والفروع النشطة الموجودة فقط؛ لا ينشئ أسعاراً للفروع التي ليس لديها سجل سعر للمنتج. سعر الأساس وتكلفة المخزون والفواتير السابقة ومستحقات المدير تبقى كما هي.</p></section>

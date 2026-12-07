@@ -5,7 +5,7 @@
 @attribute [Authorize(Roles=PortalRoles.All)]
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Monitoring
-<PageTitle>مركز الإشعارات | ماركت</PageTitle>
+<PageTitle>مركز الإشعارات | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">ابقَ على اطلاع</p><h1>مركز الإشعارات</h1><p class="market-muted">قراءة التنبيه لا تعتمد العملية ولا تؤكد استلام البضائع.</p></div><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh"><MarketIcon Name="exchange" /> تحديث</button></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 <div class="monitor-tabs" role="group" aria-label="تصفية الإشعارات">@foreach(var f in Filters){<button class="@(filter==f.Key?"active":"")" aria-pressed="@(filter==f.Key ? "true" : "false")" disabled="@Busy" @onclick="()=>Filter(f.Key)">@f.Value</button>}</div>

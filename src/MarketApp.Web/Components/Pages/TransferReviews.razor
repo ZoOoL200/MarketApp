@@ -4,7 +4,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.StockTransfers
 @attribute [Authorize(Roles="FinanceManager,WarehouseOperator")]
-<PageTitle>اعتماد التحويلات | ماركت</PageTitle>
+<PageTitle>اعتماد التحويلات | ود الاستاذ</PageTitle>
 <h1>اعتماد التحويلات</h1>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(HasRole("FinanceManager") && HasRole("WarehouseOperator"))

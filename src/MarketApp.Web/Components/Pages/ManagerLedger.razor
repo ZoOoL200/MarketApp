@@ -4,7 +4,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Finance
 @attribute [Authorize(Roles="FinanceManager,BranchManager")]
-<PageTitle>مستحقات المدير | ماركت</PageTitle>
+<PageTitle>مستحقات المدير | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">الحساب المالي · جنيه سوداني</p><h1>مستحقات مدير الفرع</h1><p class="market-muted">ثلث الصافي الموجب بعد مصروفات الفرع والخسائر المرحلة. السحوبات تخصم من المستحق ولا تعتبر راتباً.</p></div></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(pending is not null)

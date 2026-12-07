@@ -4,7 +4,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Finance
 @attribute [Authorize(Roles="FinanceManager,BranchManager")]
-<PageTitle>تقارير المنتجات | ماركت</PageTitle>
+<PageTitle>تقارير المنتجات | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">المبيعات والأرباح · تحليل النشاط</p><h1>تقارير المنتجات والفترات</h1><p class="market-muted">مبالغ بالجنيه السوداني وفق أسعار وقت البيع. تُخصم المرتجعات في تاريخ تسجيلها.</p></div><a class="market-button market-button-secondary" href="/manager-ledger">مستحقات المدير</a></div>
 <PortalMessages Error="@Error" Busy="@Busy"/>
 <fieldset class="purchase-panel"><legend>نطاق التقرير</legend>
