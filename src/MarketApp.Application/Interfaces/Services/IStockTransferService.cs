@@ -24,6 +24,12 @@ public interface IStockTransferService
         Guid actorUserId,
         CancellationToken cancellationToken = default);
 
+    Task<StockTransferResult> ReceiveAsync(
+        Guid id,
+        Guid actorUserId,
+        ReceiveStockTransferDto? receipt,
+        CancellationToken cancellationToken = default);
+
     Task<StockTransferResult> CancelAsync(
         Guid id,
         CancellationToken cancellationToken = default);

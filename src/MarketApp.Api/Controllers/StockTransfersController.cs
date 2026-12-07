@@ -5,6 +5,7 @@ using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Sales;
 using MarketApp.Application.DTOs.StockTransfers;
 using MarketApp.Application.Interfaces.Services;
+using MarketApp.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -77,9 +78,18 @@ public class StockTransfersController : ControllerBase
         Roles = AppRoles.WarehouseOperator + "," + AppRoles.BranchManager)]
     public async Task<ActionResult<StockTransferDto>> Create(
         [FromBody] CreateStockTransferDto request,
+        [FromServices] TransferApprovalService approvals,
         CancellationToken cancellationToken)
     {
         if (!await _accessService.CanCreateAsync(User, request.SourceLocationId, request.DestinationLocationId, cancellationToken)) return Forbid();
+        if (request.Prices is not null)
+        {
+            // BR-TRF: prices on creation are the finance approval itself, so only a finance user may send them.
+            if (!User.IsInRole(AppRoles.FinanceManager)) return Forbid();
+            if (!TransferApprovalService.ValidPrices(request.Prices) ||
+                !request.Prices.Select(p => p.ProductId).ToHashSet().SetEquals(request.Lines.Where(l => l is not null).Select(l => l.ProductId)))
+                return Problem(statusCode: 400, detail: TransferApprovalService.PriceMessage);
+        }
         var result = await _transferService.CreateAsync(
             request,
             cancellationToken);
@@ -90,6 +100,9 @@ public class StockTransfersController : ControllerBase
         }
 
         var transfer = result.Transfer!;
+        if (request.Prices is not null && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor))
+            // If approval cannot apply (e.g. same-branch transfer), the draft stays as it is and shows what it waits for.
+            await approvals.ApproveAsync(transfer.Id, actor, request.Prices, cancellationToken);
 
         return CreatedAtAction(
             nameof(GetById),
@@ -118,6 +131,7 @@ public class StockTransfersController : ControllerBase
         Roles = AppRoles.BranchManager + "," + AppRoles.WarehouseOperator)]
     public async Task<ActionResult<StockTransferDto>> Receive(
         Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ReceiveStockTransferDto? receipt,
         CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(
@@ -140,6 +154,7 @@ public class StockTransfersController : ControllerBase
             await _transferService.ReceiveAsync(
                 id,
                 actorUserId,
+                receipt,
                 cancellationToken));
     }
 

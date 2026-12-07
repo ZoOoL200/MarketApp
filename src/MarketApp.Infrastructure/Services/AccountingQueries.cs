@@ -123,8 +123,13 @@ public sealed class AccountingQueries(AppDbContext db) : IAccountingQueries
             .Select(x => x.Amount).ToListAsync(ct)).Sum();
         var corrections = branchId.HasValue ? 0m : (await db.PurchaseCorrections.AsNoTracking()
             .Where(x => x.CreatedAtUtc >= fromUtc && x.CreatedAtUtc < toUtc).Select(x => x.OwnerAdjustmentUsd).ToListAsync(ct)).Sum();
+        var losses = branchId.HasValue ? [] : await db.StockTransferLines.AsNoTracking()
+            .Where(l => l.ShortQuantity + l.DamagedQuantity > 0 && l.StockTransfer.ReceivedAtUtc >= fromUtc && l.StockTransfer.ReceivedAtUtc < toUtc)
+            .Select(l => new { Lost = l.ShortQuantity + l.DamagedQuantity, l.UnitCostUsdSnapshot }).ToListAsync(ct);
         return new(fromUtc, toUtc, branchId, rows.Sum(x => x.NetBaselineValue), missing == 0 ? rows.Sum(x => x.NetPurchaseCost) : null,
             missing == 0 ? rows.Sum(x => x.GrossProfit) : null, missing, rows) { CentralDamage = damage, PurchaseCorrectionsUsd = corrections,
+            TransferLossUsd = losses.Where(x => x.UnitCostUsdSnapshot.HasValue).Sum(x => x.Lost * x.UnitCostUsdSnapshot!.Value),
+            TransferLossMissingCost = losses.Count(x => x.UnitCostUsdSnapshot is null),
             NetPurchaseCostUsd = rows.All(x => x.NetPurchaseCostUsd.HasValue) ? rows.Sum(x => x.NetPurchaseCostUsd) : null,
             GrossProfitUsd = rows.All(x => x.GrossProfitUsd.HasValue) ? rows.Sum(x => x.GrossProfitUsd) : null };
     }

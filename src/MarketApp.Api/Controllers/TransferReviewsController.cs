@@ -7,6 +7,7 @@ using MarketApp.Application.Services;
 using MarketApp.Domain.Entity.Inventory;
 using MarketApp.Domain.Enums;
 using MarketApp.Infrastructure.Persistence;
+using MarketApp.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,7 @@ public sealed class TransferReviewsController(AppDbContext db) : ControllerBase
         if (!User.IsInRole(finance?AppRoles.FinanceManager:AppRoles.WarehouseOperator)) return Forbid();
         var q=db.StockTransfers.AsNoTracking().Where(t=>t.Status==StockTransferStatus.Draft &&
             (t.SourceLocation.BranchId==null && t.DestinationLocation.BranchId!=null ||
+             t.SourceLocation.BranchId!=null && t.DestinationLocation.BranchId!=null && t.SourceLocation.BranchId!=t.DestinationLocation.BranchId ||
              t.SourceLocation.BranchId!=null && t.DestinationLocation.BranchId==null && t.FinalLocationId!=null));
         q=finance?q.Where(t=>t.FinanceReviewerId==null):q.Where(t=>t.FinanceReviewerId!=null &&
             t.DestinationLocation.BranchId==null && t.CentralReviewerId==null);
@@ -53,42 +55,11 @@ public sealed class TransferReviewsController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost("{id:guid}/finance"), Authorize(Policy="AuthenticatedUser",Roles=AppRoles.FinanceManager)]
-    public async Task<IActionResult> Finance(Guid id, List<TransferReviewPrice> prices,CancellationToken ct)
+    public async Task<IActionResult> Finance(Guid id, List<TransferReviewPrice> prices, [FromServices] TransferApprovalService approvals, CancellationToken ct)
     {
         if(!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var actor))return Unauthorized();
-        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
-        var t=await db.StockTransfers.Include(x=>x.SourceLocation).Include(x=>x.DestinationLocation).Include(x=>x.Lines).SingleOrDefaultAsync(x=>x.Id==id,ct);
-        if(t is null)return NotFound();
-        if(t.Status!=StockTransferStatus.Draft || t.SourceLocation.BranchId==t.DestinationLocation.BranchId || t.FinanceReviewerId.HasValue)
-            return Conflict();
-        Guid? target=t.DestinationLocation.BranchId;
-        if(t.FinalLocationId is Guid final)
-        {
-            target=await db.InventoryLocations.Where(l=>l.Id==final && l.IsActive && l.Branch!=null && l.Branch.IsActive).Select(l=>l.BranchId).SingleOrDefaultAsync(ct);
-            if(target is null || target==t.SourceLocation.BranchId)return Conflict();
-        }
-        var products=t.Lines.Select(l=>l.ProductId).Distinct().ToHashSet();
-        if(prices.Count>200 || prices.Any(p=>p is null) || prices.Select(p=>p.ProductId).Distinct().Count()!=prices.Count ||
-            (target.HasValue?!products.SetEquals(prices.Select(p=>p.ProductId)):prices.Count!=0) ||
-            prices.Any(p=>p.BaseUsd<=0 || p.MinimumUsd<p.BaseUsd || p.SuggestedUsd<p.MinimumUsd ||
-                p.SuggestedUsd>1000000000m || new[]{p.BaseUsd,p.MinimumUsd,p.SuggestedUsd}.Any(v=>decimal.Round(v,12)!=v)))
-            return Problem(statusCode:400,detail:"أدخل أسعار جميع المنتجات بالدولار: الأساس موجب، ثم الحد الأدنى، ثم المقترح.");
-        if(target.HasValue)
-        {
-            var prior=await db.BranchProductPrices.Where(p=>p.BranchId==target && products.Contains(p.ProductId)).ToDictionaryAsync(p=>p.ProductId,ct);
-            var rate=await (from s in db.ExchangeRateStates join r in db.ExchangeRates on s.CurrentRateId equals r.Id where s.Id==1 select r).SingleOrDefaultAsync(ct);
-            var byProduct=prices.ToDictionary(p=>p.ProductId);
-            foreach(var l in t.Lines)
-            {
-                var p=byProduct[l.ProductId];var old=prior.GetValueOrDefault(l.ProductId);
-                l.BaselineUsd=p.BaseUsd;l.MinimumUsd=p.MinimumUsd;l.SuggestedUsd=p.SuggestedUsd;
-                l.BaselineRevisionAtCreation=old?.BaselineRevision??0;l.ReviewedPriceRevision=old?.Revision??0;
-                l.ExchangeRateId=rate?.Id;l.BaselineUnitPrice=rate is null?0m:UsdPriceMath.ToSdg(p.BaseUsd,rate.SdgPerUsd);
-                if(rate is not null) _=UsdPriceMath.ToSdg(p.SuggestedUsd,rate.SdgPerUsd);
-            }
-        }
-        t.FinanceReviewerId=actor;t.UpdatedAtUtc=DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Ok(new {approved=true});
+        var (status,detail)=await approvals.ApproveAsync(id,actor,prices,ct);
+        return status switch { 200=>Ok(new {approved=true}), 404=>NotFound(), 409=>Conflict(), _=>Problem(statusCode:status,detail:detail) };
     }
 
     [HttpPost("{id:guid}/central"), Authorize(Policy="AuthenticatedUser",Roles=AppRoles.WarehouseOperator)]

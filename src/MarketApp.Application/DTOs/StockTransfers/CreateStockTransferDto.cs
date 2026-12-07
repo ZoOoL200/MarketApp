@@ -5,6 +5,8 @@ namespace MarketApp.Application.DTOs.StockTransfers;
 public class CreateStockTransferDto : IValidatableObject
 {
     public Guid? FinalLocationId { get; set; }
+    // BR-TRF: when the creator holds the finance role, sending the destination prices approves the transfer at once.
+    [MaxLength(200)] public List<TransferReviewPrice>? Prices { get; set; }
     public Guid SourceLocationId { get; set; }
 
     public Guid DestinationLocationId { get; set; }

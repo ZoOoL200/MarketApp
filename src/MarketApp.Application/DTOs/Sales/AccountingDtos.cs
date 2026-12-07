@@ -82,4 +82,8 @@ public record StakeholderProfitDto(DateTime FromUtc, DateTime ToUtc, Guid? Branc
     // Positive = the goods cost more than recorded, so the owner's USD profit goes down.
     public decimal PurchaseCorrectionsUsd { get; init; }
     public decimal? GrossProfitUsdAfterCorrections => GrossProfitUsd - PurchaseCorrectionsUsd;
+    // BR-TRF: shortage or damage declared when a transfer is received, valued at its shipped USD cost (owner's loss).
+    public decimal TransferLossUsd { get; init; }
+    public int TransferLossMissingCost { get; init; }
+    public decimal? GrossProfitUsdAfterAdjustments => GrossProfitUsd - PurchaseCorrectionsUsd - TransferLossUsd;
 }
