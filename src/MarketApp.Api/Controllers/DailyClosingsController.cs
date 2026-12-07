@@ -65,6 +65,25 @@ public sealed class DailyClosingsController(IDailyClosingService service, ISales
     public async Task<IActionResult> Confirm(Guid closingId, ConfirmDailyClosingDto request, CancellationToken ct)
         => Ok(await service.ConfirmAsync(closingId, Actor, request, ct));
 
+    // Ahmed 2026-12-07: the owner may send a closing back with a reason; there is no partial acceptance.
+    [HttpPost("api/daily-closings/{closingId:guid}/return"), Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
+    [ProducesResponseType(typeof(DailyClosingDto), 200)]
+    public async Task<IActionResult> Return(Guid closingId, ReturnDailyClosingDto request, CancellationToken ct)
+        => Ok(await service.ReturnAsync(closingId, Actor, request, ct));
+
+    // Held cash (أمانة): confirmed surpluses kept in the drawer.
+    [HttpGet("api/branches/{branchId:guid}/held-cash"), ProducesResponseType(typeof(PagedResult<HeldCashMovementDto>), 200)]
+    public async Task<IActionResult> HeldCash(Guid branchId, [FromQuery] PageQuery page, CancellationToken ct)
+    {
+        if (!await CanReadAsync(branchId, ct)) return Forbid();
+        return Ok(await service.HeldCashAsync(branchId, page, ct));
+    }
+
+    [HttpPost("api/branches/{branchId:guid}/held-cash/release"), Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
+    [ProducesResponseType(typeof(HeldCashMovementDto), 200)]
+    public async Task<IActionResult> ReleaseHeldCash(Guid branchId, ReleaseHeldCashDto request, CancellationToken ct)
+        => Ok(await service.ReleaseHeldCashAsync(branchId, Actor, request, ct));
+
     // BR-CLS-09: the fixed drawer float of a branch; finance sets it, 0 means none.
     [HttpPut("api/branches/{branchId:guid}/cash-float"), Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
     [ProducesResponseType(typeof(decimal), 200)]

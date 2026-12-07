@@ -12,9 +12,22 @@ public sealed class SubmitDailyClosingDto
 }
 public sealed class ConfirmDailyClosingDto
 {
-    // Required when the drawer had a surplus: BR-CLS-07 holds it for the owner's review.
+    // Optional. A surplus stays in the drawer as أمانة (held cash) without a note.
     [StringLength(1000)] public string? Note { get; set; }
 }
+public sealed class ReturnDailyClosingDto
+{
+    // Why the owner sends the closing back; its records open again for a new count.
+    [Required, StringLength(1000, MinimumLength = 3)] public string Reason { get; set; } = "";
+}
+public sealed class ReleaseHeldCashDto
+{
+    public Guid ClientOperationId { get; set; }
+    [Range(typeof(decimal), "0.01", "100000000000")] public decimal Amount { get; set; }
+    [Required, StringLength(1000, MinimumLength = 3)] public string Reason { get; set; } = "";
+}
+public record HeldCashMovementDto(Guid Id, Guid BranchId, string Kind, decimal Change, decimal BalanceAfter,
+    Guid? DailyClosingId, string Reason, Guid CreatedByUserId, DateTime CreatedAtUtc);
 public sealed class SetCashFloatDto
 {
     [Range(typeof(decimal), "0", "1000000000")] public decimal CashFloat { get; set; }
@@ -35,6 +48,9 @@ public record DailyClosingPreviewDto(Guid BranchId, DateTime? FirstRecordAtUtc, 
 {
     // BR-CLS-02/03: the whole remittance, cash and Bankak together.
     public decimal TotalDue => ExpectedCash + ExpectedBankak;
+    // Held surpluses (أمانة) that stay in the drawer with the float; the count includes them.
+    public decimal HeldCash { get; init; }
+    public int WithdrawalsCount { get; init; }
 }
 
 public record DailyClosingDto(Guid Id, string Number, Guid ClientClosingId, Guid BranchId,
@@ -44,4 +60,8 @@ public record DailyClosingDto(Guid Id, string Number, Guid ClientClosingId, Guid
 {
     public decimal Shortage => CashDifference < 0 ? -CashDifference : 0;
     public decimal Surplus => CashDifference > 0 ? CashDifference : 0;
+    public Guid? ShortageLedgerEntryId { get; init; }
+    public Guid? ReturnedByUserId { get; init; }
+    public DateTime? ReturnedAtUtc { get; init; }
+    public string? ReturnReason { get; init; }
 }

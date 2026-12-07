@@ -34,9 +34,9 @@ public sealed class PortalQueries(AppDbContext db):IPortalQueries
         var q=Branches(u);var term=p.Search?.Trim();
         if(p.IsActive.HasValue)q=q.Where(b=>b.IsActive==p.IsActive);
         if(!string.IsNullOrEmpty(term))q=q.Where(b=>b.Name.Contains(term)||b.Code.Contains(term));
-        return Page(q.OrderBy(b=>b.Name).ThenBy(b=>b.Id).Select(b=>new BranchDto(b.Id,b.Name,b.Code,b.Address,b.Phone,b.IsActive){CashFloatSdg=b.CashFloatSdg}),p.PageNumber,p.PageSize,ct);
+        return Page(q.OrderBy(b=>b.Name).ThenBy(b=>b.Id).Select(b=>new BranchDto(b.Id,b.Name,b.Code,b.Address,b.Phone,b.IsActive){CashFloatSdg=b.CashFloatSdg,HeldCashSdg=b.HeldCashSdg}),p.PageNumber,p.PageSize,ct);
     }
-    public Task<BranchDto?> BranchAsync(ClaimsPrincipal u,Guid id,CancellationToken ct)=>Branches(u).Where(b=>b.Id==id).Select(b=>new BranchDto(b.Id,b.Name,b.Code,b.Address,b.Phone,b.IsActive){CashFloatSdg=b.CashFloatSdg}).SingleOrDefaultAsync(ct);
+    public Task<BranchDto?> BranchAsync(ClaimsPrincipal u,Guid id,CancellationToken ct)=>Branches(u).Where(b=>b.Id==id).Select(b=>new BranchDto(b.Id,b.Name,b.Code,b.Address,b.Phone,b.IsActive){CashFloatSdg=b.CashFloatSdg,HeldCashSdg=b.HeldCashSdg}).SingleOrDefaultAsync(ct);
     public Task<PagedResult<InventoryLocationDto>> LocationsAsync(ClaimsPrincipal u,InventoryLocationQueryDto p,CancellationToken ct)
     {
         var q=Locations(u);var term=p.Search?.Trim();

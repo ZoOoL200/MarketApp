@@ -12,6 +12,9 @@ public sealed class BranchFinanceAccount
     public decimal AvailableSdg { get; set; }
     public int Sequence { get; set; }
     public int Version { get; set; }
+    // False while the account holds only deductions (withdrawals, cash shortages) and no
+    // settlement has fixed StartUtc yet; the first settlement then chooses StartUtc.
+    public bool HasSettlement { get; set; } = true;
 }
 
 // Credits, payments and reversals are append-only; never edit a paid historical row.

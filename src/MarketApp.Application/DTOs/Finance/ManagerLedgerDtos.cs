@@ -17,6 +17,8 @@ public sealed class ManagerPaymentRequest
     [Range(0,int.MaxValue)] public int ExpectedVersion { get; set; }
     [Required,StringLength(1000,MinimumLength=3)] public string Reason { get; set; } = "";
     [Required,StringLength(150,MinimumLength=3)] public string Reference { get; set; } = "";
+    // BR-EXP-06: paying above the available balance is an advance the owner must state explicitly.
+    public bool AllowAdvance { get; set; }
 }
 public sealed class ReversePaymentRequest
 {

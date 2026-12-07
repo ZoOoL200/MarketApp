@@ -145,7 +145,7 @@ public class BranchService : IBranchService
             branch.Address,
             branch.Phone,
             branch.IsActive)
-        { CashFloatSdg = branch.CashFloatSdg };
+        { CashFloatSdg = branch.CashFloatSdg, HeldCashSdg = branch.HeldCashSdg };
     }
 
     private static string? NormalizeOptional(string? value)
