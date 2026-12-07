@@ -2094,6 +2094,44 @@ namespace MarketApp.Infrastructure.Migrations
                     b.ToTable("BranchRequests");
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Sales.CashierRegister", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("LastUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("PendingSales")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("LastUserId");
+
+                    b.ToTable("CashierRegisters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CashierRegister_Pending", "\"PendingSales\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Sales.DailyClosing", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2181,6 +2219,10 @@ namespace MarketApp.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<decimal>("PendingOfflineCashSdg")
+                        .HasPrecision(20, 7)
+                        .HasColumnType("numeric(20,7)");
 
                     b.Property<string>("RequestHash")
                         .IsRequired()
@@ -2356,6 +2398,90 @@ namespace MarketApp.Infrastructure.Migrations
                     b.ToTable("ManagerProfitShares", null, t =>
                         {
                             t.HasCheckConstraint("CK_ManagerShare_Percent", "\"Percent\" BETWEEN 0 AND 100");
+                        });
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Sales.PendingOfflineSale", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("BankakSdg")
+                        .HasPrecision(20, 4)
+                        .HasColumnType("numeric(20,4)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("CashSdg")
+                        .HasPrecision(20, 4)
+                        .HasColumnType("numeric(20,4)");
+
+                    b.Property<Guid>("ClientSaleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SalesInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("SoldAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SoldByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("SubmissionJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("TotalSdg")
+                        .HasPrecision(20, 4)
+                        .HasColumnType("numeric(20,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResolvedByUserId");
+
+                    b.HasIndex("SalesInvoiceId");
+
+                    b.HasIndex("SoldByUserId");
+
+                    b.HasIndex("BranchId", "ClientSaleId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("PendingOfflineSales", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PendingOfflineSale_Status", "(\"Status\" = 'Pending' AND \"ResolvedAtUtc\" IS NULL AND \"SalesInvoiceId\" IS NULL) OR\n(\"Status\" = 'Posted' AND \"ResolvedAtUtc\" IS NOT NULL AND \"SalesInvoiceId\" IS NOT NULL) OR\n(\"Status\" = 'Voided' AND \"ResolvedAtUtc\" IS NOT NULL AND \"SalesInvoiceId\" IS NULL AND \"ResolutionNote\" IS NOT NULL)");
                         });
                 });
 
@@ -3659,6 +3785,21 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Navigation("Branch");
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Sales.CashierRegister", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Main.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("LastUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Sales.DailyClosing", b =>
                 {
                     b.HasOne("MarketApp.Domain.Entity.Main.Branch", "Branch")
@@ -3732,6 +3873,31 @@ namespace MarketApp.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Branch");
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Sales.PendingOfflineSale", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Main.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MarketApp.Domain.Entity.Sales.SalesInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("SalesInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("SoldByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Sales.SalesInvoice", b =>

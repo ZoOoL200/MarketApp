@@ -33,6 +33,8 @@ public class DailyClosing
     public decimal CashFloatSdg { get; set; }
     // Earlier surpluses kept in the drawer as أمانة (Ahmed 2026-12-07); counted cash includes them.
     public decimal HeldCashSdg { get; set; }
+    // BR-SAL-13: cash of held offline sales sits in the drawer but belongs to no posted sale yet.
+    public decimal PendingOfflineCashSdg { get; set; }
     public decimal ExpectedCashSdg { get; set; }
     public decimal ExpectedBankakSdg { get; set; }
     public decimal CountedCashSdg { get; set; }

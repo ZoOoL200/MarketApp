@@ -6,6 +6,7 @@ using MarketApp.Application.Common;
 using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Sales;
 using MarketApp.Domain.Entity.Pricing;
+using MarketApp.Domain.Entity.Sales;
 using MarketApp.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 namespace MarketApp.Api.Tests;
@@ -148,7 +149,7 @@ public sealed partial class SalesApiTests
     public async Task Offline_sync_rejects_below_minimum_before_changing_stock()
     {
         var response = await _client.PostAsJsonAsync(Base + "/sales/sync", Offline(price: 149.99m));
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode); // Held for review, never posted below the floor.
         Assert.Equal(10, await Stock());
         await using var db = NewDb();
         Assert.Empty(await db.SalesInvoices.ToListAsync());
@@ -173,7 +174,9 @@ public sealed partial class SalesApiTests
     public async Task Stale_offline_sale_requires_stakeholder_and_keeps_original_baseline()
     {
         var submission = Offline(price: 150); await NewPrice(DateTime.UtcNow.AddMinutes(-5));
-        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales/sync", submission)).StatusCode);
+        // BR-SAL-13: the paid sale is held, not refused; a retry stays held.
+        Assert.Equal(HttpStatusCode.Accepted, (await _client.PostAsJsonAsync(Base + "/sales/sync", submission)).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await _client.PostAsJsonAsync(Base + "/sales/sync", submission)).StatusCode);
         Assert.Equal(10, await Stock()); Role(AppRoles.FinanceManager, _owner);
         var response = await _client.PostAsJsonAsync(Base + "/sales/reconcile", new ReconcileSaleDto { OriginalSellerUserId = _seller, Submission = submission });
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
@@ -181,6 +184,7 @@ public sealed partial class SalesApiTests
         Assert.Equal(_seller, sale.SoldByUserId); Assert.Equal(_owner, sale.ReconciledByUserId); Assert.NotNull(sale.ReconciledAtUtc);
         Assert.False(Assert.Single(sale.Lines).BelowRecommendedPrice); Assert.Equal(100, (await Report()).GrossProfit);
         await using var db = NewDb(); Assert.Equal(100, (await db.SalesInvoiceLines.SingleAsync()).BaselineUnitPriceSnapshot);
+        Assert.Equal(PendingOfflineSale.Posted, (await db.PendingOfflineSales.SingleAsync()).Status); // Reconciling resolves the held copy.
         Role(AppRoles.Seller, _seller);
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync(Base + "/sales/sync", submission)).StatusCode);
         Assert.Equal(8, await Stock());
@@ -224,7 +228,7 @@ public sealed partial class SalesApiTests
         var request = Offline(); request.SoldAtUtc = DateTime.SpecifyKind(request.SoldAtUtc, DateTimeKind.Unspecified);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync(Base + "/sales/sync", request)).StatusCode);
         request.SoldAtUtc = DateTime.UtcNow.AddDays(-2);
-        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales/sync", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await _client.PostAsJsonAsync(Base + "/sales/sync", request)).StatusCode); // Held for review (BR-SAL-13).
         Assert.Equal(10, await Stock());
     }
     [Fact]

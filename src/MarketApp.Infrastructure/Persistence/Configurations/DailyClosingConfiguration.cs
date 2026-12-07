@@ -23,6 +23,7 @@ public sealed class DailyClosingConfiguration : IEntityTypeConfiguration<DailyCl
             b.Property(amount).HasPrecision(20, 7);
         b.Property(x => x.CashFloatSdg).HasPrecision(18, 2);
         b.Property(x => x.HeldCashSdg).HasPrecision(20, 7);
+        b.Property(x => x.PendingOfflineCashSdg).HasPrecision(20, 7);
         b.Property(x => x.ReturnReason).HasMaxLength(1000);
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ReturnedByUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<MarketApp.Domain.Entity.Finance.ManagerLedgerEntry>().WithMany().HasForeignKey(x => x.ShortageLedgerEntryId).OnDelete(DeleteBehavior.Restrict);

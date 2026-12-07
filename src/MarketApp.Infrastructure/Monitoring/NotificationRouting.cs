@@ -9,25 +9,46 @@ public static class NotificationRouting
 {
  public static bool NeedsDelivery(AuditEvent a) => a.EntityType is not
      ("PurchaseCurrencySnapshot" or "PurchaseInvoiceLine" or "StockTransferLine" or
-      "SalesInvoiceLine" or "SalesReturnLine" or "StockBalance" or "StockMovement" or "ApplicationUserBranch");
- public static string Link(AuditEvent a)=>a.EntityType switch{"BulkPriceChange"=>"/bulk-pricing/"+a.EntityId,"PurchaseCurrencySnapshot" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"PurchaseInvoice" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"StockTransfer" when Guid.TryParse(a.EntityId,out _)=>"/stock-transfers/"+a.EntityId,"PriceProtection"=>"/pricing","UsdPricingActivation"=>"/usd-pricing","ExchangeRate"=>"/exchange-rates","ManagerLedgerEntry"=>"/manager-ledger","BranchExpense"=>"/branch-expenses","StakeholderExpense"=>"/stakeholder-expenses","BranchProductPrice"=>"/pricing",_=>"/notifications"};
+      "SalesInvoiceLine" or "SalesReturnLine" or "StockBalance" or "StockMovement" or "ApplicationUserBranch" or
+      "GoodsRequestLine" or "PurchaseCorrectionLine");
+ public static string Link(AuditEvent a)=>a.EntityType switch{"BulkPriceChange"=>"/bulk-pricing/"+a.EntityId,"PurchaseCurrencySnapshot" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"PurchaseInvoice" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"StockTransfer" when Guid.TryParse(a.EntityId,out _)=>"/stock-transfers/"+a.EntityId,"PriceProtection"=>"/pricing","UsdPricingActivation"=>"/usd-pricing","ExchangeRate"=>"/exchange-rates","ManagerLedgerEntry"=>"/manager-ledger","BranchExpense"=>"/branch-expenses","StakeholderExpense"=>"/stakeholder-expenses","BranchProductPrice"=>"/pricing",
+  "DailyClosing"=>"/daily-closings","WithdrawalRequest"=>"/withdrawals","GoodsRequest"=>"/goods-requests","PendingOfflineSale"=>"/pending-sales",_=>"/notifications"};
  private static bool Assigned(AuditEvent a,string key)
  {
      using var doc=JsonDocument.Parse(a.ChangesJson);
      return doc.RootElement.ValueKind==JsonValueKind.Object && doc.RootElement.TryGetProperty(key,out var v) &&
          v.ValueKind==JsonValueKind.Object && v.TryGetProperty("after",out var after) && after.ValueKind==JsonValueKind.String;
  }
- public static string Title(AuditEvent a)=>
+ // Batch 6: string statuses (GoodsRequest, PendingOfflineSale) read the same way as enum ones.
+ internal static string? TextAfter(AuditEvent a,string key)
+ {
+     using var doc=JsonDocument.Parse(a.ChangesJson);
+     return doc.RootElement.ValueKind==JsonValueKind.Object && doc.RootElement.TryGetProperty(key,out var v) &&
+         v.ValueKind==JsonValueKind.Object && v.TryGetProperty("after",out var after) && after.ValueKind is JsonValueKind.String or JsonValueKind.Number
+         ? after.ToString() : null;
+ }
+ private static string? Batch6Title(AuditEvent a)=>a.EntityType switch{
+  "DailyClosing"=>StatusAfter<DailyClosingStatus>(a) switch{DailyClosingStatus.Submitted=>"إقفال يومي بانتظار تأكيد المالية",
+      DailyClosingStatus.Confirmed=>"أكّدت المالية الإقفال اليومي",DailyClosingStatus.Returned=>"أعادت المالية الإقفال لإعادة العد",_=>null},
+  "WithdrawalRequest"=>StatusAfter<WithdrawalStatus>(a) switch{WithdrawalStatus.Pending=>"طلب سحب بانتظار موافقة المالية",
+      WithdrawalStatus.Approved=>a.Action=="Added"?"حُوِّل مصروف إلى سحب شخصي":"وافقت المالية على طلب السحب",
+      WithdrawalStatus.Rejected=>"رفضت المالية طلب السحب",WithdrawalStatus.Cancelled=>"ألغى المدير طلب السحب",_=>null},
+  "GoodsRequest"=>TextAfter(a,"Status") switch{"Open"=>"طلب بضاعة جديد من فرع","Fulfilled"=>"جُهِّز طلب البضاعة بتحويل",
+      "Rejected"=>"رُفض طلب البضاعة","Cancelled"=>"ألغى الفرع طلب البضاعة",_=>null},
+  "PendingOfflineSale"=>TextAfter(a,"Status") switch{"Pending"=>"بيع بدون اتصال معلّق بانتظار المراجعة",
+      "Posted"=>"رُحِّل بيع معلّق","Voided"=>"أُلغي بيع معلّق · أعد المبلغ للعميل",_=>null},
+  _=>null};
+ public static string Title(AuditEvent a)=>Batch6Title(a) ??(
   a.EntityType=="BranchRequest" ? (a.Action=="Added" ? "طلب جديد بانتظار مراجعة المالية" :
     a.ChangesJson.Contains("\"after\":\"Approved\"") ? "اعتمدت المالية الطلب" : "رفضت المالية الطلب") :
    a.EntityType=="StockTransfer" && Assigned(a,"CentralReviewerId") ? "قبل المركزي طلب الشحن" :
   a.EntityType=="StockTransfer" && Assigned(a,"FinanceReviewerId") ? "تحويل معتمد من المالية" : a.EntityType=="StockTransfer" ? StatusAfter<StockTransferStatus>(a) switch{
   StockTransferStatus.InTransit=>"تحويل وارد بانتظار الاستلام",StockTransferStatus.ReturnRequested=>"طلب استرجاع شحنة",
-  StockTransferStatus.Received=>"تم استلام الشحنة",StockTransferStatus.Returned=>"عادت الشحنة إلى المصدر",
+  StockTransferStatus.Received=>a.ChangesJson.Contains("\"ReceiptNote\"")?"استُلمت الشحنة مع ملاحظة نقص أو تلف":"تم استلام الشحنة",StockTransferStatus.Returned=>"عادت الشحنة إلى المصدر",
   StockTransferStatus.Draft=>"طلب تحويل جديد",StockTransferStatus.Cancelled=>"أُلغيت مسودة التحويل",_=>"تحديث تحويل مخزون"} :
   a.EntityType=="PurchaseInvoice" && a.Action=="Added" ? "فاتورة مشتريات جديدة بانتظار موافقة المالية" :
   a.EntityType=="PurchaseInvoice" && ReviewDecision(a) is bool approved ? (approved ? "اعتمدت المالية فاتورة المشتريات · رحّلها إلى المخزن المركزي" : "أعادت المالية فاتورة المشتريات للتصحيح") :
-  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted?"فاتورة مشتريات مُرحّلة بانتظار الاستلام":$"{Label(a.EntityType)} — {ActionLabel(a.Action)}";
+  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted?"فاتورة مشتريات مُرحّلة بانتظار الاستلام":$"{Label(a.EntityType)} — {ActionLabel(a.Action)}");
  private static bool? ReviewDecision(AuditEvent a)
  {
      using var doc=JsonDocument.Parse(a.ChangesJson);
@@ -67,7 +88,10 @@ public static class NotificationRouting
              switch(StatusAfter<StockTransferStatus>(a)){
                  case StockTransferStatus.InTransit: Endpoint(places.Destination);break;
                  case StockTransferStatus.ReturnRequested: Endpoint(places.Source);break;
-                 case StockTransferStatus.Received: Endpoint(places.Source);break;
+                 case StockTransferStatus.Received: Endpoint(places.Source);
+                     // BR-TRF: shortage or damage at receipt is the owner's loss, so finance hears of it.
+                     if(await db.StockTransferLines.AnyAsync(l=>l.StockTransferId==tid && l.ShortQuantity+l.DamagedQuantity>0,ct)) Finance(branchLink);
+                     break;
                  case StockTransferStatus.Returned: Endpoint(places.Destination);break;
                  case StockTransferStatus.Draft:
                      if(places.Source!=places.Destination && !financeApproved && (places.Destination!=null || places.FinalLocationId!=null)) Finance("/transfer-reviews");
@@ -86,6 +110,27 @@ public static class NotificationRouting
              if(a.Action=="Added") Finance("/branch-requests");
              else if(a.BranchId.HasValue) OwnBranch();
              else routes[AppRoles.WarehouseOperator]="/branch-requests";
+             break;
+         // Batch 6 (BR notifications): the side that must act next is told; the branch hears the answer.
+         case "DailyClosing":
+             if(StatusAfter<DailyClosingStatus>(a)==DailyClosingStatus.Submitted) Finance(branchLink);
+             else if(StatusAfter<DailyClosingStatus>(a) is DailyClosingStatus.Confirmed or DailyClosingStatus.Returned) OwnBranch();
+             break;
+         case "WithdrawalRequest":
+             if(StatusAfter<WithdrawalStatus>(a)==WithdrawalStatus.Pending) Finance(branchLink);
+             else if(StatusAfter<WithdrawalStatus>(a) is WithdrawalStatus.Approved or WithdrawalStatus.Rejected) OwnBranch();
+             else if(StatusAfter<WithdrawalStatus>(a)==WithdrawalStatus.Cancelled) Finance(branchLink);
+             break;
+         case "GoodsRequest":
+             switch(TextAfter(a,"Status")){
+                 case "Open": Finance(branchLink); routes[AppRoles.WarehouseOperator]=branchLink; break;
+                 case "Fulfilled": case "Rejected": OwnBranch(); break;
+                 case "Cancelled": Finance(branchLink); break;
+             }
+             break;
+         case "PendingOfflineSale":
+             if(TextAfter(a,"Status")=="Pending") Finance(branchLink);
+             if(TextAfter(a,"Status") is not null) OwnBranch();
              break;
          case "BranchExpense":case "ManagerLedgerEntry":
              Finance(branchLink);OwnBranch();break;
