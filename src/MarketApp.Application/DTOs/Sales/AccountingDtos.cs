@@ -78,4 +78,8 @@ public record StakeholderProfitDto(DateTime FromUtc, DateTime ToUtc, Guid? Branc
     public decimal? NetPurchaseCostUsd { get; init; }
     public decimal? GrossProfitUsd { get; init; }
     public decimal? AfterDamage => GrossProfit - CentralDamage;
+    // BR-PUR-11: cost change of units already distributed or sold, recorded in the month of the correction (all-branch view only).
+    // Positive = the goods cost more than recorded, so the owner's USD profit goes down.
+    public decimal PurchaseCorrectionsUsd { get; init; }
+    public decimal? GrossProfitUsdAfterCorrections => GrossProfitUsd - PurchaseCorrectionsUsd;
 }

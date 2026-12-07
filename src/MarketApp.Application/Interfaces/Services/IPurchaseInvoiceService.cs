@@ -12,7 +12,8 @@ public interface IPurchaseInvoiceService
 
     Task<PurchaseInvoiceResult> CreateAsync(
         CreatePurchaseInvoiceDto request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? financeCreatorId = null);
 
     Task<PurchaseInvoiceDto?> GetByIdAsync(
         Guid id,

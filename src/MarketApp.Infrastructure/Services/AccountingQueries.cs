@@ -121,8 +121,10 @@ public sealed class AccountingQueries(AppDbContext db) : IAccountingQueries
             .Where(x => x.BranchId == null && x.Kind == "Damage" && x.Status == "Approved" &&
                 x.ReviewedAtUtc >= fromUtc && x.ReviewedAtUtc < toUtc)
             .Select(x => x.Amount).ToListAsync(ct)).Sum();
+        var corrections = branchId.HasValue ? 0m : (await db.PurchaseCorrections.AsNoTracking()
+            .Where(x => x.CreatedAtUtc >= fromUtc && x.CreatedAtUtc < toUtc).Select(x => x.OwnerAdjustmentUsd).ToListAsync(ct)).Sum();
         return new(fromUtc, toUtc, branchId, rows.Sum(x => x.NetBaselineValue), missing == 0 ? rows.Sum(x => x.NetPurchaseCost) : null,
-            missing == 0 ? rows.Sum(x => x.GrossProfit) : null, missing, rows) { CentralDamage = damage,
+            missing == 0 ? rows.Sum(x => x.GrossProfit) : null, missing, rows) { CentralDamage = damage, PurchaseCorrectionsUsd = corrections,
             NetPurchaseCostUsd = rows.All(x => x.NetPurchaseCostUsd.HasValue) ? rows.Sum(x => x.NetPurchaseCostUsd) : null,
             GrossProfitUsd = rows.All(x => x.GrossProfitUsd.HasValue) ? rows.Sum(x => x.GrossProfitUsd) : null };
     }

@@ -132,7 +132,7 @@ public sealed partial class SalesApiTests : IDisposable
             services.AddScoped<ISalesQueries, SalesQueries>();
             services.AddScoped<IInventoryOperationsService, InventoryOperationsService>();
             services.AddScoped<IAccountingQueries, AccountingQueries>();
-            services.AddScoped<ManagerLedgerService>(); services.AddScoped<WithdrawalService>();
+            services.AddScoped<ManagerLedgerService>(); services.AddScoped<WithdrawalService>(); services.AddScoped<PurchaseSettlementService>();
             services.AddScoped<MarketApp.Application.Interfaces.Services.IManagerLedgerPosting>(sp => sp.GetRequiredService<ManagerLedgerService>());
             services.AddScoped<ExchangeRateService>();
             services.AddScoped<UsdPricingService>();

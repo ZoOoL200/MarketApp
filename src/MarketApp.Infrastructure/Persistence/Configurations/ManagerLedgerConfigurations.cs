@@ -22,7 +22,7 @@ public sealed class ManagerLedgerEntryConfiguration : IEntityTypeConfiguration<M
 {
     public void Configure(EntityTypeBuilder<ManagerLedgerEntry> b)
     {
-        b.ToTable("ManagerLedgerEntries",t=>t.HasCheckConstraint("CK_ManagerLedger_Kind", "(\"Kind\" = 'Settlement' AND \"ReversesEntryId\" IS NULL) OR (\"Kind\" IN ('Payment', 'Withdrawal', 'CashShortage') AND \"ChangeSdg\" < 0 AND \"ReversesEntryId\" IS NULL) OR (\"Kind\" = 'Reversal' AND \"ChangeSdg\" > 0 AND \"ReversesEntryId\" IS NOT NULL)"));
+        b.ToTable("ManagerLedgerEntries",t=>t.HasCheckConstraint("CK_ManagerLedger_Kind", "(\"Kind\" = 'Settlement' AND \"ReversesEntryId\" IS NULL) OR (\"Kind\" IN ('Payment', 'Withdrawal', 'CashShortage', 'DefectiveReturn') AND \"ChangeSdg\" < 0 AND \"ReversesEntryId\" IS NULL) OR (\"Kind\" = 'Reversal' AND \"ChangeSdg\" > 0 AND \"ReversesEntryId\" IS NOT NULL)"));
         b.HasKey(x=>x.Id); b.HasIndex(x=>x.ClientOperationId).IsUnique();
         b.HasIndex(x=>new{x.BranchId,x.Sequence}).IsUnique();
         b.HasIndex(x=>x.ReversesEntryId).IsUnique(); b.HasIndex(x=>new{x.ManagerUserId,x.CreatedAtUtc});

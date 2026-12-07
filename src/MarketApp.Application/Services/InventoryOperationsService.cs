@@ -10,7 +10,7 @@ using MarketApp.Domain.Enums;
 
 namespace MarketApp.Application.Services;
 
-public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOperationsService
+public sealed class InventoryOperationsService(IUnitOfWork work, IManagerLedgerPosting ledger) : IInventoryOperationsService
 {
     private static RequestException Invalid(string message) => new(400, message);
     private static RequestException Missing(string message) => new(404, message);
@@ -35,7 +35,7 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
         var lines = value.Lines.Select(l => new ReturnLineDto(l.SalesInvoiceLineId, l.Quantity, l.Restock,
             l.Quantity * originals[l.SalesInvoiceLineId].SellingUnitPrice)).ToList();
         return new(value.Id, value.Number, value.ClientReturnId, value.SalesInvoiceId, value.CreatedByUserId, value.CreatedAtUtc, value.Reason, lines.Sum(l => l.Refund), lines)
-            { RefundMethod = value.RefundMethod, DailyClosingId = value.DailyClosingId };
+            { RefundMethod = value.RefundMethod, DailyClosingId = value.DailyClosingId, DefectiveLedgerEntryId = value.DefectiveLedgerEntryId };
     }
     public static AdjustmentDto ToDto(StockAdjustment a) => new(a.Id, a.ClientAdjustmentId, a.ProductId, a.InventoryLocationId,
         a.QuantityChange, a.Reason, a.CreatedByUserId, a.CreatedAtUtc);
@@ -57,7 +57,6 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
         var previous = await returns.FindAsync(r => r.BranchId == branchId && r.ClientReturnId == request.ClientReturnId,
             includes: [r => r.Lines], cancellationToken: ct);
         if (previous is not null) { CheckReplay(previous.RequestHash, hash); return ToDto(previous, originals); }
-        if (request.Lines.Any(l => !l.Restock)) throw Invalid("Damaged goods are not accepted. Every accepted return must restore stock.");
         if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw Conflict("Branch is inactive.");
         var value = new SalesReturn { ClientReturnId = request.ClientReturnId, SalesInvoiceId = saleId,
             BranchId = branchId, CreatedByUserId = actorId, Reason = request.Reason.Trim(), RequestHash = hash,
@@ -80,6 +79,14 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
             }
         }
         value.RefundSdg = value.Lines.Sum(l => l.Quantity * originals[l.SalesInvoiceLineId].SellingUnitPrice);
+        // BR-SAL-09/12: a defective piece leaves stock and is charged to the manager at the baseline saved in the original sale.
+        var defective = value.Lines.Where(l => !l.Restock).Sum(l => l.Quantity * originals[l.SalesInvoiceLineId].BaselineUnitPriceSnapshot);
+        if (defective > 0)
+        {
+            // Returns are taken by the branch manager only, so the actor is the manager who bears it.
+            value.DefectiveLedgerEntryId = await ledger.DeductAsync(branchId, actorId, "DefectiveReturn", defective, value.Id, actorId,
+                $"مرتجع معيب {value.Number}: {value.Reason}", value.Number, ct);
+        }
         await returns.AddAsync(value, ct); await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(value, originals);
     }

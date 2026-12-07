@@ -20,6 +20,8 @@ public sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesRet
         b.Property(x => x.RefundSdg).HasPrecision(20, 7);
         b.HasOne<DailyClosing>().WithMany().HasForeignKey(x => x.DailyClosingId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.BranchId, x.DailyClosingId });
+        b.HasOne<MarketApp.Domain.Entity.Finance.ManagerLedgerEntry>().WithMany().HasForeignKey(x => x.DefectiveLedgerEntryId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.DefectiveLedgerEntryId).IsUnique();
         b.ToTable("SalesReturns", t => t.HasCheckConstraint("CK_SalesReturns_Refund",
             "\"RefundMethod\" IN (1, 2) AND \"RefundSdg\" >= 0"));
         b.HasOne(x => x.SalesInvoice).WithMany().HasForeignKey(x => x.SalesInvoiceId).OnDelete(DeleteBehavior.Restrict);
