@@ -28,5 +28,10 @@ public class BranchConfiguration : IEntityTypeConfiguration<Branch>
 
         builder.Property(b => b.Phone)
             .HasMaxLength(30);
+
+        builder.Property(b => b.CashFloatSdg)
+            .HasPrecision(18, 2);
+
+        builder.ToTable("Branches", t => t.HasCheckConstraint("CK_Branches_CashFloat", "\"CashFloatSdg\" >= 0"));
     }
 }

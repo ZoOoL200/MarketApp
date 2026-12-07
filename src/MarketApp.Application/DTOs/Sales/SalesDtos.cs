@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using MarketApp.Application.DTOs.Products;
+using MarketApp.Domain.Enums;
 
 namespace MarketApp.Application.DTOs.Sales;
 
@@ -9,6 +10,16 @@ public sealed class CreateSaleDto
     public Guid InventoryLocationId { get; set; }
     [StringLength(1000)] public string? Notes { get; set; }
     [Required, MinLength(1), MaxLength(100)] public List<CreateSaleLineDto> Lines { get; set; } = [];
+    // BR-FIN-07: required; the cashier screen defaults to Bankak with a quick switch to cash.
+    [Required] public SalePaymentDto? Payment { get; set; }
+}
+public sealed class SalePaymentDto
+{
+    [Required] public PaymentMethod? Method { get; set; }
+    // Mixed only: the cash part. Bankak takes the rest of the total.
+    [Range(typeof(decimal), "0.01", "100000000000")] public decimal? CashAmount { get; set; }
+    // Optional transfer reference (Ahmed 2026-12-07); allowed only when Bankak takes part.
+    [StringLength(100)] public string? BankakReference { get; set; }
 }
 public sealed class CreateSaleLineDto
 {
@@ -42,6 +53,11 @@ public record SaleDto(Guid Id, string Number, Guid ClientSaleId, Guid BranchId,
     public bool IsOffline { get; init; }
     public Guid? ReconciledByUserId { get; init; }
     public DateTime? ReconciledAtUtc { get; init; }
+    public PaymentMethod PaymentMethod { get; init; }
+    public decimal CashAmount { get; init; }
+    public decimal BankakAmount { get; init; }
+    public string? BankakReference { get; init; }
+    public Guid? DailyClosingId { get; init; }
 }
 public record RegisterSaleDto(string Number, DateTime SoldAtUtc, decimal Total, bool IsOffline);
 public record PostedSaleDto(bool AlreadyProcessed, SaleDto Sale);

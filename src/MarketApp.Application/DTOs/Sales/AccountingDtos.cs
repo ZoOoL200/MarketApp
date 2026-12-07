@@ -22,6 +22,8 @@ public sealed class CreateExpenseDto
     [Range(typeof(decimal), "0.0001", "1000000000000")] public decimal Amount { get; set; }
     public DateTime OccurredAtUtc { get; set; }
     [Required, StringLength(1000, MinimumLength = 3)] public string Description { get; set; } = "";
+    // BR-CLS-02: cash taken from the branch drawer; the next daily closing subtracts it.
+    public bool PaidFromDrawer { get; set; }
 }
 public sealed class VoidExpenseDto
 {
@@ -30,7 +32,11 @@ public sealed class VoidExpenseDto
 public record StockCostDto(Guid ProductId, Guid InventoryLocationId, decimal Quantity, decimal? AverageUnitCostUsd);
 public record ExpenseDto(Guid Id, Guid BranchId, Guid ClientExpenseId, string Category, Guid? EmployeeUserId,
     decimal Amount, DateTime OccurredAtUtc, string Description, Guid CreatedByUserId, DateTime CreatedAtUtc,
-    Guid? VoidedByUserId, DateTime? VoidedAtUtc, string? VoidReason);
+    Guid? VoidedByUserId, DateTime? VoidedAtUtc, string? VoidReason)
+{
+    public bool PaidFromDrawer { get; init; }
+    public Guid? DailyClosingId { get; init; }
+}
 public record SaleAccountingLineDto(Guid Id, Guid ProductId, decimal Quantity, decimal ReturnedQuantity,
     decimal? UnitCostUsd, decimal BaselineUnitPrice, decimal SellingUnitPrice, decimal? StakeholderProfit,
     decimal BranchGrossProfit, Guid? CostRecordedByUserId, DateTime? CostRecordedAtUtc, string? CostReason)

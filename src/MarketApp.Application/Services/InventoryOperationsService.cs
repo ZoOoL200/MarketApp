@@ -34,7 +34,8 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
     {
         var lines = value.Lines.Select(l => new ReturnLineDto(l.SalesInvoiceLineId, l.Quantity, l.Restock,
             l.Quantity * originals[l.SalesInvoiceLineId].SellingUnitPrice)).ToList();
-        return new(value.Id, value.Number, value.ClientReturnId, value.SalesInvoiceId, value.CreatedByUserId, value.CreatedAtUtc, value.Reason, lines.Sum(l => l.Refund), lines);
+        return new(value.Id, value.Number, value.ClientReturnId, value.SalesInvoiceId, value.CreatedByUserId, value.CreatedAtUtc, value.Reason, lines.Sum(l => l.Refund), lines)
+            { RefundMethod = value.RefundMethod, DailyClosingId = value.DailyClosingId };
     }
     public static AdjustmentDto ToDto(StockAdjustment a) => new(a.Id, a.ClientAdjustmentId, a.ProductId, a.InventoryLocationId,
         a.QuantityChange, a.Reason, a.CreatedByUserId, a.CreatedAtUtc);
@@ -45,6 +46,8 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
         if (request.ClientReturnId == Guid.Empty || string.IsNullOrWhiteSpace(request.Reason)) throw Invalid("Return identifier and reason are required.");
         foreach (var line in request.Lines) { if (line is null) throw Invalid("A return line cannot be null."); Validate(line); Scale(line.Quantity, 3); }
         if (request.Lines.Select(l => l.SalesInvoiceLineId).Distinct().Count() != request.Lines.Count) throw Invalid("Duplicate return lines.");
+        if (request.RefundMethod is not (PaymentMethod.Cash or PaymentMethod.Bankak))
+            throw Invalid("اختر طريقة رد المبلغ: نقدًا أو بنكك.");
         var hash = Hash(new { branchId, saleId, actorId, request });
         await using var transaction = await work.BeginSerializableAsync(ct);
         var invoice = await work.SalesInvoices.FindAsync(i => i.Id == saleId && i.BranchId == branchId,
@@ -57,7 +60,8 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
         if (request.Lines.Any(l => !l.Restock)) throw Invalid("Damaged goods are not accepted. Every accepted return must restore stock.");
         if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw Conflict("Branch is inactive.");
         var value = new SalesReturn { ClientReturnId = request.ClientReturnId, SalesInvoiceId = saleId,
-            BranchId = branchId, CreatedByUserId = actorId, Reason = request.Reason.Trim(), RequestHash = hash };
+            BranchId = branchId, CreatedByUserId = actorId, Reason = request.Reason.Trim(), RequestHash = hash,
+            RefundMethod = request.RefundMethod.Value };
         value.Number = $"SR-{value.Id:N}";
         foreach (var line in request.Lines.OrderBy(l => l.SalesInvoiceLineId))
         {
@@ -75,6 +79,7 @@ public sealed class InventoryOperationsService(IUnitOfWork work) : IInventoryOpe
                     MovementType = StockMovementType.SalesReturn, QuantityBefore = change.Before, QuantityAfter = change.After, QuantityChange = line.Quantity, SalesReturnLineId = item.Id }, ct);
             }
         }
+        value.RefundSdg = value.Lines.Sum(l => l.Quantity * originals[l.SalesInvoiceLineId].SellingUnitPrice);
         await returns.AddAsync(value, ct); await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(value, originals);
     }

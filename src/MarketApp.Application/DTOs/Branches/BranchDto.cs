@@ -6,4 +6,8 @@ public record BranchDto(
     string Code,
     string? Address,
     string? Phone,
-    bool IsActive);
+    bool IsActive)
+{
+    // BR-CLS-09: fixed drawer float, set by finance through PUT api/branches/{id}/cash-float.
+    public decimal CashFloatSdg { get; init; }
+}

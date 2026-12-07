@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using MarketApp.Domain.Enums;
 namespace MarketApp.Application.DTOs.Sales;
 
 public sealed class SyncSaleDto
@@ -16,6 +17,8 @@ public sealed class CreateReturnDto
     public Guid ClientReturnId { get; set; }
     [Required, StringLength(1000, MinimumLength = 3)] public string Reason { get; set; } = "";
     [Required, MinLength(1), MaxLength(100)] public List<CreateReturnLineDto> Lines { get; set; } = [];
+    // Cash from the drawer or Bankak; never mixed.
+    [Required] public PaymentMethod? RefundMethod { get; set; }
 }
 public sealed class CreateReturnLineDto
 {
@@ -33,7 +36,11 @@ public sealed class CreateAdjustmentDto
 }
 public record ReturnLineDto(Guid SalesInvoiceLineId, decimal Quantity, bool Restock, decimal Refund);
 public record ReturnDto(Guid Id, string Number, Guid ClientReturnId, Guid SalesInvoiceId, Guid CreatedByUserId,
-    DateTime CreatedAtUtc, string Reason, decimal Refund, IReadOnlyList<ReturnLineDto> Lines);
+    DateTime CreatedAtUtc, string Reason, decimal Refund, IReadOnlyList<ReturnLineDto> Lines)
+{
+    public PaymentMethod RefundMethod { get; init; }
+    public Guid? DailyClosingId { get; init; }
+}
 public record AdjustmentDto(Guid Id, Guid ClientAdjustmentId, Guid ProductId, Guid InventoryLocationId,
     decimal QuantityChange, string Reason, Guid CreatedByUserId, DateTime CreatedAtUtc);
 public record BranchReportDto(Guid BranchId, DateTime FromUtc, DateTime ToUtc, int SaleCount,
