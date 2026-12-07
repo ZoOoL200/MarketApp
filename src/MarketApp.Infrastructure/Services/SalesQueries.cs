@@ -4,6 +4,7 @@ using MarketApp.Application.DTOs.Products;
 using MarketApp.Application.DTOs.Sales;
 using MarketApp.Application.Interfaces.Services;
 using MarketApp.Application.Services;
+using MarketApp.Domain.Enums;
 using MarketApp.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -68,9 +69,10 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
         return new(rows, count, page.PageNumber, page.PageSize);
     }
 
-    public async Task<PagedResult<SaleDto>> SalesAsync(Guid branchId, Guid? sellerId, PageQuery page, CancellationToken ct)
+    public async Task<PagedResult<SaleDto>> SalesAsync(Guid branchId, Guid? sellerId, PageQuery page, CancellationToken ct, PaymentMethod? payment = null)
     {
         var q = db.SalesInvoices.AsNoTracking().Where(s => s.BranchId == branchId && (sellerId == null || s.SoldByUserId == sellerId));
+        if (payment is { } method) q = q.Where(s => s.PaymentMethod == method);
         var term=page.Search?.Trim();
         if(!string.IsNullOrEmpty(term))q=q.Where(s=>s.Number.Contains(term) || s.OfflineReference == term);
         var count = await q.CountAsync(ct);

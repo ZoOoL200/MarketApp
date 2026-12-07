@@ -43,17 +43,9 @@ public sealed class ApprovalInbox
         var transfers = await inbox.Try("التحويلات", () => api.GetAsync<PagedResult<TransferReviewRow>>(key, "api/transfer-reviews/finance", ct));
         var purchases = await inbox.Try("المشتريات", () => api.GetAsync<PagedResult<PurchaseCostSummary>>(key, "api/finance/purchase-costs?PendingOnly=true&PageSize=100", ct));
 
-        // Names of the managers who asked: the staff list of each branch involved.
-        var branchIds = (withdrawals?.Items.Select(w => w.BranchId) ?? []).Concat(closings?.Items.Select(c => c.BranchId) ?? []).Distinct();
-        foreach (var branchId in branchIds)
-        {
-            try
-            {
-                foreach (var person in await api.GetAsync<List<Application.Interfaces.Services.StaffLookupDto>>(key, $"api/branches/{branchId}/staff", ct))
-                    inbox.People[person.Id] = person.FullName;
-            }
-            catch (Exception e) when (e is HttpRequestException { StatusCode: not System.Net.HttpStatusCode.Unauthorized } or PortalApiException or System.Text.Json.JsonException) { }
-        }
+        // Names of the managers who asked (the staff list holds sellers only, so it can't name them).
+        foreach (var manager in await inbox.Try("أسماء المديرين", () => api.GetAsync<List<Application.Interfaces.Services.BranchManagerDto>>(key, "api/finance/branch-managers", ct)) ?? [])
+            inbox.People[manager.UserId] = manager.FullName;
 
         foreach (var w in withdrawals?.Items ?? [])
         {

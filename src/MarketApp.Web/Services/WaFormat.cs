@@ -43,6 +43,21 @@ public static class WaFormat
         return $"{prefix} {Clock(utc)}";
     }
 
+    // «منذ 5 دقائق» · «منذ ساعة» · «منذ 3 ساعات» · «منذ يومين»
+    public static string Ago(DateTime utc, DateTime? nowUtc = null)
+    {
+        var span = (nowUtc ?? DateTime.UtcNow) - DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        if (span.TotalMinutes < 1) return "الآن";
+        if (span.TotalMinutes < 60) return "منذ " + Count((int)span.TotalMinutes, "دقيقة", "دقيقتين", "دقائق");
+        if (span.TotalHours < 24) return "منذ " + Count((int)span.TotalHours, "ساعة", "ساعتين", "ساعات");
+        return "منذ " + Count((int)span.TotalDays, "يوم", "يومين", "أيام");
+    }
+
+    private static string Count(int n, string one, string two, string few) => n switch
+    {
+        1 => one, 2 => two, >= 3 and <= 10 => $"{n} {few}", _ => $"{n} {one}اً".Replace("ةاً", "ة")
+    };
+
     public static string Date(DateOnly day) => day.ToString("dd/MM/yyyy", Invariant);
 
     public static string DayName(DateOnly day) => day.DayOfWeek switch

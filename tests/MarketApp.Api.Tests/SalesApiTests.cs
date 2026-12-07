@@ -350,6 +350,32 @@ public sealed partial class SalesApiTests : IDisposable
     }
 
     [Fact]
+    public async Task History_filters_by_payment_method()
+    {
+        var cash = await Post();
+        var bankak = Request(); bankak.Payment = new() { Method = MarketApp.Domain.Enums.PaymentMethod.Bankak };
+        var second = await Post(bankak);
+        Role(AppRoles.BranchManager, _manager);
+        var page = await _client.GetFromJsonAsync<MarketApp.Application.Common.PagedResult<SaleDto>>(Base + "/sales?payment=2");
+        Assert.Equal(second.Id, Assert.Single(page!.Items).Id);
+        page = await _client.GetFromJsonAsync<MarketApp.Application.Common.PagedResult<SaleDto>>(Base + "/sales?payment=1");
+        Assert.Equal(cash.Id, Assert.Single(page!.Items).Id);
+        page = await _client.GetFromJsonAsync<MarketApp.Application.Common.PagedResult<SaleDto>>(Base + "/sales");
+        Assert.Equal(2, page!.TotalCount);
+    }
+
+    [Fact]
+    public async Task Finance_reads_branch_manager_names_and_others_cannot()
+    {
+        Role(AppRoles.FinanceManager, _owner);
+        var managers = await _client.GetFromJsonAsync<List<BranchManagerDto>>("/api/finance/branch-managers");
+        var manager = Assert.Single(managers!);
+        Assert.Equal((_branch, _manager), (manager.BranchId, manager.UserId));
+        Role(AppRoles.BranchManager, _manager);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/finance/branch-managers")).StatusCode);
+    }
+
+    [Fact]
     public async Task History_is_paginated_and_managers_can_see_branch_sales()
     {
         var first = await Post(); await Post();

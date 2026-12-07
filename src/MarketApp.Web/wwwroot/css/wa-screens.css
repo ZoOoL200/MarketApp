@@ -71,3 +71,47 @@
 .wa-bar-labels { display: flex; gap: 10px; }
 .wa-bar-labels span { flex: 1; min-width: 0; text-align: center; font-size: 12px; color: var(--wa-text-3); font-variant-numeric: tabular-nums; }
 .wa-chart-note { font-size: 12px; color: var(--wa-text-3); }
+
+/* ---------- Shared helpers ---------- */
+.wa-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wa-note { margin: 0; font-size: 13px; }
+.wa-click-row { cursor: pointer; }
+.wa-click-row:focus-visible { outline: 2px solid var(--wa-brand); outline-offset: -2px; }
+
+/* ---------- Sales ---------- */
+.wa-sales-filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+.wa-sales-filters .wa-search { min-width: min(100%, 260px); }
+.wa-sales-filters .wa-seg { max-width: 100%; overflow-x: auto; }
+.wa-lines-3 > div { grid-template-columns: minmax(0, 1fr) 64px 96px; }
+.wa-lines-3 > div > :nth-child(2) { text-align: center; }
+
+/* Side sheet built on the modal dialog (focus trap and Escape come from workspace.js). */
+dialog.wa-drawer { margin-block: 0; margin-inline: auto 0; height: 100dvh; max-height: 100dvh; width: min(460px, 100%); border-radius: 0; display: none; flex-direction: column; }
+dialog.wa-drawer[open] { display: flex; }
+.wa-drawer .wa-dialog-body { flex: 1; overflow-y: auto; }
+.wa-drawer-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--wa-divider); }
+.wa-drawer-head > div { flex: 1; min-width: 0; }
+.wa-drawer-head h2 { margin: 0; font-size: 18px; }
+.wa-drawer-head p { margin: 4px 0 0; font-size: 13px; }
+
+/* ---------- Branch monitoring ---------- */
+.wa-branch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; align-items: start; }
+.wa-branch { display: flex; flex-direction: column; }
+.wa-branch-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px; border-bottom: 1px solid var(--wa-divider); }
+.wa-branch-head h2 { margin: 0; font-size: 18px; }
+.wa-branch-head p { margin: 6px 0 0; font-size: 13px; color: var(--wa-text-2); }
+.wa-branch-head .wa-pill { margin-inline-start: auto; }
+.wa-branch-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.wa-branch-sales { display: flex; flex-direction: column; gap: 6px; }
+.wa-branch-sales .wa-kpi-label { font-size: 13px; color: var(--wa-text-2); }
+.wa-branch-sales strong { font-family: var(--wa-font-heading); font-size: 26px; font-variant-numeric: tabular-nums; }
+.wa-branch-sales strong small { font-size: 14px; font-weight: 600; color: var(--wa-text-2); margin-inline-start: 4px; }
+.wa-branch-sales span:last-child { font-size: 13px; color: var(--wa-text-3); }
+.wa-branch-foot { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 18px; border-top: 1px solid var(--wa-divider); }
+.wa-search input.wa-input[type="search"] { padding-inline-start: 40px; }
+.wa-sales-table { min-width: 760px; }
+.wa-table .wa-code { white-space: nowrap; }
+@media (max-width: 640px) {
+    .wa-kpis-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wa-kpis-compact .wa-kpi-value { font-size: 20px; }
+}

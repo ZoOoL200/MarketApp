@@ -1,33 +1,332 @@
 @page "/sales"
 @rendermode @(new InteractiveServerRenderMode(prerender:false))
 @inherits PortalPageBase
+@using System.Security.Claims
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Branches
 @using MarketApp.Application.DTOs.Sales
+@using MarketApp.Application.Interfaces.Services
+@using MarketApp.Domain.Enums
 @attribute [Authorize(Roles="Stakeholder,FinanceManager,BranchManager")]
-<PageTitle>المبيعات والمرتجعات | ود الاستاذ</PageTitle><h1>المبيعات والمرتجعات</h1><AuthorizeView Roles="BranchManager"><a class="market-button" href="/sales/new"><MarketIcon Name="plus" /> فاتورة بيع جديدة</a></AuthorizeView><AuthorizeView Roles="FinanceManager"><a class="market-button market-button-secondary" href="/sales/register-review">مراجعة بيع الكاشير دون اتصال</a></AuthorizeView><PortalMessages Error="@Error" Busy="@Busy"/>
-<div class="monitor-tabs" role="group" aria-label="نوع السجل">
-    <button type="button" class="@(!showReturns ? "active" : "")" aria-pressed="@(!showReturns ? "true" : "false")" disabled="@Busy" @onclick="()=>Switch(false)"><MarketIcon Name="cart" /> المبيعات</button>
-    <button type="button" class="@(showReturns ? "active" : "")" aria-pressed="@(showReturns ? "true" : "false")" disabled="@Busy" @onclick="()=>Switch(true)"><MarketIcon Name="return" /> المرتجعات</button>
+<PageTitle>المبيعات | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>المبيعات</h1>
+            <p>@Subtitle</p>
+        </div>
+        <div class="wa-actions">
+            <AuthorizeView Roles="FinanceManager"><a class="wa-btn wa-btn-secondary" href="/sales/register-review"><span class="wa-icon" aria-hidden="true">cloud_sync</span>مراجعة البيع دون اتصال</a></AuthorizeView>
+            <AuthorizeView Roles="BranchManager"><a class="wa-btn wa-btn-primary" href="/sales/new"><span class="wa-icon" aria-hidden="true">add</span>فاتورة بيع جديدة</a></AuthorizeView>
+        </div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+
+    <div class="wa-tabs" role="tablist" aria-label="نوع السجل">
+        <button type="button" role="tab" class="wa-tab @(!showReturns ? "is-active" : "")" aria-selected="@(!showReturns ? "true" : "false")" disabled="@Busy" @onclick="() => Switch(false)">الفواتير</button>
+        <button type="button" role="tab" class="wa-tab @(showReturns ? "is-active" : "")" aria-selected="@(showReturns ? "true" : "false")" disabled="@Busy" @onclick="() => Switch(true)">المرتجعات</button>
+    </div>
+
+    <form class="wa-sales-filters" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+        <label class="wa-search wa-grow">
+            <span class="wa-icon" aria-hidden="true">search</span>
+            <span class="wa-sr">@(showReturns ? "رقم الإرجاع" : "رقم الفاتورة أو مرجع الإيصال المؤقت")</span>
+            <input class="wa-input" type="search" placeholder="@(showReturns ? "رقم الإرجاع…" : "رقم الفاتورة…")" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200" />
+        </label>
+        @if (branches.Count > 1)
+        {
+            <div class="wa-seg" role="group" aria-label="الفرع">
+                <button type="button" aria-pressed="@(branchId == AllBranches ? "true" : "false")" disabled="@Busy" @onclick="() => PickBranch(AllBranches)">كل الفروع</button>
+                @foreach (var b in branches)
+                {
+                    <button type="button" aria-pressed="@(branchId == b.Id ? "true" : "false")" disabled="@Busy" @onclick="() => PickBranch(b.Id)">@b.Name</button>
+                }
+            </div>
+        }
+        @if (!showReturns)
+        {
+            <div class="wa-seg" role="group" aria-label="طريقة الدفع">
+                <button type="button" aria-pressed="@(payment is null ? "true" : "false")" disabled="@Busy" @onclick="() => PickPayment(null)">كل طرق الدفع</button>
+                @foreach (var method in Methods)
+                {
+                    <button type="button" aria-pressed="@(payment == method ? "true" : "false")" disabled="@Busy" @onclick="() => PickPayment(method)">@PaymentLabel(method)</button>
+                }
+            </div>
+        }
+    </form>
+
+    @if (!showReturns && rows is not null)
+    {
+        <div class="wa-kpis wa-kpis-compact">
+            <div class="wa-kpi"><span class="wa-kpi-label">الفواتير المعروضة</span><span class="wa-kpi-value">@rows.Count.ToString("N0")</span></div>
+            <div class="wa-kpi"><span class="wa-kpi-label">الإجمالي</span><span class="wa-kpi-value">@Money(rows.Sum(r => r.Sale.Total))</span></div>
+            <div class="wa-kpi"><span class="wa-kpi-label">نقداً</span><span class="wa-kpi-value">@Money(rows.Where(r => r.Sale.PaymentMethod == PaymentMethod.Cash).Sum(r => r.Sale.Total))</span></div>
+            <div class="wa-kpi"><span class="wa-kpi-label">بنكك ومختلط</span><span class="wa-kpi-value">@Money(rows.Where(r => r.Sale.PaymentMethod != PaymentMethod.Cash).Sum(r => r.Sale.Total))</span></div>
+        </div>
+    }
+
+    @if (merged)
+    {
+        <p class="wa-muted wa-note">تعرض «كل الفروع» أحدث @PageSize @(showReturns ? "عملية إرجاع" : "فاتورة") من الفروع مجتمعة. اختر فرعاً لتصفح سجله كاملاً.</p>
+    }
+
+    @if (!showReturns && rows is not null)
+    {
+        @if (rows.Count == 0)
+        {
+            <div class="wa-empty"><span class="wa-icon" aria-hidden="true">receipt_long</span><p>@(string.IsNullOrWhiteSpace(search) && payment is null ? "لا فواتير بعد." : "لا فواتير تطابق البحث.")</p></div>
+        }
+        else
+        {
+            <div class="wa-table-wrap">
+                <table class="wa-table wa-sales-table">
+                    <thead><tr><th>الفاتورة</th>@if (ShowBranchColumn){<th>الفرع</th>}<th>الكاشير</th><th>الدفع</th><th class="wa-amount">الإجمالي</th><th>الحالة</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            var s = row.Sale;
+                            <tr class="wa-click-row" tabindex="0" @onclick="() => Open(row)" @onkeydown="e => OpenByKey(e, row)" aria-label="@($"تفاصيل الفاتورة {s.Number}")">
+                                <td><div class="wa-row-main"><bdi class="wa-code">@s.Number</bdi><span class="wa-row-sub">@WaFormat.When(s.SoldAtUtc) · @WaFormat.Items(s.Lines.Count)</span></div></td>
+                                @if (ShowBranchColumn){<td>@BranchName(row.BranchId)</td>}
+                                <td>@Person(s.SoldByUserId)</td>
+                                <td>@(HidesMoney ? "—" : PaymentLabel(s.PaymentMethod))</td>
+                                <td class="wa-amount wa-strong">@(HidesMoney ? "—" : WaFormat.Amount(s.Total))</td>
+                                <td>@Status(s)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (!merged && salesPage is not null)
+            {
+                <PortalPager Page="@pageNumber" Total="@salesPage.TotalCount" Busy="@Busy" Changed="ChangePage" />
+            }
+        }
+    }
+
+    @if (showReturns && returnRows is not null)
+    {
+        @if (returnRows.Count == 0)
+        {
+            <div class="wa-empty"><span class="wa-icon" aria-hidden="true">assignment_return</span><p>@(string.IsNullOrWhiteSpace(search) ? "لا مرتجعات بعد." : "لا مرتجعات تطابق البحث.")</p></div>
+        }
+        else
+        {
+            <div class="wa-table-wrap">
+                <table class="wa-table">
+                    <thead><tr><th>الإرجاع</th>@if (ShowBranchColumn){<th>الفرع</th>}<th>السبب</th><th>رد المبلغ</th><th class="wa-amount">المبلغ</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var (branch, x) in returnRows)
+                        {
+                            <tr>
+                                <td><div class="wa-row-main"><bdi class="wa-code">@x.Number</bdi><span class="wa-row-sub">@WaFormat.When(x.CreatedAtUtc) · @WaFormat.Items(x.Lines.Count)</span></div></td>
+                                @if (ShowBranchColumn){<td>@BranchName(branch)</td>}
+                                <td>@x.Reason</td>
+                                <td>@(HidesMoney ? "—" : PaymentLabel(x.RefundMethod))</td>
+                                <td class="wa-amount wa-strong">@(HidesMoney ? "—" : WaFormat.Amount(x.Refund))</td>
+                                <td><a class="wa-btn wa-btn-quiet wa-btn-sm" href="@($"/sales/{branch}/{x.SalesInvoiceId}")">الفاتورة الأصلية</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (!merged && returnsPage is not null)
+            {
+                <PortalPager Page="@pageNumber" Total="@returnsPage.TotalCount" Busy="@Busy" Changed="ChangePage" />
+            }
+        }
+    }
 </div>
-<form @onsubmit="SubmitSearch" @onsubmit:preventDefault>
-<fieldset class="purchase-panel ux-filter"><label>الفرع <select disabled="@Busy" @bind="branchId" @bind:after="Search"><option value="@Guid.Empty">اختر الفرع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label><label>@(showReturns ? "رقم الإرجاع" : "رقم الفاتورة أو مرجع الإيصال المؤقت") <input type="search" dir="ltr" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200"/></label><button disabled="@Busy" class="market-button"><MarketIcon Name="search" /> بحث وتحديث</button></fieldset></form>
-@if(sales is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>مصدر البيع</th><th></th></tr></thead><tbody>@foreach(var s in sales.Items){<tr><td><bdi>@s.Number</bdi></td><td>@Date(s.SoldAtUtc)</td><td>@((HasRole("Stakeholder") && !HasRole("FinanceManager"))?"—":Amount(s.Total))</td><td>@(s.IsOffline?"مزامنة بيع سابق":"متصل")</td><td><a class="market-button market-button-secondary" href="@($"/sales/{branchId}/{s.Id}")">التفاصيل والإرجاع</a></td></tr>}</tbody></table></div><PortalPager Page="@(page)" Total="@sales.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
-@if(returns is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الإرجاع</th><th>التاريخ</th><th>المبلغ</th><th>السبب</th><th></th></tr></thead><tbody>@foreach(var x in returns.Items){<tr><td><bdi>@x.Number</bdi></td><td>@Date(x.CreatedAtUtc)</td><td>@((HasRole("Stakeholder") && !HasRole("FinanceManager"))?"—":Amount(x.Refund))</td><td>@x.Reason</td><td><a href="@($"/sales/{branchId}/{x.SalesInvoiceId}")">الفاتورة الأصلية</a></td></tr>}</tbody></table></div><PortalPager Page="@(page)" Total="@returns.TotalCount" Busy="@Busy" Changed="ChangePage"/>}
-@code{
+
+@if (selected is { } open)
+{
+    var s = open.Sale;
+    <dialog class="ux-dialog wa-dialog wa-drawer" aria-labelledby="sale-drawer-title">
+        <div class="wa-drawer-head">
+            <div>
+                <h2 id="sale-drawer-title" tabindex="-1"><bdi class="wa-code">@s.Number</bdi></h2>
+                <p class="wa-muted">@BranchName(open.BranchId) · @WaFormat.When(s.SoldAtUtc)</p>
+            </div>
+            <button type="button" class="wa-icon-button" data-close-dialog aria-label="إغلاق" @onclick="Close"><span class="wa-icon" aria-hidden="true">close</span></button>
+        </div>
+        <div class="wa-dialog-body wa-stack">
+            <dl class="wa-facts">
+                <dt>الكاشير</dt><dd>@Person(s.SoldByUserId)</dd>
+                <dt>الحالة</dt><dd>@Status(s)</dd>
+                @if (!HidesMoney)
+                {
+                    <dt>طريقة الدفع</dt><dd>@PaymentLabel(s.PaymentMethod)</dd>
+                    @if (s.PaymentMethod == PaymentMethod.Mixed)
+                    {
+                        <dt>نقداً</dt><dd>@WaFormat.Sdg(s.CashAmount)</dd>
+                        <dt>بنكك</dt><dd>@WaFormat.Sdg(s.BankakAmount)</dd>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(s.BankakReference))
+                    {
+                        <dt>مرجع بنكك</dt><dd><bdi class="wa-code">@s.BankakReference</bdi></dd>
+                    }
+                }
+                @if (s.IsOffline)
+                {
+                    <dt>المصدر</dt><dd>بيع دون اتصال، زُومن لاحقاً</dd>
+                }
+            </dl>
+            <div class="wa-lines wa-lines-3">
+                <div class="wa-lines-head"><span>الصنف</span><span>الكمية</span><span>المبلغ</span></div>
+                @foreach (var line in s.Lines)
+                {
+                    <div>
+                        <span>@line.ProductName@if (line.ReturnedQuantity > 0){<small class="wa-warn-text"> · أُرجع @WaFormat.Quantity(line.ReturnedQuantity)</small>}</span>
+                        <span class="wa-num">@WaFormat.Quantity(line.Quantity)</span>
+                        <span>@(HidesMoney ? "—" : WaFormat.Amount(line.Total))</span>
+                    </div>
+                }
+            </div>
+            @if (!HidesMoney)
+            {
+                <dl class="wa-facts"><dt class="wa-strong">الإجمالي</dt><dd class="wa-strong">@WaFormat.Sdg(s.Total)</dd></dl>
+            }
+            @if (!string.IsNullOrWhiteSpace(s.Notes))
+            {
+                <p class="wa-muted">@s.Notes</p>
+            }
+        </div>
+        <div class="wa-dialog-actions">
+            <a class="wa-btn wa-btn-primary" href="@($"/sales/{open.BranchId}/{s.Id}")">@(HasRole("BranchManager") ? "التفاصيل والإرجاع" : "صفحة الفاتورة")</a>
+            <button type="button" class="wa-btn wa-btn-secondary" data-close-dialog @onclick="Close">إغلاق</button>
+        </div>
+    </dialog>
+}
+
+@code {
+    public sealed record Row(Guid BranchId, SaleDto Sale);
+    private static readonly Guid AllBranches = Guid.Empty;
+    private static readonly PaymentMethod[] Methods = [PaymentMethod.Cash, PaymentMethod.Bankak, PaymentMethod.Mixed];
+    private const int PageSize = 25;
+
+    private List<BranchDto> branches = [];
+    private readonly Dictionary<Guid, string> people = [];
+    private Guid branchId;
+    private PaymentMethod? payment;
+    private int pageNumber = 1;
+    private string search = "";
+    private bool showReturns, merged;
+    private PagedResult<SaleDto>? salesPage;
+    private PagedResult<ReturnDto>? returnsPage;
+    private List<Row>? rows;
+    private List<(Guid Branch, ReturnDto Return)>? returnRows;
+    private Row? selected;
+
+    // A pure observer (Stakeholder without the finance role) receives sales without amounts from the API.
+    private bool HidesMoney => HasRole("Stakeholder") && !HasRole("FinanceManager");
+    private bool ShowBranchColumn => branches.Count > 1;
+    private string Subtitle => HasRole("FinanceManager") || HasRole("Stakeholder")
+        ? "فواتير الفروع، الأحدث أولاً"
+        : "فواتير فرعك، الأحدث أولاً";
+
+    public static string PaymentLabel(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Cash => "نقداً", PaymentMethod.Bankak => "بنكك", PaymentMethod.Mixed => "مختلط", _ => "—"
+    };
+
+    private string Money(decimal value) => HidesMoney ? "—" : WaFormat.Sdg(value);
+    private string BranchName(Guid id) => branches.FirstOrDefault(b => b.Id == id) is { } b ? "فرع " + b.Name : "—";
+    private string Person(Guid id) => people.TryGetValue(id, out var name) ? name : "—";
+
+    private static RenderFragment Status(SaleDto s)
+    {
+        var sold = s.Lines.Sum(l => l.Quantity);
+        var returned = s.Lines.Sum(l => l.ReturnedQuantity);
+        if (returned <= 0) return @<span class="wa-muted">مكتمل</span>;
+        return returned >= sold
+            ? @<span class="wa-pill wa-pill-err">مرتجع كامل</span>
+            : @<span class="wa-pill wa-pill-info">مرتجع جزئي</span>;
+    }
+
+    protected override async Task LoadAsync()
+    {
+        branches = await Api.AllAsync<BranchDto>(SessionKey, HasRole("FinanceManager") ? "api/finance/branch-choices" : "api/branches", Lifetime.Token);
+        branchId = branches.Count == 1 ? branches[0].Id : AllBranches;
+        // «فواتير الفرع» from branch monitoring opens on that branch.
+        var asked = System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query)["branch"];
+        if (Guid.TryParse(asked, out var wanted) && branches.Any(b => b.Id == wanted)) branchId = wanted;
+        await ReadPeople();
+        if (branches.Count > 0) await Read();
+    }
+
+    // Names on the receipts: sellers from each branch's staff list, managers from the finance directory,
+    // and the signed-in user (a manager who sells himself).
+    private async Task ReadPeople()
+    {
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is { } me && Guid.TryParse(me, out var myId))
+            people[myId] = User.FindFirst("market:full_name")?.Value ?? User.Identity?.Name ?? "أنت";
+        if (HasRole("FinanceManager"))
+        {
+            try
+            {
+                foreach (var m in await Api.GetAsync<List<BranchManagerDto>>(SessionKey, "api/finance/branch-managers", Lifetime.Token))
+                    people[m.UserId] = m.FullName;
+            }
+            catch (Exception e) when (e is PortalApiException or HttpRequestException { StatusCode: not System.Net.HttpStatusCode.Unauthorized }) { }
+        }
+        if (!HasRole("FinanceManager") && !HasRole("BranchManager")) return;
+        foreach (var b in branches)
+        {
+            try
+            {
+                foreach (var p in await Api.GetAsync<List<StaffLookupDto>>(SessionKey, $"api/branches/{b.Id}/staff", Lifetime.Token))
+                    people[p.Id] = p.FullName;
+            }
+            catch (Exception e) when (e is PortalApiException or HttpRequestException { StatusCode: not System.Net.HttpStatusCode.Unauthorized }) { }
+        }
+    }
+
+    private string Query(int pageNumber) =>
+        $"?PageNumber={pageNumber}&PageSize={PageSize}&Search={Uri.EscapeDataString(search)}" + (!showReturns && payment is { } m ? $"&payment={(int)m}" : "");
+
+    private async Task Read()
+    {
+        rows = null; returnRows = null; salesPage = null; returnsPage = null;
+        merged = branchId == AllBranches && branches.Count > 1;
+        var targets = merged ? branches.Select(b => b.Id).ToList() : [branchId == AllBranches ? branches[0].Id : branchId];
+        var kind = showReturns ? "sales-returns" : "sales";
+        if (showReturns)
+        {
+            var pages = await Task.WhenAll(targets.Select(async id => (id, await Api.GetAsync<PagedResult<ReturnDto>>(SessionKey, $"api/branches/{id}/{kind}{Query(merged ? 1 : pageNumber)}", Lifetime.Token))));
+            returnsPage = merged ? null : pages[0].Item2;
+            returnRows = pages.SelectMany(p => p.Item2.Items.Select(x => (p.id, x))).OrderByDescending(x => x.x.CreatedAtUtc).Take(PageSize).ToList();
+        }
+        else
+        {
+            var pages = await Task.WhenAll(targets.Select(async id => (id, await Api.GetAsync<PagedResult<SaleDto>>(SessionKey, $"api/branches/{id}/{kind}{Query(merged ? 1 : pageNumber)}", Lifetime.Token))));
+            salesPage = merged ? null : pages[0].Item2;
+            rows = pages.SelectMany(p => p.Item2.Items.Select(s => new Row(p.id, s))).OrderByDescending(r => r.Sale.SoldAtUtc).Take(PageSize).ToList();
+        }
+    }
+
     private Task QueueSearch() => ScheduleSearch(Search);
     private Task SubmitSearch() => SearchNow(Search);
+    private Task Search() => RunAsync(async () => { pageNumber = 1; await Read(); });
+    private Task ChangePage(int p) => RunAsync(async () => { pageNumber = p; await Read(); });
 
-Task Switch(bool returnsTab)
-{
-    if (showReturns == returnsTab || Busy) return Task.CompletedTask;
-    CancelSearch();
-    showReturns = returnsTab;
-    search = "";
-    return Search();
-}
-List<BranchDto> branches=[];Guid branchId;int page=1;string search="";bool showReturns;PagedResult<SaleDto>? sales;PagedResult<ReturnDto>? returns;
-protected override async Task LoadAsync(){branches=await Api.AllAsync<BranchDto>(SessionKey,(HasRole("FinanceManager")?"api/finance/branch-choices":"api/branches"),Lifetime.Token);if(branches.Count>0){branchId=branches[0].Id;await Read();}}
-async Task Read(){sales=null;returns=null;if(branchId==Guid.Empty)return;var path=$"api/branches/{branchId}/{(showReturns?"sales-returns":"sales")}?PageNumber={page}&PageSize=25&Search={Uri.EscapeDataString(search)}";if(showReturns)returns=await Api.GetAsync<PagedResult<ReturnDto>>(SessionKey,path,Lifetime.Token);else sales=await Api.GetAsync<PagedResult<SaleDto>>(SessionKey,path,Lifetime.Token);}
-Task Search()=>RunAsync(async()=>{page=1;await Read();});Task ChangePage(int p)=>RunAsync(async()=>{page=p;await Read();});
+    private Task Switch(bool returnsTab)
+    {
+        if (showReturns == returnsTab || Busy) return Task.CompletedTask;
+        CancelSearch();
+        showReturns = returnsTab;
+        search = "";
+        return Search();
+    }
+
+    private Task PickBranch(Guid id) { if (branchId == id) return Task.CompletedTask; branchId = id; return Search(); }
+    private Task PickPayment(PaymentMethod? method) { if (payment == method) return Task.CompletedTask; payment = method; return Search(); }
+
+    private void Open(Row row) => selected = row;
+    private void OpenByKey(KeyboardEventArgs e, Row row) { if (e.Key is "Enter" or " ") selected = row; }
+    private void Close() => selected = null;
 }
