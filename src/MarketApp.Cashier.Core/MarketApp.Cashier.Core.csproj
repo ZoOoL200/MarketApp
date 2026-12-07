@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MarketApp.Cashier.Core.Tests" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <ProjectReference Include="../MarketApp.Application/MarketApp.Application.csproj" />
   </ItemGroup>
 </Project>

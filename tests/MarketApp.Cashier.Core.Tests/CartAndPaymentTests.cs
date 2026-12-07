@@ -17,7 +17,7 @@ public sealed class CartAndPaymentTests
         Assert.Null(line.UnitPrice);
         Assert.False(cart.IsValid);
         cart.SetPrice(line, 900);
-        Assert.Contains("الحد الأدنى", line.Problem);
+        Assert.Contains("لا يمكن البيع بأقل من 1,000", line.Problem);
         cart.SetPrice(line, 1000);
         Assert.True(cart.IsValid);
     }

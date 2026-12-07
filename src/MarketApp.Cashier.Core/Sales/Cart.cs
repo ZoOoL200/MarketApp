@@ -21,13 +21,21 @@ public sealed class CartLine(SellableProduct product)
     public decimal? UnitPrice { get; internal set; }
     public decimal Total => Quantity * (UnitPrice ?? 0);
 
-    public string? Problem =>
-        UnitPrice is null ? "أدخل سعر البيع"
-        : Product.MinimumPrice is not decimal floor ? "لا يوجد سعر معتمد لهذا الصنف"
-        : UnitPrice < floor ? $"السعر أقل من الحد الأدنى {floor:#,0.##} ج.س"
-        : Quantity <= 0 ? "الكمية يجب أن تكون أكبر من صفر"
-        : Quantity > Product.Available ? $"المتاح {Product.Available:#,0.##} فقط"
+    public string? QuantityProblem =>
+        Quantity <= 0 ? "اكتب كمية أكبر من صفر"
+        : decimal.Round(Quantity, 3) != Quantity ? "الكمية تقبل 3 خانات عشرية فقط"
+        : Quantity > Product.Available ? $"المتاح في الفرع {Fmt.Qty(Product.Available)} فقط"
         : null;
+
+    public string? PriceProblem =>
+        UnitPrice is null ? null
+        : Product.MinimumPrice is not decimal floor ? "لا يوجد سعر معتمد لهذا الصنف"
+        : UnitPrice < floor ? $"لا يمكن البيع بأقل من {Fmt.Money(floor)} ج.س"
+        : null;
+
+    public bool PriceMissing => UnitPrice is null;
+    public bool IsValid => QuantityProblem is null && PriceProblem is null && !PriceMissing;
+    public string? Problem => QuantityProblem ?? PriceProblem ?? (PriceMissing ? "اكتب سعر الوحدة" : null);
 
     internal void Refresh(SellableProduct current) => Product = current;
 }
@@ -36,9 +44,9 @@ public sealed class Cart
 {
     private readonly List<CartLine> lines = [];
     public IReadOnlyList<CartLine> Lines => lines;
-    public decimal Total => lines.Sum(l => l.Total);
+    public decimal Total => lines.Where(l => l.IsValid).Sum(l => l.Total);
     public bool IsEmpty => lines.Count == 0;
-    public bool IsValid => lines.Count > 0 && lines.All(l => l.Problem is null);
+    public bool IsValid => lines.Count > 0 && lines.All(l => l.IsValid);
 
     /// <summary>Adds one piece; scanning the same product again increases its quantity.</summary>
     public CartLine Add(SellableProduct product)
@@ -50,14 +58,13 @@ public sealed class Cart
         return line;
     }
 
-    public void SetQuantity(CartLine line, decimal quantity)
-    {
-        if (quantity <= 0) { Remove(line); return; }
-        line.Quantity = quantity;
-    }
+    /// <summary>Any value is kept so the line can show its error (zero, too many decimals, over stock).</summary>
+    public void SetQuantity(CartLine line, decimal quantity) => line.Quantity = quantity;
 
     public void SetPrice(CartLine line, decimal? price) => line.UnitPrice = price is < 0 ? null : price;
     public void Remove(CartLine line) => lines.Remove(line);
+    /// <summary>Puts back a parked line.</summary>
+    public void Restore(CartLine line) { if (!lines.Contains(line)) lines.Add(line); }
     public void Clear() => lines.Clear();
 
     /// <summary>Applies fresh catalog data (price revision, minimum, stock) after a refresh.</summary>
