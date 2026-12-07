@@ -58,7 +58,8 @@ public sealed class InventoryOperationsQueries(AppDbContext db) : IInventoryOper
         }
         await foreach (var x in db.SalesReturnLines.AsNoTracking().Where(l => l.SalesReturn.BranchId == branchId && l.SalesReturn.CreatedAtUtc >= fromUtc && l.SalesReturn.CreatedAtUtc < toUtc).Select(l => new {
             Refund = l.Quantity * l.SalesInvoiceLine.SellingUnitPrice,
-            Baseline = l.Restock ? l.Quantity * l.SalesInvoiceLine.BaselineUnitPriceSnapshot : 0 }).AsAsyncEnumerable().WithCancellation(ct))
+            // BR-SAL-08/10: every return reverses the branch margin (S − B); a defective piece's B is charged to the manager instead.
+            Baseline = l.Quantity * l.SalesInvoiceLine.BaselineUnitPriceSnapshot }).AsAsyncEnumerable().WithCancellation(ct))
         {
             refunds += x.Refund; baseline -= x.Baseline;
         }

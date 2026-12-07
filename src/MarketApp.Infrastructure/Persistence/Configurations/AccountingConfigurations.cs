@@ -39,6 +39,8 @@ public sealed class BranchExpenseConfiguration : IEntityTypeConfiguration<Branch
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<DailyClosing>().WithMany().HasForeignKey(x => x.DailyClosingId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.BranchId, x.DailyClosingId });
+        b.HasOne<MarketApp.Domain.Entity.Finance.WithdrawalRequest>().WithMany().HasForeignKey(x => x.ConvertedToWithdrawalId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.ConvertedToWithdrawalId).IsUnique();
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.EmployeeUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.VoidedByUserId).OnDelete(DeleteBehavior.Restrict);
         b.ToTable("BranchExpenses", t => {

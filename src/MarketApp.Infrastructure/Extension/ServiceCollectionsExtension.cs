@@ -194,6 +194,12 @@ public static class ServiceCollectionsExtension
 
         services.AddScoped<IAccountingQueries, AccountingQueries>();
         services.AddScoped<ManagerLedgerService>();
+        services.AddScoped<WithdrawalService>();
+        services.AddScoped<PurchaseSettlementService>();
+        services.AddScoped<TransferApprovalService>();
+        services.AddScoped<PendingSaleService>(); services.AddScoped<CashierRegisterService>();
+        services.AddScoped<GoodsRequestService>();
+        services.AddScoped<MarketApp.Application.Interfaces.Services.IManagerLedgerPosting>(sp => sp.GetRequiredService<ManagerLedgerService>());
             services.AddScoped<ExchangeRateService>();
             services.AddScoped<UsdPricingService>();
             services.AddScoped<PurchaseCurrencyService>();

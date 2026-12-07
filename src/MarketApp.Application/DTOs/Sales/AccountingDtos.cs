@@ -23,8 +23,27 @@ public sealed class CreateExpenseDto
     public DateTime OccurredAtUtc { get; set; }
     [Required, StringLength(1000, MinimumLength = 3)] public string Description { get; set; } = "";
     // BR-CLS-02: cash taken from the branch drawer; the next daily closing subtracts it.
-    public bool PaidFromDrawer { get; set; }
+    // The branch manager's expenses are drawer expenses unless he says otherwise.
+    public bool? PaidFromDrawer { get; set; }
 }
+public sealed class ConvertExpenseDto
+{
+    [Required, StringLength(1000, MinimumLength = 3)] public string Reason { get; set; } = "";
+}
+public sealed class ExpenseRegisterQuery
+{
+    [Range(1, 1000000)] public int PageNumber { get; set; } = 1;
+    [Range(1, 100)] public int PageSize { get; set; } = 25;
+    [RegularExpression("^(Branch|Owner)$")] public string? ChargedTo { get; set; }
+    public Guid? BranchId { get; set; }
+    public DateTime? FromUtc { get; set; }
+    public DateTime? ToUtc { get; set; }
+    public bool IncludeVoided { get; set; }
+}
+// BR-EXP-08: one register for every expense, with who bears it.
+public record ExpenseRegisterRowDto(Guid Id, string ChargedTo, Guid? BranchId, string? BranchName, string Category,
+    decimal Amount, DateTime OccurredAtUtc, string Description, bool PaidFromDrawer, Guid CreatedByUserId,
+    DateTime CreatedAtUtc, DateTime? VoidedAtUtc, string? VoidReason, Guid? ConvertedToWithdrawalId);
 public sealed class VoidExpenseDto
 {
     [Required, StringLength(1000, MinimumLength = 3)] public string Reason { get; set; } = "";
@@ -36,6 +55,7 @@ public record ExpenseDto(Guid Id, Guid BranchId, Guid ClientExpenseId, string Ca
 {
     public bool PaidFromDrawer { get; init; }
     public Guid? DailyClosingId { get; init; }
+    public Guid? ConvertedToWithdrawalId { get; init; }
 }
 public record SaleAccountingLineDto(Guid Id, Guid ProductId, decimal Quantity, decimal ReturnedQuantity,
     decimal? UnitCostUsd, decimal BaselineUnitPrice, decimal SellingUnitPrice, decimal? StakeholderProfit,
@@ -58,4 +78,12 @@ public record StakeholderProfitDto(DateTime FromUtc, DateTime ToUtc, Guid? Branc
     public decimal? NetPurchaseCostUsd { get; init; }
     public decimal? GrossProfitUsd { get; init; }
     public decimal? AfterDamage => GrossProfit - CentralDamage;
+    // BR-PUR-11: cost change of units already distributed or sold, recorded in the month of the correction (all-branch view only).
+    // Positive = the goods cost more than recorded, so the owner's USD profit goes down.
+    public decimal PurchaseCorrectionsUsd { get; init; }
+    public decimal? GrossProfitUsdAfterCorrections => GrossProfitUsd - PurchaseCorrectionsUsd;
+    // BR-TRF: shortage or damage declared when a transfer is received, valued at its shipped USD cost (owner's loss).
+    public decimal TransferLossUsd { get; init; }
+    public int TransferLossMissingCost { get; init; }
+    public decimal? GrossProfitUsdAfterAdjustments => GrossProfitUsd - PurchaseCorrectionsUsd - TransferLossUsd;
 }

@@ -31,15 +31,24 @@ public class DailyClosing
     public decimal DrawerWithdrawalsSdg { get; set; }
     // BR-CLS-09: the fixed float left in the drawer, copied from the branch at submission.
     public decimal CashFloatSdg { get; set; }
+    // Earlier surpluses kept in the drawer as أمانة (Ahmed 2026-12-07); counted cash includes them.
+    public decimal HeldCashSdg { get; set; }
+    // BR-SAL-13: cash of held offline sales sits in the drawer but belongs to no posted sale yet.
+    public decimal PendingOfflineCashSdg { get; set; }
     public decimal ExpectedCashSdg { get; set; }
     public decimal ExpectedBankakSdg { get; set; }
     public decimal CountedCashSdg { get; set; }
     // (Counted − float) − expected. Negative = shortage (BR-CLS-04), positive = surplus (BR-CLS-07).
     public decimal CashDifferenceSdg { get; set; }
+    // BR-CLS-04: the manager-ledger deduction posted when the owner confirmed a shortage.
+    public Guid? ShortageLedgerEntryId { get; set; }
     public string? ManagerNote { get; set; }
     public DailyClosingStatus Status { get; set; } = DailyClosingStatus.Submitted;
     public Guid? ConfirmedByUserId { get; set; }
     public DateTime? ConfirmedAtUtc { get; set; }
     public string? ConfirmationNote { get; set; }
+    public Guid? ReturnedByUserId { get; set; }
+    public DateTime? ReturnedAtUtc { get; set; }
+    public string? ReturnReason { get; set; }
     public uint Version { get; set; }
 }

@@ -107,8 +107,8 @@ public sealed class StockTransferAccessService
     public async Task<bool> CanCreateAsync(ClaimsPrincipal user, Guid sourceId, Guid destinationId, CancellationToken cancellationToken = default)
     {
         if (sourceId == destinationId || !await CanOperateLocationAsync(user, sourceId, cancellationToken)) return false;
-        var source = await _context.InventoryLocations.AsNoTracking().SingleAsync(l => l.Id == sourceId, cancellationToken);
-        return await _context.InventoryLocations.AnyAsync(l => l.Id == destinationId && (!source.BranchId.HasValue || !l.BranchId.HasValue || l.BranchId == source.BranchId), cancellationToken);
+        // BR-TRF: any active location may receive, including another branch (direct transfer, finance approves once).
+        return await _context.InventoryLocations.AnyAsync(l => l.Id == destinationId && l.IsActive, cancellationToken);
     }
     public async Task<IReadOnlyList<TransferLocationDto>> LocationsAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
     {
@@ -150,7 +150,7 @@ public sealed class StockTransferAccessService
                 line.ProductId,
                 line.Quantity,
                 line.BaselineUnitPrice,
-                line.Quantity * line.BaselineUnitPrice))
+                line.Quantity * line.BaselineUnitPrice) { ShortQuantity = line.ShortQuantity, DamagedQuantity = line.DamagedQuantity })
             .ToList();
 
         return new StockTransferDto(
@@ -169,6 +169,6 @@ public sealed class StockTransferAccessService
             lines.Sum(line => line.BaselineAmount),
             lines) {NoLocalValuation=transfer.Lines.Any(l=>l.MinimumUsd.HasValue && !l.ExchangeRateId.HasValue), WaitingFor=transfer.Status!=MarketApp.Domain.Enums.StockTransferStatus.Draft || transfer.SourceLocation?.BranchId==transfer.DestinationLocation?.BranchId || (transfer.DestinationLocation?.BranchId == null && transfer.FinalLocationId == null)
                 ? null : transfer.FinanceReviewerId is null ? "بانتظار اعتماد المالية" : transfer.DestinationLocation?.BranchId is null && transfer.CentralReviewerId is null ? "بانتظار قبول المخزن المركزي" : null,
-                SourceLocationName=transfer.SourceLocation?.Name,DestinationLocationName=transfer.DestinationLocation?.Name};
+                SourceLocationName=transfer.SourceLocation?.Name,DestinationLocationName=transfer.DestinationLocation?.Name,ReceiptNote=transfer.ReceiptNote};
     }
 }

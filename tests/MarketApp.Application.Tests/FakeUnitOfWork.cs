@@ -39,6 +39,9 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
     public IGeneralRepository<ExchangeRateState> ExchangeRateStates => Repo<ExchangeRateState>();
     public IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies => Repo<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>();
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing> DailyClosings => Repo<MarketApp.Domain.Entity.Sales.DailyClosing>();
+    public IGeneralRepository<MarketApp.Domain.Entity.Sales.HeldCashMovement> HeldCashMovements => Repo<MarketApp.Domain.Entity.Sales.HeldCashMovement>();
+    public IGeneralRepository<MarketApp.Domain.Entity.Sales.PendingOfflineSale> PendingOfflineSales => Repo<MarketApp.Domain.Entity.Sales.PendingOfflineSale>();
+    public IGeneralRepository<MarketApp.Domain.Entity.Finance.WithdrawalRequest> WithdrawalRequests => Repo<MarketApp.Domain.Entity.Finance.WithdrawalRequest>();
     public IGeneralRepository<UsdPricingActivation> UsdPricingActivations => Repo<UsdPricingActivation>();
     public IGeneralRepository<Category> Categories => Repo<Category>();
     public IGeneralRepository<Product> Products => Repo<Product>();

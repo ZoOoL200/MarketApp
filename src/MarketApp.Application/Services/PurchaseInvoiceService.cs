@@ -71,7 +71,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
     public async Task<PurchaseInvoiceResult> CreateAsync(
         CreatePurchaseInvoiceDto request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? financeCreatorId = null)
     {
         var validationError = ValidateRequest(request);
 
@@ -110,6 +111,14 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+        // BR-PUR-02: a purchase created by someone who also holds the finance role is approved at once.
+        if (financeCreatorId is Guid financeActor)
+        {
+            invoice.FinanceApproved = true;
+            invoice.FinanceReviewerId = financeActor;
+            invoice.FinanceReviewedAtUtc = now;
+            invoice.FinanceReviewReason = "اعتماد تلقائي: المنشئ يحمل دور المالية.";
+        }
 
         for (var index = 0; index < request.Lines.Count; index++)
         {

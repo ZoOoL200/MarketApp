@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using MarketApp.Application.Common;
 using MarketApp.Application.Common.Results;
 using MarketApp.Application.Common.Security;
@@ -75,9 +76,12 @@ public class PurchaseInvoicesController : ControllerBase
         [FromBody] CreatePurchaseInvoiceDto request,
         CancellationToken cancellationToken)
     {
+        Guid? financeCreator = User.IsInRole(AppRoles.FinanceManager)
+            && Guid.TryParse(User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier), out var actor) ? actor : null;
         var result = await _purchaseService.CreateAsync(
             request,
-            cancellationToken);
+            cancellationToken,
+            financeCreator);
 
         if (result.Status != PurchaseInvoiceResultStatus.Success)
         {

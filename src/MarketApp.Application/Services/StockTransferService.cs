@@ -107,7 +107,7 @@ public class StockTransferService : IStockTransferService
             if (source!.BranchId is null || destination.BranchId is not null || final?.BranchId is null || final.BranchId == source.BranchId)
                 return Failure(StockTransferResultStatus.InvalidRequest, "اختر مخزناً نهائياً في فرع آخر عبر المركزي.");
         }
-        if (source!.BranchId is Guid sourceBranch)
+        if (source!.BranchId is Guid sourceBranch && (destination.BranchId is null || destination.BranchId == sourceBranch))
         {
             var sourcePrices = await _unitOfWork.BranchProductPrices.GetAllAsync(predicate: p => p.BranchId == sourceBranch && productIds.Contains(p.ProductId), cancellationToken: cancellationToken);
             foreach (var line in transfer.Lines)
@@ -155,6 +155,13 @@ public class StockTransferService : IStockTransferService
         Guid id,
         Guid actorUserId,
         CancellationToken cancellationToken = default)
+        => ReceiveAsync(id, actorUserId, null, cancellationToken);
+
+    public Task<StockTransferResult> ReceiveAsync(
+        Guid id,
+        Guid actorUserId,
+        ReceiveStockTransferDto? receipt,
+        CancellationToken cancellationToken = default)
     {
         if (actorUserId == Guid.Empty)
         {
@@ -167,14 +174,16 @@ public class StockTransferService : IStockTransferService
             id,
             receiving: true,
             actorUserId: actorUserId,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            receipt: receipt);
     }
 
     private async Task<StockTransferResult> ExecuteStockActionAsync(
         Guid id,
         bool receiving,
         Guid? actorUserId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ReceiveStockTransferDto? receipt = null)
     {
         await using var transaction=await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var rate=await UsdPriceMath.ActiveRateAsync(_unitOfWork,cancellationToken);
@@ -253,6 +262,28 @@ public class StockTransferService : IStockTransferService
             }
         }
 
+        if (receiving)
+        {
+            // BR-TRF: the receiver declares shortage and damage in the one receipt; the rest enters the stock.
+            var losses = receipt?.Lines ?? [];
+            var byLine = transfer.Lines.ToDictionary(l => l.Id);
+            if (losses.Any(l => l is null) || losses.Select(l => l.StockTransferLineId).Distinct().Count() != losses.Count)
+                return Failure(StockTransferResultStatus.InvalidRequest, "اذكر كل بند مرة واحدة.");
+            foreach (var loss in losses)
+            {
+                if (!byLine.TryGetValue(loss.StockTransferLineId, out var line))
+                    return Failure(StockTransferResultStatus.InvalidRequest, "البند لا يتبع هذا التحويل.");
+                if (loss.ShortQuantity < 0 || loss.DamagedQuantity < 0 || loss.ShortQuantity + loss.DamagedQuantity > line.Quantity ||
+                    decimal.Round(loss.ShortQuantity, 3) != loss.ShortQuantity || decimal.Round(loss.DamagedQuantity, 3) != loss.DamagedQuantity)
+                    return Failure(StockTransferResultStatus.InvalidRequest, "النقص والتالف لا يتجاوزان كمية البند.");
+                line.ShortQuantity = loss.ShortQuantity; line.DamagedQuantity = loss.DamagedQuantity;
+            }
+            var note = string.IsNullOrWhiteSpace(receipt?.Note) ? null : receipt!.Note!.Trim();
+            if (losses.Any(l => l.ShortQuantity + l.DamagedQuantity > 0) && (note is null || note.Length < 3))
+                return Failure(StockTransferResultStatus.InvalidRequest, "اكتب ملاحظة توضح النقص أو التلف.");
+            transfer.ReceiptNote = note; transfer.ReceivedByUserId = actorUserId;
+        }
+
         var locationId = receiving
             ? transfer.DestinationLocationId
             : transfer.SourceLocationId;
@@ -266,7 +297,7 @@ public class StockTransferService : IStockTransferService
         foreach (var group in transfer.Lines.GroupBy(l => l.ProductId))
         {
             var productId = group.Key;
-            var quantity = group.Sum(l => l.Quantity);
+            var quantity = group.Sum(Moved);
 
             var balance = await _unitOfWork.StockBalances.FindAsync(
                 predicate: s =>
@@ -328,10 +359,11 @@ public class StockTransferService : IStockTransferService
         foreach (var change in changes)
         {
             var lines = transfer.Lines.Where(l => l.ProductId == change.Balance.ProductId).ToList();
+            if (change.Quantity == 0) continue; // Everything of this product was short or damaged.
             if (receiving)
                 await StockCostAccounting.ReceiveAsync(_unitOfWork, change.Balance, change.Quantity,
                     lines.Any(l => l.UnitCostUsdSnapshot is null) ? null
-                        : lines.Sum(l => l.Quantity * l.UnitCostUsdSnapshot!.Value) / change.Quantity,
+                        : lines.Sum(l => Moved(l) * l.UnitCostUsdSnapshot!.Value) / change.Quantity,
                     $"Transfer receipt {transfer.Number}", cancellationToken);
             else
             {
@@ -435,6 +467,7 @@ public class StockTransferService : IStockTransferService
 
         foreach (var line in transfer.Lines.OrderBy(l => l.LineNumber))
         {
+            if (Moved(line) == 0) continue;
             var before = runningQuantities[line.ProductId];
             await _unitOfWork.StockMovements.AddAsync(
                 new StockMovement
@@ -445,10 +478,10 @@ public class StockTransferService : IStockTransferService
                         ? StockMovementType.TransferIn
                         : StockMovementType.TransferOut,
                     QuantityBefore = before,
-                    QuantityAfter = runningQuantities[line.ProductId] = before + (receiving ? line.Quantity : -line.Quantity),
+                    QuantityAfter = runningQuantities[line.ProductId] = before + (receiving ? Moved(line) : -Moved(line)),
                     QuantityChange = receiving
-                        ? line.Quantity
-                        : -line.Quantity,
+                        ? Moved(line)
+                        : -Moved(line),
                     StockTransferLineId = line.Id,
                     OccurredAtUtc = now
                 },
@@ -486,6 +519,9 @@ public class StockTransferService : IStockTransferService
 
         return Success(transfer);
     }
+
+    // Units that physically move: all of them on shipping, less any shortage or damage on receipt.
+    private static decimal Moved(StockTransferLine line) => line.Quantity - line.ShortQuantity - line.DamagedQuantity;
 
     private sealed record ReceiptPriceChange(
         BranchProductPrice Price,
@@ -627,8 +663,7 @@ public class StockTransferService : IStockTransferService
                 "Source or destination location does not exist.");
         }
 
-        if (source.BranchId.HasValue && destination.BranchId.HasValue && source.BranchId != destination.BranchId)
-            return Failure(StockTransferResultStatus.InvalidRequest, "Transfers between different branches must pass through a central warehouse.");
+        // BR-TRF: a branch may send straight to another branch; finance approves it once before shipping.
 
         if (!source.IsActive ||
             !destination.IsActive ||
@@ -712,7 +747,7 @@ public class StockTransferService : IStockTransferService
                 l.ProductId,
                 l.Quantity,
                 l.BaselineUnitPrice,
-                l.Quantity * l.BaselineUnitPrice))
+                l.Quantity * l.BaselineUnitPrice) { ShortQuantity = l.ShortQuantity, DamagedQuantity = l.DamagedQuantity })
             .ToList();
 
         return new StockTransferDto(
@@ -729,7 +764,7 @@ public class StockTransferService : IStockTransferService
             transfer.ReturnRequestedAtUtc,
             transfer.ReturnedAtUtc,
             lines.Sum(l => l.BaselineAmount),
-            lines);
+            lines) { ReceiptNote = transfer.ReceiptNote };
     }
 
     public async Task<StockTransferResult> RequestReturnAsync(

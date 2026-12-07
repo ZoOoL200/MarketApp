@@ -12,8 +12,25 @@ using MarketApp.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 namespace MarketApp.Infrastructure.Services;
 
-public sealed class ManagerLedgerService(AppDbContext db)
+public sealed class ManagerLedgerService(AppDbContext db) : MarketApp.Application.Interfaces.Services.IManagerLedgerPosting
 {
+    public const string WithdrawalKind = "Withdrawal", CashShortageKind = "CashShortage", DefectiveReturnKind = "DefectiveReturn";
+    // BR-PRF-04: withdrawals and cash shortages lower the manager's balance; they never change profit.
+    // A deduction may come before the first settlement, so it opens the account without fixing StartUtc.
+    public async Task<Guid> DeductAsync(Guid branchId,Guid managerUserId,string kind,decimal amountSdg,Guid operationId,Guid actorId,string reason,string? reference,CancellationToken ct)
+    {
+        Check(kind is WithdrawalKind or CashShortageKind or DefectiveReturnKind,"نوع القيد غير معروف.");
+        Check(amountSdg>0,"المبلغ يجب أن يكون موجباً.");
+        var a=await db.BranchFinanceAccounts.SingleOrDefaultAsync(x=>x.BranchId==branchId,ct);
+        if(a is null){var now=DateTime.UtcNow;a=new(){BranchId=branchId,ManagerUserId=managerUserId,StartUtc=now,ThroughUtc=now,HasSettlement=false};db.BranchFinanceAccounts.Add(a);}
+        Check(a.ManagerUserId==managerUserId,"حساب هذا الفرع باسم مدير آخر. يلزم تسليم مالي قبل القيد على المدير الجديد.",409);
+        a.AvailableSdg-=amountSdg;
+        var hash=Hash(new{kind,branchId,managerUserId,amountSdg,operationId});
+        return Append(a,operationId,hash,kind,-amountSdg,actorId,reason,reference,null).Id;
+    }
+    public async Task<decimal> AvailableAsync(Guid branchId,CancellationToken ct)
+        =>await db.BranchFinanceAccounts.Where(x=>x.BranchId==branchId).Select(x=>(decimal?)x.AvailableSdg).SingleOrDefaultAsync(ct)??0m;
+
     private static string Hash(object value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value))));
     private static void Check(bool condition,string message,int status=400){if(!condition)throw new RequestException(status,message);}
     private static void Reason(string? reason)=>Check(!string.IsNullOrWhiteSpace(reason)&&reason.Trim().Length is >=3 and <=1000,"أدخل سبباً واضحاً من 3 إلى 1000 حرف.");
@@ -35,7 +52,7 @@ public sealed class ManagerLedgerService(AppDbContext db)
     {
         Check(await db.Branches.AnyAsync(x=>x.Id==branchId,ct),"الفرع غير موجود.",404);
         var a=await db.BranchFinanceAccounts.AsNoTracking().SingleOrDefaultAsync(x=>x.BranchId==branchId,ct);
-        return a is null?new(branchId,null,null,null,0,0,0,0,0,0):new(branchId,a.ManagerUserId,a.StartUtc,a.ThroughUtc,a.Version,
+        return a is null?new(branchId,null,null,null,0,0,0,0,0,0):new(branchId,a.ManagerUserId,a.HasSettlement?a.StartUtc:null,a.HasSettlement?a.ThroughUtc:null,a.Version,
             a.CumulativeNetSdg,a.EntitlementSdg,a.EntitlementSdg-a.AvailableSdg,a.AvailableSdg,decimal.Max(0,-a.CumulativeNetSdg));
     }
     private async Task<SettlementPreviewDto> Calculate(Guid branchId,SettlementRequest r,BranchFinanceAccount? a,CancellationToken ct)
@@ -44,8 +61,9 @@ public sealed class ManagerLedgerService(AppDbContext db)
         Check(r.StartUtc.Kind==DateTimeKind.Utc&&r.ThroughUtc.Kind==DateTimeKind.Utc&&r.StartUtc>=new DateTime(2000,1,1,0,0,0,DateTimeKind.Utc)&&r.StartUtc<r.ThroughUtc&&r.ThroughUtc<=DateTime.UtcNow,
             "استخدم توقيت UTC: البداية من سنة 2000، والنهاية بعد البداية ولا تتجاوز الآن. النهاية غير مشمولة.");
         Check(await db.Branches.AnyAsync(x=>x.Id==branchId&&x.IsActive,ct),"الفرع غير موجود أو غير نشط.",409);
-        Check(a is null||(a.ManagerUserId==r.ManagerUserId&&a.StartUtc==r.StartUtc),"لا يمكن تغيير المستفيد أو بداية الحساب بعد اعتماده. تغيير المدير يحتاج تسليماً مالياً مستقلاً.",409);
-        Check(a is null||r.ThroughUtc>a.ThroughUtc,"اختر نهاية بعد آخر اعتماد.",409);
+        var settled=a is {HasSettlement:true};
+        Check(a is null||(a.ManagerUserId==r.ManagerUserId&&(!settled||a.StartUtc==r.StartUtc)),"لا يمكن تغيير المستفيد أو بداية الحساب بعد اعتماده. تغيير المدير يحتاج تسليماً مالياً مستقلاً.",409);
+        Check(!settled||r.ThroughUtc>a!.ThroughUtc,"اختر نهاية بعد آخر اعتماد.",409);
         Check((await ManagersAsync(branchId,ct)).Any(x=>x.Id==r.ManagerUserId),"اختر مديراً نشطاً ومكلفاً بهذا الفرع.");
         decimal sales=0,returns=0,expenses=0;
         await foreach(var l in db.SalesInvoiceLines.AsNoTracking().Where(x=>x.SalesInvoice.BranchId==branchId&&x.SalesInvoice.SoldAtUtc>=r.StartUtc&&x.SalesInvoice.SoldAtUtc<r.ThroughUtc)
@@ -53,7 +71,9 @@ public sealed class ManagerLedgerService(AppDbContext db)
             sales+=l.Quantity*(l.SellingUnitPrice-l.BaselineUnitPriceSnapshot);
         await foreach(var l in db.SalesReturnLines.AsNoTracking().Where(x=>x.SalesReturn.BranchId==branchId&&x.SalesReturn.CreatedAtUtc>=r.StartUtc&&x.SalesReturn.CreatedAtUtc<r.ThroughUtc)
             .Select(x=>new{x.Quantity,x.Restock,x.SalesInvoiceLine.SellingUnitPrice,x.SalesInvoiceLine.BaselineUnitPriceSnapshot}).AsAsyncEnumerable().WithCancellation(ct))
-            returns+=l.Quantity*(l.SellingUnitPrice-(l.Restock?l.BaselineUnitPriceSnapshot:0));
+            // BR-SAL-08/10: a return reverses the branch margin (S − B) whether the piece is sound or defective;
+            // the defective piece's B is a DefectiveReturn deduction on the manager (BR-SAL-09/12), not a branch loss.
+            returns+=l.Quantity*(l.SellingUnitPrice-l.BaselineUnitPriceSnapshot);
         await foreach(var amount in db.BranchExpenses.AsNoTracking().Where(x=>x.BranchId==branchId&&x.VoidedAtUtc==null&&x.OccurredAtUtc>=r.StartUtc&&x.OccurredAtUtc<r.ThroughUtc)
             .Select(x=>x.Amount).AsAsyncEnumerable().WithCancellation(ct))expenses+=amount;
         var net=Round(sales-returns-expenses);var entitlement=Share(net);var change=entitlement-(a?.EntitlementSdg??0);var available=(a?.AvailableSdg??0)+change;
@@ -73,6 +93,7 @@ public sealed class ManagerLedgerService(AppDbContext db)
         var a=await db.BranchFinanceAccounts.SingleOrDefaultAsync(x=>x.BranchId==branchId,ct);
         var p=await Calculate(branchId,r,a,ct);Check(r.PreviewHash==p.PreviewHash,"المعاينة مفقودة أو تغيّرت البيانات. أعد المعاينة قبل الاعتماد.",409);
         if(a is null){a=new(){BranchId=branchId,ManagerUserId=r.ManagerUserId,StartUtc=r.StartUtc};db.BranchFinanceAccounts.Add(a);}
+        if(!a.HasSettlement){a.StartUtc=r.StartUtc;a.HasSettlement=true;}
         a.ThroughUtc=r.ThroughUtc;a.CumulativeNetSdg=p.CumulativeNetSdg;a.EntitlementSdg=p.ManagerEntitlementSdg;a.AvailableSdg=p.AvailableAfterSdg;
         var entry=Append(a,r.ClientOperationId,hash,"Settlement",p.ChangeSdg,actor,r.Reason,null,null);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return ToDto(entry);
@@ -85,7 +106,7 @@ public sealed class ManagerLedgerService(AppDbContext db)
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var previous=await Replay(r.ClientOperationId,hash,ct);if(previous is not null)return ToDto(previous);
         var a=await db.BranchFinanceAccounts.SingleOrDefaultAsync(x=>x.BranchId==branchId,ct)??throw new RequestException(409,"اعتمد استحقاق المدير أولاً.");
-        Version(a,r.ExpectedVersion);Check(r.AmountSdg<=a.AvailableSdg,"المبلغ يتجاوز المستحق المتاح. لا يسمح بصرف سلفة.",409);
+        Version(a,r.ExpectedVersion);Check(r.AmountSdg<=a.AvailableSdg||r.AllowAdvance,"المبلغ يتجاوز المستحق المتاح. السلفة تحتاج موافقتك الصريحة (AllowAdvance).",409);
         Check((await ManagersAsync(branchId,ct)).Any(x=>x.Id==a.ManagerUserId),"المستفيد لم يعد مديراً نشطاً لهذا الفرع. يلزم تسليم مالي قبل الصرف.",409);
         a.AvailableSdg-=r.AmountSdg;var entry=Append(a,r.ClientOperationId,hash,"Payment",-r.AmountSdg,actor,r.Reason,r.Reference,null);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return ToDto(entry);

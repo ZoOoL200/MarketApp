@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using MarketApp.Application.Common;
 using MarketApp.Application.Common.Security;
+using MarketApp.Application.DTOs.Finance;
 using MarketApp.Application.DTOs.Sales;
 using MarketApp.Application.DTOs.Purchases;
 using Microsoft.EntityFrameworkCore;
@@ -113,15 +115,27 @@ public sealed partial class SalesApiTests
         await using var final = NewDb(); Assert.Single(await final.SalesInvoices.ToListAsync()); Assert.Equal(2, await final.SalesReturns.CountAsync());
     }
     [Fact]
-    public async Task Damaged_return_is_rejected_without_stock_refund_or_profit_changes()
+    public async Task Defective_return_is_charged_to_manager_at_baseline_without_stock()
     {
         await SeedSaleRateEvidence();
         var sale = await Post(); Role(AppRoles.BranchManager, _manager);
-        var response = await ReturnSale(sale, ReturnRequest(sale, restock: false));
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode); Assert.Contains("Damaged", await response.Content.ReadAsStringAsync());
-        Assert.Equal(8, await Stock()); Assert.Equal(140, (await Report()).GrossProfit);
+        var request = ReturnRequest(sale, restock: false);
+        var response = await ReturnSale(sale, request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var value = (await response.Content.ReadFromJsonAsync<ReturnDto>())!;
+        Assert.NotNull(value.DefectiveLedgerEntryId);
+        Assert.Equal(HttpStatusCode.OK, (await ReturnSale(sale, request)).StatusCode); // Replay posts nothing twice.
+        // BR-SAL-07: no stock comes back; the branch margin of the unit (170 − 100) is reversed.
+        Assert.Equal(8, await Stock()); Assert.Equal(70, (await Report()).GrossProfit);
+        // The owner keeps his margin (100 − 80) on both units: the manager pays the baseline.
         Role(AppRoles.FinanceManager, _owner); Assert.Equal(40, (await OwnerProfit()).GrossProfit);
-        await using var db = NewDb(); Assert.Empty(await db.SalesReturns.ToListAsync()); Assert.Equal(0, (await db.SalesInvoiceLines.SingleAsync()).ReturnedQuantity);
+        Role(AppRoles.BranchManager, _manager);
+        var entry = Assert.Single((await _client.GetFromJsonAsync<PagedResult<ManagerEntryDto>>(Ledger + "/entries"))!.Items);
+        Assert.Equal(("DefectiveReturn", -100m, value.Number), (entry.Kind, entry.ChangeSdg, entry.Reference));
+        Role(AppRoles.FinanceManager, _owner);
+        var preview = await PreviewLedger(CloseRequest(1));
+        Assert.Equal(70, preview.CumulativeNetSdg); // 140 sold − 70 returned margin; the baseline is not deducted twice.
+        await using var db = NewDb(); Assert.Single(await db.SalesReturns.ToListAsync()); Assert.Equal(1, await db.ManagerLedgerEntries.CountAsync());
     }
     [Fact]
     public async Task Expense_retries_voids_and_branch_isolation_preserve_audit()
@@ -273,7 +287,7 @@ public sealed partial class SalesApiTests
     public async Task Offline_sale_without_branch_cost_is_refused_and_changes_nothing()
     {
         await using (var db = NewDb()) { (await db.StockBalances.SingleAsync()).AverageUnitCostUsd = null; await db.SaveChangesAsync(); }
-        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync(Base + "/sales/sync", Offline())).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await _client.PostAsJsonAsync(Base + "/sales/sync", Offline())).StatusCode); // Held (BR-SAL-13).
         await using var check = NewDb(); Assert.Empty(await check.SalesInvoiceLines.ToListAsync());
         Assert.Equal(10, (await check.StockBalances.SingleAsync()).Quantity);
     }

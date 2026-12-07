@@ -24,6 +24,7 @@ public sealed class CreateReturnLineDto
 {
     public Guid SalesInvoiceLineId { get; set; }
     [Range(typeof(decimal), "0.001", "1000000")] public decimal Quantity { get; set; }
+    // false = defective piece (BR-SAL-09/10): it leaves stock and the manager bears its baseline.
     public bool Restock { get; set; } = true;
 }
 public sealed class CreateAdjustmentDto
@@ -40,6 +41,7 @@ public record ReturnDto(Guid Id, string Number, Guid ClientReturnId, Guid SalesI
 {
     public PaymentMethod RefundMethod { get; init; }
     public Guid? DailyClosingId { get; init; }
+    public Guid? DefectiveLedgerEntryId { get; init; }
 }
 public record AdjustmentDto(Guid Id, Guid ClientAdjustmentId, Guid ProductId, Guid InventoryLocationId,
     decimal QuantityChange, string Reason, Guid CreatedByUserId, DateTime CreatedAtUtc);

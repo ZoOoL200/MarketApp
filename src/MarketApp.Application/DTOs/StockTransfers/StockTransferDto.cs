@@ -6,7 +6,12 @@ public record StockTransferLineDto(
     Guid ProductId,
     decimal Quantity,
     decimal BaselineUnitPrice,
-    decimal BaselineAmount);
+    decimal BaselineAmount)
+{
+    public decimal ShortQuantity { get; init; }
+    public decimal DamagedQuantity { get; init; }
+    public decimal ReceivedQuantity => Quantity - ShortQuantity - DamagedQuantity;
+}
 
 public record StockTransferDto(
     Guid Id,
@@ -28,4 +33,5 @@ public record StockTransferDto(
     public string? WaitingFor {get;init;}
     public string? SourceLocationName {get;init;}
     public string? DestinationLocationName {get;init;}
+    public string? ReceiptNote {get;init;}
 }

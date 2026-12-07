@@ -128,7 +128,7 @@ public sealed partial class SalesApiTests
         var preview=await ActivateUsd();var submission=Offline();submission.SoldAtUtc=DateTime.UtcNow;
         submission.Sale.Lines[0].PriceRevision=preview.Rows.Single().Revision;
         await ApproveRate(RateRequest(4000,1));Role(AppRoles.Seller,_seller);
-        Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(Base+"/sales/sync",submission)).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted,(await _client.PostAsJsonAsync(Base+"/sales/sync",submission)).StatusCode);
         Role(AppRoles.FinanceManager,_owner);
         var response=await _client.PostAsJsonAsync(Base+"/sales/reconcile",new ReconcileSaleDto{OriginalSellerUserId=_seller,Submission=submission});
         Assert.Equal(HttpStatusCode.Created,response.StatusCode);
