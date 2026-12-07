@@ -22,12 +22,35 @@ public sealed class AccountingQueries(AppDbContext db) : IAccountingQueries
             .Select(b => new StockCostDto(b.ProductId, b.InventoryLocationId, b.Quantity, b.AverageUnitCostUsd)).ToListAsync(ct);
         return new(items, count, page.PageNumber, page.PageSize);
     }
-    public async Task<PagedResult<ExpenseDto>> ExpensesAsync(Guid branchId, PageQuery page, CancellationToken ct)
+    public async Task<PagedResult<ExpenseDto>> ExpensesAsync(Guid branchId, PageQuery page, bool includeRent, CancellationToken ct)
     {
-        var q = db.BranchExpenses.AsNoTracking().Where(e => e.BranchId == branchId);
+        var q = db.BranchExpenses.AsNoTracking().Where(e => e.BranchId == branchId && (includeRent || e.Category != "Rent"));
         var count = await q.CountAsync(ct);
         var items = await Page(q.OrderByDescending(e => e.OccurredAtUtc).ThenBy(e => e.Id), page).ToListAsync(ct);
         return new(items.Select(AccountingService.ToDto).ToList(), count, page.PageNumber, page.PageSize);
+    }
+    public async Task<PagedResult<ExpenseRegisterRowDto>> ExpenseRegisterAsync(ExpenseRegisterQuery query, CancellationToken ct)
+    {
+        if (query.PageNumber < 1 || query.PageSize is < 1 or > 100) throw new RequestException(400, "ترقيم الصفحة غير صحيح.");
+        var branch = db.BranchExpenses.AsNoTracking()
+            .Where(e => query.ChargedTo != "Owner" && (query.BranchId == null || e.BranchId == query.BranchId)
+                && (query.IncludeVoided || e.VoidedAtUtc == null)
+                && (query.FromUtc == null || e.OccurredAtUtc >= query.FromUtc) && (query.ToUtc == null || e.OccurredAtUtc < query.ToUtc))
+            .Select(e => new { e.Id, ChargedTo = "Branch", BranchId = (Guid?)e.BranchId, BranchName = (string?)e.Branch.Name, e.Category, e.Amount,
+                e.OccurredAtUtc, e.Description, e.PaidFromDrawer, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedAtUtc, e.VoidReason, e.ConvertedToWithdrawalId });
+        var owner = db.StakeholderExpenses.AsNoTracking()
+            .Where(e => query.ChargedTo != "Branch" && (query.BranchId == null || e.BranchId == query.BranchId)
+                && (query.IncludeVoided || e.VoidedAtUtc == null)
+                && (query.FromUtc == null || e.OccurredAtUtc >= query.FromUtc) && (query.ToUtc == null || e.OccurredAtUtc < query.ToUtc))
+            .Select(e => new { e.Id, ChargedTo = "Owner", e.BranchId, BranchName = e.Branch != null ? e.Branch.Name : null, e.Category, e.Amount,
+                e.OccurredAtUtc, e.Description, PaidFromDrawer = false, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedAtUtc, e.VoidReason, ConvertedToWithdrawalId = (Guid?)null });
+        var all = branch.Concat(owner);
+        var count = await all.CountAsync(ct);
+        var rows = await all.OrderByDescending(e => e.OccurredAtUtc).ThenBy(e => e.Id)
+            .Skip((query.PageNumber - 1) * query.PageSize).Take(query.PageSize).ToListAsync(ct);
+        return new(rows.Select(e => new ExpenseRegisterRowDto(e.Id, e.ChargedTo, e.BranchId, e.BranchName, e.Category, e.Amount,
+            e.OccurredAtUtc, e.Description, e.PaidFromDrawer, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedAtUtc, e.VoidReason,
+            e.ConvertedToWithdrawalId)).ToList(), count, query.PageNumber, query.PageSize);
     }
     public async Task<IReadOnlyList<SaleAccountingLineDto>> SaleCostsAsync(Guid branchId, Guid saleId, CancellationToken ct)
     {

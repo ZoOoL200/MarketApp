@@ -45,7 +45,7 @@ public sealed class WithdrawalRequestConfiguration : IEntityTypeConfiguration<Wi
         b.HasIndex(x=>new{x.BranchId,x.ClientRequestId}).IsUnique();
         b.HasIndex(x=>new{x.BranchId,x.RequestedAtUtc,x.Id}); b.HasIndex(x=>new{x.Status,x.RequestedAtUtc});
         b.HasIndex(x=>new{x.BranchId,x.DailyClosingId});
-        b.Property(x=>x.AmountSdg).HasPrecision(18,2);
+        b.Property(x=>x.AmountSdg).HasPrecision(18,4);
         b.Property(x=>x.Note).HasMaxLength(1000).IsRequired(); b.Property(x=>x.DecisionNote).HasMaxLength(1000);
         b.Property(x=>x.Status).HasConversion<int>(); b.Property(x=>x.Version).IsRowVersion();
         b.HasOne<Branch>().WithMany().HasForeignKey(x=>x.BranchId).OnDelete(DeleteBehavior.Restrict);

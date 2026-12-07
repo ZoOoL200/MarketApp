@@ -9,7 +9,7 @@ using MarketApp.Application.Persistence.Contracts;
 using MarketApp.Domain.Entity.Inventory;
 using MarketApp.Domain.Entity.Sales;
 namespace MarketApp.Application.Services;
-public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : IAccountingService
+public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IManagerLedgerPosting ledger) : IAccountingService
 {
     private static void Validate(object request)
     {
@@ -32,7 +32,7 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
     }
     public static ExpenseDto ToDto(BranchExpense e) => new(e.Id, e.BranchId, e.ClientExpenseId, e.Category, e.EmployeeUserId,
         e.Amount, e.OccurredAtUtc, e.Description, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason)
-        { PaidFromDrawer = e.PaidFromDrawer, DailyClosingId = e.DailyClosingId };
+        { PaidFromDrawer = e.PaidFromDrawer, DailyClosingId = e.DailyClosingId, ConvertedToWithdrawalId = e.ConvertedToWithdrawalId };
     public async Task<StockCostDto> InitializeCostAsync(Guid actorId, InitializeStockCostDto request, CancellationToken ct)
     {
         Validate(request); Scale(request.UnitCostUsd!.Value, 6); Scale(request.ExpectedQuantity, 3); Reason(request.Reason);
@@ -83,6 +83,10 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
         var previous = await work.BranchExpenses.FindAsync(e => e.BranchId == branchId && e.ClientExpenseId == request.ClientExpenseId, cancellationToken: ct);
         if (previous is not null) { Replay(previous.RequestHash, hash); return ToDto(previous); }
         if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw new ConflictException("Branch is missing or inactive.");
+        // BR-EXP-01: the branch manager records one kind only, «مصروفات عامة», with an amount and a note.
+        var byManager = await sales.IsAssignedUserAsync(branchId, actorId, AppRoles.BranchManager, ct);
+        if (byManager && (request.Category != "Other" || request.EmployeeUserId.HasValue))
+            throw new RequestException(400, "مدير الفرع يسجل «مصروفات عامة» فقط. الرواتب والإيجار تسجلها المالية.");
         if (request.Category == "Salary" && !request.EmployeeUserId.HasValue) throw new RequestException(400, "Select an active seller assigned to this branch for a salary expense.");
         if (request.EmployeeUserId is Guid employee && !await sales.IsAssignedUserAsync(branchId, employee, AppRoles.Seller, ct))
             throw new RequestException(400, "Employee must be an active seller assigned to this branch.");
@@ -91,8 +95,48 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
         var expense = new BranchExpense { BranchId = branchId, ClientExpenseId = request.ClientExpenseId, RequestHash = hash,
             Category = request.Category, EmployeeUserId = request.EmployeeUserId, Amount = request.Amount,
             OccurredAtUtc = request.OccurredAtUtc, Description = request.Description.Trim(), CreatedByUserId = actorId,
-            PaidFromDrawer = request.PaidFromDrawer };
+            PaidFromDrawer = request.PaidFromDrawer ?? byManager };
         await work.BranchExpenses.AddAsync(expense, ct); await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
+        return ToDto(expense);
+    }
+    // BR-EXP-02/09: the owner turns a manager's expense into the manager's personal withdrawal.
+    // The cash already left (or stays out of) the drawer exactly as before, so the closing totals do not move:
+    // the voided expense leaves the closing and the drawer withdrawal takes its place.
+    public async Task<ExpenseDto> ConvertExpenseAsync(Guid branchId, Guid expenseId, Guid actorId, ConvertExpenseDto request, CancellationToken ct)
+    {
+        Validate(request); Reason(request.Reason);
+        var reason = request.Reason.Trim();
+        await using var transaction = await work.BeginSerializableAsync(ct);
+        var expense = await work.BranchExpenses.FindAsync(e => e.Id == expenseId && e.BranchId == branchId,
+            trackChanges: true, cancellationToken: ct) ?? throw new RequestException(404, "Expense not found.");
+        if (expense.ConvertedToWithdrawalId is not null)
+        {
+            if (expense.VoidedByUserId != actorId || expense.VoidReason != reason) throw new ConflictException("تم تحويل هذا المصروف من قبل.");
+            return ToDto(expense);
+        }
+        if (expense.VoidedAtUtc is not null) throw new ConflictException("هذا المصروف ملغى.");
+        if (!await sales.IsAssignedUserAsync(branchId, expense.CreatedByUserId, AppRoles.BranchManager, ct))
+            throw new ConflictException("يُحوَّل إلى سحب فقط مصروف سجله مدير الفرع.");
+        var branch = await work.Branches.FindAsync(b => b.Id == branchId, cancellationToken: ct) ?? throw new RequestException(404, "Branch not found.");
+        var available = await ledger.AvailableAsync(branchId, ct);
+        var count = (await work.WithdrawalRequests.GetAllAsync(w => w.BranchId == branchId, cancellationToken: ct)).Count;
+        var now = DateTime.UtcNow;
+        var withdrawal = new MarketApp.Domain.Entity.Finance.WithdrawalRequest
+        {
+            ClientRequestId = expense.Id, RequestHash = Hash(new { expense.Id, kind = "ExpenseConversion" }), BranchId = branchId,
+            ManagerUserId = expense.CreatedByUserId, AmountSdg = expense.Amount, PaidFromDrawer = expense.PaidFromDrawer,
+            Note = $"مصروف محوَّل: {expense.Description}", RequestedAtUtc = now, Number = $"WR-{branch.Code}-{count + 1:D5}",
+            Status = MarketApp.Domain.Enums.WithdrawalStatus.Approved, DecidedByUserId = actorId, DecidedAtUtc = now,
+            DecisionNote = reason, IsAdvance = expense.Amount > available,
+            // Already inside a closing: that closing counted it as an expense, so it must not be counted again.
+            DailyClosingId = expense.PaidFromDrawer ? expense.DailyClosingId : null
+        };
+        withdrawal.LedgerEntryId = await ledger.DeductAsync(branchId, expense.CreatedByUserId, "Withdrawal", expense.Amount,
+            withdrawal.Id, actorId, $"سحب {withdrawal.Number} من مصروف مرفوض: {reason}", withdrawal.Number, ct);
+        await work.WithdrawalRequests.AddAsync(withdrawal, ct);
+        expense.ConvertedToWithdrawalId = withdrawal.Id;
+        expense.VoidedByUserId = actorId; expense.VoidedAtUtc = now; expense.VoidReason = reason;
+        await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(expense);
     }
     public async Task<ExpenseDto> VoidExpenseAsync(Guid branchId, Guid expenseId, Guid actorId, VoidExpenseDto request, CancellationToken ct)
@@ -106,6 +150,9 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales) : I
             if (expense.VoidedByUserId != actorId || expense.VoidReason != request.Reason.Trim()) throw new ConflictException("Expense was already voided with different details.");
             return ToDto(expense);
         }
+        // BR-EXP-09: money that left the drawer cannot simply disappear; it becomes the manager's withdrawal.
+        if (expense.PaidFromDrawer && await sales.IsAssignedUserAsync(branchId, expense.CreatedByUserId, AppRoles.BranchManager, ct))
+            throw new ConflictException("هذا المصروف دُفع من درج الفرع. حوّله إلى سحب على المدير بدل إلغائه.");
         // A closed drawer expense is part of a remittance the owner already counted.
         if (expense.DailyClosingId is not null)
             throw new ConflictException("هذا المصروف دخل في إقفال يومي سابق، فلا يمكن إلغاؤه.");
