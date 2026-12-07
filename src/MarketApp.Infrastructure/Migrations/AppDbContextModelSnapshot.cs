@@ -234,7 +234,7 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.ToTable("ManagerLedgerEntries", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ManagerLedger_Kind", "(\"Kind\" = 'Settlement' AND \"ReversesEntryId\" IS NULL) OR (\"Kind\" IN ('Payment', 'Withdrawal', 'CashShortage') AND \"ChangeSdg\" < 0 AND \"ReversesEntryId\" IS NULL) OR (\"Kind\" = 'Reversal' AND \"ChangeSdg\" > 0 AND \"ReversesEntryId\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_ManagerLedger_Kind", "(\"Kind\" = 'Settlement' AND \"ReversesEntryId\" IS NULL) OR (\"Kind\" IN ('Payment', 'Withdrawal', 'CashShortage', 'DefectiveReturn') AND \"ChangeSdg\" < 0 AND \"ReversesEntryId\" IS NULL) OR (\"Kind\" = 'Reversal' AND \"ChangeSdg\" > 0 AND \"ReversesEntryId\" IS NOT NULL)");
                         });
                 });
 
@@ -1431,6 +1431,121 @@ namespace MarketApp.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientCorrectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<decimal>("OwnerAdjustmentUsd")
+                        .HasPrecision(24, 8)
+                        .HasColumnType("numeric(24,8)");
+
+                    b.Property<Guid>("PurchaseInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<decimal>("TotalChange")
+                        .HasPrecision(24, 8)
+                        .HasColumnType("numeric(24,8)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientCorrectionId")
+                        .IsUnique();
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("PurchaseInvoiceId", "CreatedAtUtc");
+
+                    b.ToTable("PurchaseCorrections", (string)null);
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCorrectionLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("NewUnitCostUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("NewUnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("OldUnitCostUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("OldUnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("OwnerAdjustmentUsd")
+                        .HasPrecision(24, 8)
+                        .HasColumnType("numeric(24,8)");
+
+                    b.Property<Guid>("PurchaseCorrectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseInvoiceLineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<decimal>("QuantityStillInStock")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<decimal>("StockValueChangeUsd")
+                        .HasPrecision(24, 8)
+                        .HasColumnType("numeric(24,8)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PurchaseInvoiceLineId");
+
+                    b.HasIndex("PurchaseCorrectionId", "PurchaseInvoiceLineId")
+                        .IsUnique();
+
+                    b.ToTable("PurchaseCorrectionLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseCorrectionLine", "\"NewUnitPrice\" > 0 AND \"NewUnitCostUsd\" > 0 AND \"QuantityStillInStock\" >= 0 AND \"QuantityStillInStock\" <= \"Quantity\"");
+                        });
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCurrency", b =>
                 {
                     b.Property<string>("Code")
@@ -1618,6 +1733,82 @@ namespace MarketApp.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_PurchaseInvoiceLines_Quantity", "\"Quantity\" > 0");
 
                             t.HasCheckConstraint("CK_PurchaseInvoiceLines_UnitPrice", "\"UnitPrice\" >= 0 AND \"UnitCostUsd\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.SupplierPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("ClientPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("VoidedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("VoidedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientPaymentId")
+                        .IsUnique();
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("Currency");
+
+                    b.HasIndex("VoidedByUserId");
+
+                    b.HasIndex("SupplierId", "PaidOn", "Id");
+
+                    b.ToTable("SupplierPayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierPayment_Amount", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_SupplierPayment_Void", "(\"VoidedAtUtc\" IS NULL AND \"VoidedByUserId\" IS NULL AND \"VoidReason\" IS NULL) OR\n(\"VoidedAtUtc\" IS NOT NULL AND \"VoidedByUserId\" IS NOT NULL AND \"VoidReason\" IS NOT NULL)");
                         });
                 });
 
@@ -2335,6 +2526,9 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid?>("DailyClosingId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DefectiveLedgerEntryId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Number")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -2365,6 +2559,9 @@ namespace MarketApp.Infrastructure.Migrations
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("DailyClosingId");
+
+                    b.HasIndex("DefectiveLedgerEntryId")
+                        .IsUnique();
 
                     b.HasIndex("Number")
                         .IsUnique();
@@ -3156,6 +3353,40 @@ namespace MarketApp.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCorrection", b =>
+                {
+                    b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", "PurchaseInvoice")
+                        .WithMany()
+                        .HasForeignKey("PurchaseInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PurchaseInvoice");
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCorrectionLine", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseCorrection", "PurchaseCorrection")
+                        .WithMany("Lines")
+                        .HasForeignKey("PurchaseCorrectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseInvoiceLine", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseInvoiceLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PurchaseCorrection");
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", b =>
                 {
                     b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseCurrency", null)
@@ -3198,6 +3429,32 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("PurchaseInvoice");
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.SupplierPayment", b =>
+                {
+                    b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Purchasing.PurchaseCurrency", null)
+                        .WithMany()
+                        .HasForeignKey("Currency")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Main.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("VoidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Sales.BranchExpense", b =>
@@ -3406,6 +3663,11 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasForeignKey("DailyClosingId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("MarketApp.Domain.Entity.Finance.ManagerLedgerEntry", null)
+                        .WithMany()
+                        .HasForeignKey("DefectiveLedgerEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("MarketApp.Domain.Entity.Sales.SalesInvoice", "SalesInvoice")
                         .WithMany()
                         .HasForeignKey("SalesInvoiceId")
@@ -3566,6 +3828,11 @@ namespace MarketApp.Infrastructure.Migrations
             modelBuilder.Entity("MarketApp.Domain.Entity.Main.Product", b =>
                 {
                     b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseCorrection", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Purchasing.PurchaseInvoice", b =>

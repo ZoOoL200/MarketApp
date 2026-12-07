@@ -40,6 +40,9 @@ public partial class AppDbContext
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<MarketApp.Domain.Entity.Sales.BranchRequest> BranchRequests => Set<MarketApp.Domain.Entity.Sales.BranchRequest>();
     public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies => Set<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>();
+    public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseCorrection> PurchaseCorrections => Set<MarketApp.Domain.Entity.Purchasing.PurchaseCorrection>();
+    public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseCorrectionLine> PurchaseCorrectionLines => Set<MarketApp.Domain.Entity.Purchasing.PurchaseCorrectionLine>();
+    public DbSet<MarketApp.Domain.Entity.Purchasing.SupplierPayment> SupplierPayments => Set<MarketApp.Domain.Entity.Purchasing.SupplierPayment>();
     public DbSet<MarketApp.Domain.Entity.Sales.RegisterPolicy> RegisterPolicies => Set<MarketApp.Domain.Entity.Sales.RegisterPolicy>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<InventoryLocation> InventoryLocations=> Set<InventoryLocation>();

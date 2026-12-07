@@ -50,16 +50,17 @@ public sealed class ProductReportService(AppDbContext db)
     }
     private sealed class Aggregate
     {
-        public decimal Sold, Returned, Restocked, Revenue, Refund, Baseline, Cost, Expenses;
+        public decimal Sold, Returned, Restocked, Revenue, Refund, Baseline, DefectiveBaseline, Cost, Expenses;
         public int Missing;
         public void Add(decimal quantity, decimal sale, decimal baseline, decimal? cost, bool isReturn, bool restock)
         {
             if (!isReturn) { Sold += quantity; Revenue += quantity * sale; Baseline += quantity * baseline; }
-            else { Returned += quantity; Refund += quantity * sale; if (restock) { Restocked += quantity; Baseline -= quantity * baseline; } }
-            // Legacy non-restocked refunds reduce branch revenue, but do not reverse stock cost or owner baseline.
+            else { Returned += quantity; Refund += quantity * sale; if (restock) { Restocked += quantity; Baseline -= quantity * baseline; } else DefectiveBaseline += quantity * baseline; }
+            // BR-SAL-10: a defective return keeps the owner's baseline and cost (B − C stays with the owner);
+            // the branch margin reverses only S − B, because the manager pays B (BR-SAL-09).
             if (!isReturn || restock) { if (cost.HasValue) Cost += (isReturn ? -1 : 1) * quantity * cost.Value; else Missing++; }
         }
-        public ProductReportTotals Totals() => new(Sold, Returned, Restocked, Revenue, Refund, Revenue - Refund, Baseline, Revenue - Refund - Baseline);
+        public ProductReportTotals Totals() => new(Sold, Returned, Restocked, Revenue, Refund, Revenue - Refund, Baseline, Revenue - Refund - Baseline + DefectiveBaseline);
         public ProductReportFinancials Financials() => new(Missing == 0 ? Cost : null, Missing == 0 ? Baseline - Cost : null, Missing);
     }
     private sealed record Event(Guid ProductId, string ProductName, string Sku, Guid CategoryId, string CategoryName,

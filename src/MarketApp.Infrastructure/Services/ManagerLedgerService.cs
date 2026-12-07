@@ -14,12 +14,12 @@ namespace MarketApp.Infrastructure.Services;
 
 public sealed class ManagerLedgerService(AppDbContext db) : MarketApp.Application.Interfaces.Services.IManagerLedgerPosting
 {
-    public const string WithdrawalKind = "Withdrawal", CashShortageKind = "CashShortage";
+    public const string WithdrawalKind = "Withdrawal", CashShortageKind = "CashShortage", DefectiveReturnKind = "DefectiveReturn";
     // BR-PRF-04: withdrawals and cash shortages lower the manager's balance; they never change profit.
     // A deduction may come before the first settlement, so it opens the account without fixing StartUtc.
     public async Task<Guid> DeductAsync(Guid branchId,Guid managerUserId,string kind,decimal amountSdg,Guid operationId,Guid actorId,string reason,string? reference,CancellationToken ct)
     {
-        Check(kind is WithdrawalKind or CashShortageKind,"نوع القيد غير معروف.");
+        Check(kind is WithdrawalKind or CashShortageKind or DefectiveReturnKind,"نوع القيد غير معروف.");
         Check(amountSdg>0,"المبلغ يجب أن يكون موجباً.");
         var a=await db.BranchFinanceAccounts.SingleOrDefaultAsync(x=>x.BranchId==branchId,ct);
         if(a is null){var now=DateTime.UtcNow;a=new(){BranchId=branchId,ManagerUserId=managerUserId,StartUtc=now,ThroughUtc=now,HasSettlement=false};db.BranchFinanceAccounts.Add(a);}
@@ -71,7 +71,9 @@ public sealed class ManagerLedgerService(AppDbContext db) : MarketApp.Applicatio
             sales+=l.Quantity*(l.SellingUnitPrice-l.BaselineUnitPriceSnapshot);
         await foreach(var l in db.SalesReturnLines.AsNoTracking().Where(x=>x.SalesReturn.BranchId==branchId&&x.SalesReturn.CreatedAtUtc>=r.StartUtc&&x.SalesReturn.CreatedAtUtc<r.ThroughUtc)
             .Select(x=>new{x.Quantity,x.Restock,x.SalesInvoiceLine.SellingUnitPrice,x.SalesInvoiceLine.BaselineUnitPriceSnapshot}).AsAsyncEnumerable().WithCancellation(ct))
-            returns+=l.Quantity*(l.SellingUnitPrice-(l.Restock?l.BaselineUnitPriceSnapshot:0));
+            // BR-SAL-08/10: a return reverses the branch margin (S − B) whether the piece is sound or defective;
+            // the defective piece's B is a DefectiveReturn deduction on the manager (BR-SAL-09/12), not a branch loss.
+            returns+=l.Quantity*(l.SellingUnitPrice-l.BaselineUnitPriceSnapshot);
         await foreach(var amount in db.BranchExpenses.AsNoTracking().Where(x=>x.BranchId==branchId&&x.VoidedAtUtc==null&&x.OccurredAtUtc>=r.StartUtc&&x.OccurredAtUtc<r.ThroughUtc)
             .Select(x=>x.Amount).AsAsyncEnumerable().WithCancellation(ct))expenses+=amount;
         var net=Round(sales-returns-expenses);var entitlement=Share(net);var change=entitlement-(a?.EntitlementSdg??0);var available=(a?.AvailableSdg??0)+change;

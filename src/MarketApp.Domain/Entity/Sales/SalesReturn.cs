@@ -20,5 +20,7 @@ public class SalesReturn
     public PaymentMethod RefundMethod { get; set; }
     public decimal RefundSdg { get; set; }
     public Guid? DailyClosingId { get; set; }
+    // BR-SAL-09: the manager-ledger deduction for defective pieces at the original baseline.
+    public Guid? DefectiveLedgerEntryId { get; set; }
     public ICollection<SalesReturnLine> Lines { get; set; } = new List<SalesReturnLine>();
 }
