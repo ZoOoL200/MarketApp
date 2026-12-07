@@ -29,14 +29,14 @@ public sealed class CashierContext : IDisposable
     private readonly DeviceStore device;
     private Dictionary<Guid, SellableProduct> catalog = [];
 
-    public CashierContext(DeviceStore device, CashierApiClient api, Func<DateTime>? utcNow = null)
+    public CashierContext(DeviceStore device, CashierApiClient api, Func<DateTime>? utcNow = null, Func<long>? tickNow = null)
     {
         this.device = device;
         Api = api;
         UtcNow = utcNow ?? (() => DateTime.UtcNow);
         DataFolder = device.DataFolder(api.Address);
         Outbox = new SaleOutbox(DataFolder);
-        Window = new SellingWindow(Path.Combine(DataFolder, "heartbeat.json"), UtcNow);
+        Window = new SellingWindow(Path.Combine(DataFolder, "heartbeat.json"), UtcNow, tickNow);
         RegisterId = device.RegisterId();
     }
 

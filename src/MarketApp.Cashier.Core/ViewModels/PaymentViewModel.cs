@@ -93,6 +93,7 @@ public sealed partial class PaymentViewModel : ObservableObject, IDialog
             OnPropertyChanged(name);
     }
 
+    [RelayCommand]
     public Task CancelAsync() { if (!IsBusy) shell.Dialog = null; return Task.CompletedTask; }
 
     [RelayCommand]

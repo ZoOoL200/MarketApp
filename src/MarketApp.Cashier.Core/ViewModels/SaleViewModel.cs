@@ -101,6 +101,8 @@ public sealed partial class SaleViewModel : ScreenViewModel
     public bool ReasonIsError { get => reasonIsError; private set => SetProperty(ref reasonIsError, value); }
     public bool CanPay => Reason is null && !IsBusy;
     public bool HasHeld => held.Count > 0;
+    public bool IsEmpty => Lines.Count == 0;
+    public bool Blocked => !Shell.CanSell;
 
     public void RefreshSummary()
     {
@@ -113,7 +115,7 @@ public sealed partial class SaleViewModel : ScreenViewModel
             : empty >= 0 ? ($"اكتب سعر الوحدة في السطر {empty + 1}", false)
             : (null, false);
         OnPropertyChanged(nameof(ItemCount)); OnPropertyChanged(nameof(QuantitySum)); OnPropertyChanged(nameof(TotalText));
-        OnPropertyChanged(nameof(CanPay)); OnPropertyChanged(nameof(HasHeld));
+        OnPropertyChanged(nameof(CanPay)); OnPropertyChanged(nameof(HasHeld)); OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(Blocked));
     }
 
     public override Task PrimaryAsync() { OpenPayment(); return Task.CompletedTask; }

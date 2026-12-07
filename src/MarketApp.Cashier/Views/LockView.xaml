@@ -1,0 +1,87 @@
+<UserControl x:Class="MarketApp.Cashier.Views.LockView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Background="{DynamicResource CanvasBrush}">
+    <Border Style="{StaticResource Card}" Width="780" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="6" Opacity=".14"/></Border.Effect>
+      <Grid MinHeight="480">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <!-- accounts (visual right) -->
+        <DockPanel Margin="32,28">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+            <Image x:Name="Logo" Source="/Assets/logo-mark.png" Height="52" Margin="0,0,14,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="ود الاستاذ" Style="{StaticResource ScreenTitle}" FontSize="22"/>
+              <TextBlock Text="{Binding BranchLine}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Text="نسيت كلمة المرور؟ اطلب من المالك إعادة تعيينها من لوحة التحكم."/>
+            <DockPanel Margin="0,10,0,0" x:Name="ServerLine">
+              <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="تغيير" FontSize="13" Click="EditServer"/>
+              <TextBlock Style="{StaticResource Muted}" FontSize="13">الخادم: <Run Text="{Binding ServerAddress, Mode=OneWay}" FontFamily="{StaticResource Mono}"/></TextBlock>
+            </DockPanel>
+            <StackPanel x:Name="ServerEditor" Visibility="Collapsed" Margin="0,10,0,0">
+              <TextBox x:Name="ServerBox" FontFamily="{StaticResource Mono}" FlowDirection="LeftToRight" Tag="https://"/>
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Button Style="{StaticResource Primary}" Content="حفظ وإعادة التشغيل" Click="SaveServer" Margin="0,0,8,0"/>
+                <Button Content="إلغاء" Click="CancelServer"/>
+              </StackPanel>
+              <TextBlock x:Name="ServerError" Style="{StaticResource ErrorText}" Margin="0,6,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Margin="0,28,0,16">
+            <TextBlock Text="اختر حسابك" Style="{StaticResource Label}" Margin="0,0,0,10"/>
+            <ItemsControl ItemsSource="{Binding Accounts}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <RadioButton Style="{StaticResource RadioCard}" GroupName="Account" Margin="0,0,0,10" IsChecked="{Binding IsSelected, Mode=OneWay}" CommandParameter="{Binding}"
+                               Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" Click="AccountClicked">
+                    <DockPanel>
+                      <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource SelectedBgBrush}" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Initial}" FontFamily="{StaticResource HeadSemi}" FontSize="17" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource BodySemi}" FontSize="16"/>
+                        <TextBlock Text="{Binding Role}" Style="{StaticResource Muted}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </RadioButton>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Style="{StaticResource Link}" HorizontalAlignment="Left" Command="{Binding OtherAccountCommand}" Click="AccountClicked">
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xe145;" Margin="0,0,6,0"/><TextBlock Text="حساب آخر"/></StackPanel>
+            </Button>
+          </StackPanel>
+        </DockPanel>
+
+        <!-- sign in (visual left) -->
+        <Border Grid.Column="1" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" CornerRadius="8,0,0,8" Padding="32,28">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="تسجيل الدخول" Style="{StaticResource ScreenTitle}" FontSize="22" HorizontalAlignment="Center"/>
+            <TextBlock Text="{Binding Selected.Name}" Style="{StaticResource Muted}" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"
+                       Visibility="{Binding Selected, Converter={StaticResource NotNullVisible}}"/>
+            <StackPanel Margin="0,24,0,0" Visibility="{Binding IsOtherAccount, Converter={StaticResource Visible}}">
+              <TextBlock Text="اسم المستخدم" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+              <TextBox x:Name="UserBox" Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="{StaticResource Mono}"/>
+            </StackPanel>
+            <TextBlock Text="كلمة المرور" Style="{StaticResource Label}" Margin="0,18,0,8"/>
+            <PasswordBox x:Name="PasswordBox" PasswordChanged="PasswordChanged" KeyDown="PasswordKeyDown" FlowDirection="LeftToRight"/>
+            <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,12,0,0" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NotNullVisible}}"/>
+            <Button Style="{StaticResource Primary}" Margin="0,22,0,0" MinHeight="52" Command="{Binding SignInCommand}" IsEnabled="{Binding CanSignIn}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="دخول" FontSize="17" VerticalAlignment="Center"/>
+                <Border Style="{StaticResource KeyCap}" Margin="10,0,0,0" Background="Transparent" Opacity=".7"
+                        BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                  <TextBlock Text="Enter" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                </Border>
+              </StackPanel>
+            </Button>
+            <TextBlock Text="جارٍ تسجيل الدخول..." Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,10,0,0" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

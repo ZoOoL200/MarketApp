@@ -28,12 +28,18 @@ public sealed class InlineDispatcher : IUiDispatcher { public void Post(Action a
 public abstract class ScreenViewModel(ShellViewModel shell) : ObservableObject
 {
     protected ShellViewModel Shell { get; } = shell;
+    /// <summary>For bindings that need the window (connection state, retry).</summary>
+    public ShellViewModel Window => Shell;
     public abstract Screen Key { get; }
     public abstract string Title { get; }
     public abstract string Glyph { get; }
     public abstract string FunctionKey { get; }
     public virtual bool ManagerOnly => false;
     public abstract IReadOnlyList<KeyHint> Hints { get; }
+
+    private bool current;
+    /// <summary>True for the open screen (highlights its navigation item).</summary>
+    public bool IsCurrent { get => current; set => SetProperty(ref current, value); }
 
     private bool busy;
     public bool IsBusy { get => busy; protected set => SetProperty(ref busy, value); }

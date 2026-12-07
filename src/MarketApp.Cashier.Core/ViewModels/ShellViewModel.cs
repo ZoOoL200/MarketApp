@@ -26,6 +26,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Sync = new SyncViewModel(this);
         All = [Sale, Return, Invoices, Inventory, Receiving, Expenses, Withdrawals, Close, Sync];
         current = Sale;
+        Sale.IsCurrent = true;
     }
 
     public CashierContext Context { get; }
@@ -83,7 +84,9 @@ public sealed partial class ShellViewModel : ObservableObject
         var target = All.First(s => s.Key == screen);
         if (target.ManagerOnly && Context.User?.IsManager != true) { ShowToast("هذه الشاشة لمدير الفرع فقط"); return; }
         Dialog = null;
+        Current.IsCurrent = false;
         Current = target;
+        target.IsCurrent = true;
         await target.ActivateAsync();
     }
 
@@ -119,6 +122,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public string BannerText { get => bannerText; private set => SetProperty(ref bannerText, value); }
     public string BannerTrail { get => bannerTrail; private set => SetProperty(ref bannerTrail, value); }
     public bool CanSell => Connection != Connection.Blocked;
+    public bool IsOnline => Connection == Connection.Online;
     public int PendingSales => Context.Branch is null ? 0 : Context.Outbox.Count(Context.Branch.Id);
 
     public void RefreshConnection()
@@ -140,6 +144,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 (Context.Window.HasHeartbeat ? $"مرّت {Context.Window.OfflineHours} ساعة دون اتصال" : "لم يتصل هذا الجهاز بالخادم بعد") + (pending > 0 ? $" · {queued}" : ""))
         };
         OnPropertyChanged(nameof(CanSell));
+        OnPropertyChanged(nameof(IsOnline));
         OnPropertyChanged(nameof(PendingSales));
         Sale.RefreshSummary();
     }

@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- The branch register (POS). WPF on .NET 10 (Ahmed 2026-12-07), MVVM over MarketApp.Cashier.Core. Controls are styled from the
+       Claude Design system (Fluent-like) in Theme/; the experimental ThemeMode is not used so those styles always win.
+       Builds on Linux with -p:EnableWindowsTargeting=true; runs on Windows 10/11. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -6,10 +9,12 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyTitle>ود الاستاذ — الكاشير</AssemblyTitle>
+    <Version>2.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="WadAlUstaz.png" />
-    <InternalsVisibleTo Include="MarketApp.Cashier.WorkflowTests" />
-    <ProjectReference Include="../MarketApp.Application/MarketApp.Application.csproj" />
+    <Resource Include="Fonts\*.ttf" />
+    <Resource Include="Assets\*.png" />
+    <ProjectReference Include="../MarketApp.Cashier.Core/MarketApp.Cashier.Core.csproj" />
   </ItemGroup>
 </Project>
