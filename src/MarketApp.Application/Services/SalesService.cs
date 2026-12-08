@@ -121,6 +121,13 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             throw Invalid("SoldAtUtc must be UTC (Z), within the last 30 days, and no more than five minutes ahead.");
         var branch = await work.Branches.FindAsync(b => b.Id == branchId && b.IsActive, cancellationToken: ct)
             ?? throw Conflict("Branch is missing or inactive.");
+        // BR-PRF-11: an offline sale dated in a closed month is held; when finance posts it, it enters the current month.
+        var soldAtUtc = reportedSoldAtUtc ?? now;
+        if (reportedSoldAtUtc is DateTime offlineAt && await MonthLock.LockedBeforeAsync(work, ct) is DateTime locked && offlineAt < locked)
+        {
+            if (reconciledBy is null) throw Conflict(MonthLock.Closed(offlineAt));
+            soldAtUtc = now;
+        }
         var sourceNames = new Dictionary<Guid, string>();
         foreach (var id in request.Lines.Select(Source).Append(request.InventoryLocationId).Distinct())
         {
@@ -131,7 +138,7 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
         var invoice = new SalesInvoice
         {
             ClientSaleId = request.ClientSaleId, BranchId = branchId, InventoryLocationId = request.InventoryLocationId,
-            SoldByUserId = actorId, RequestHash = hash, SoldAtUtc = reportedSoldAtUtc ?? now,
+            SoldByUserId = actorId, RequestHash = hash, SoldAtUtc = soldAtUtc,
             IsOffline = reportedSoldAtUtc.HasValue, ReconciledByUserId = reconciledBy,
             ReconciledAtUtc = reconciledBy.HasValue ? now : null,
             CreatedAtUtc = now, Notes = request.Notes?.Trim(),
