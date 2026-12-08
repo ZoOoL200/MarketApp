@@ -348,7 +348,8 @@
             <Grid>
               <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Foreground="{DynamicResource PlaceholderBrush}" Margin="{TemplateBinding Padding}"
                          VerticalAlignment="Center" Visibility="Collapsed" FontSize="{TemplateBinding FontSize}" IsHitTestVisible="False" Padding="2,0"/>
-              <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Focusable="False"/>
+              <!-- No Margin here: WPF already applies Padding inside the content host; adding it again halved the text width. -->
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False"/>
             </Grid>
           </Border>
           <ControlTemplate.Triggers>

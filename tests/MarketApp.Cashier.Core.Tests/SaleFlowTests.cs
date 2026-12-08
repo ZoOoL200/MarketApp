@@ -164,6 +164,26 @@ public sealed class SaleFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Return_has_no_default_condition_and_needs_one_to_confirm()
+    {
+        var shell = await SignedInShell();
+        var ret = shell.Return;
+        Assert.False(ret.HasCondition);
+        Assert.False(ret.IsDefective);
+        Assert.False(ret.IsSound);
+        Assert.Equal("اختر حالة الصنف", ret.StockEffect);
+
+        ret.IsSound = true;
+        Assert.True(ret.HasCondition);
+        Assert.False(ret.IsDefective);
+        ret.IsSound = false;                                    // radio group unchecking: ignored
+        Assert.True(ret.IsSound);
+        ret.IsDefective = true;
+        Assert.True(ret.IsDefective);
+        Assert.False(ret.IsSound);
+    }
+
+    [Fact]
     public async Task Hold_parks_one_invoice_and_brings_it_back()
     {
         var shell = await SignedInShell();
