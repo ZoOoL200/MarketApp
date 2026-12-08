@@ -261,7 +261,14 @@
     <Border Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,56" CornerRadius="8" Padding="20,12"
             Background="{DynamicResource TextBrush}" Visibility="{Binding Toast, Converter={StaticResource NotNullVisible}}" IsHitTestVisible="False">
       <StackPanel Orientation="Horizontal">
-        <TextBlock Style="{StaticResource Icon}" Text="&#xf0be;" Foreground="{DynamicResource SurfaceBrush}" Margin="0,0,10,0"/>
+        <TextBlock Foreground="{DynamicResource SurfaceBrush}" Margin="0,0,10,0">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+              <Setter Property="Text" Value="&#xf0be;"/>
+              <Style.Triggers><DataTrigger Binding="{Binding ToastIsWarning}" Value="True"><Setter Property="Text" Value="&#xe88e;"/></DataTrigger></Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
         <TextBlock Text="{Binding Toast}" Foreground="{DynamicResource SurfaceBrush}" FontFamily="{StaticResource BodySemi}" FontSize="15"/>
       </StackPanel>
     </Border>

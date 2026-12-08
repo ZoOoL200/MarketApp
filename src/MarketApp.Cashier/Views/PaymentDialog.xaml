@@ -3,9 +3,29 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Border Style="{StaticResource Card}" Width="580" Padding="0">
     <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="6" Opacity=".22"/></Border.Effect>
-    <StackPanel>
-      <StackPanel Margin="24,24,24,8">
-        <TextBlock Text="الدفع" Style="{StaticResource ScreenTitle}" Margin="0,0,0,18"/>
+    <DockPanel>
+      <Border DockPanel.Dock="Bottom" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,8,8" Padding="24,14">
+        <UniformGrid Columns="2">
+          <Button Style="{StaticResource Primary}" Margin="0,0,6,0" Command="{Binding ConfirmCommand}" IsEnabled="{Binding CanConfirm}" MinHeight="52">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="تأكيد الدفع" FontSize="17" VerticalAlignment="Center"/>
+              <Border Style="{StaticResource KeyCap}" Margin="10,0,0,0" Background="Transparent" Opacity=".7"
+                      BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                <TextBlock Text="Enter" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+              </Border>
+            </StackPanel>
+          </Button>
+          <Button Margin="6,0,0,0" Command="{Binding CancelCommand}" MinHeight="52">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="رجوع" FontSize="17" VerticalAlignment="Center"/>
+              <Border Style="{StaticResource KeyCap}" Margin="10,0,0,0"><TextBlock Text="Esc" Style="{StaticResource KeyCapText}"/></Border>
+            </StackPanel>
+          </Button>
+        </UniformGrid>
+      </Border>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="470">
+      <StackPanel Margin="24,20,24,8">
+        <TextBlock Text="الدفع" Style="{StaticResource ScreenTitle}" Margin="0,0,0,14"/>
         <!-- amount due -->
         <Border Style="{StaticResource Well}" Padding="20,18">
           <DockPanel>
@@ -17,7 +37,7 @@
           </DockPanel>
         </Border>
 
-        <TextBlock Text="طريقة الدفع" Style="{StaticResource Label}" Margin="0,22,0,10"/>
+        <TextBlock Text="طريقة الدفع" Style="{StaticResource Label}" Margin="0,16,0,8"/>
         <Border Style="{StaticResource Segments}">
           <UniformGrid Columns="3">
             <RadioButton Style="{StaticResource Chip}" GroupName="Method" MinHeight="50" Command="{Binding UseCashCommand}"
@@ -41,7 +61,7 @@
           <TextBox x:Name="Received" Style="{StaticResource Amount}" Text="{Binding ReceivedText, UpdateSourceTrigger=PropertyChanged}" FontSize="20" MinHeight="56"/>
           <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
             <Button Content="المبلغ بالضبط" Command="{Binding ExactCommand}" Margin="0,0,8,0" Focusable="False"/>
-            <Button Content="{Binding RoundUpText}" Command="{Binding RoundCommand}" Focusable="False" MinWidth="76"/>
+            <Button Content="{Binding RoundUpText}" Command="{Binding RoundCommand}" Focusable="False" MinWidth="76" Visibility="{Binding HasRoundUp, Converter={StaticResource Visible}}"/>
           </StackPanel>
           <Border Background="{DynamicResource OkBgBrush}" CornerRadius="8" Padding="20,16" Margin="0,14,0,0" Visibility="{Binding ChangeText, Converter={StaticResource NotNullVisible}}">
             <DockPanel>
@@ -88,28 +108,10 @@
                    Visibility="{Binding IsCash, Converter={StaticResource NotVisible}}"/>
         <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NotNullVisible}}"/>
 
-        <CheckBox Content="طباعة الإيصال بعد الدفع" IsChecked="{Binding PrintReceipt}" Margin="0,20,0,12" Focusable="False"/>
+        <CheckBox Content="طباعة الإيصال بعد الدفع" IsChecked="{Binding PrintReceipt}" Margin="0,16,0,8" Focusable="False"/>
       </StackPanel>
+      </ScrollViewer>
 
-      <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,8,8" Padding="24,16">
-        <UniformGrid Columns="2">
-          <Button Style="{StaticResource Primary}" Margin="0,0,6,0" Command="{Binding ConfirmCommand}" IsEnabled="{Binding CanConfirm}" MinHeight="52">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="تأكيد الدفع" FontSize="17" VerticalAlignment="Center"/>
-              <Border Style="{StaticResource KeyCap}" Margin="10,0,0,0" Background="Transparent" Opacity=".7"
-                      BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
-                <TextBlock Text="Enter" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-              </Border>
-            </StackPanel>
-          </Button>
-          <Button Margin="6,0,0,0" Command="{Binding CancelCommand}" MinHeight="52">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="رجوع" FontSize="17" VerticalAlignment="Center"/>
-              <Border Style="{StaticResource KeyCap}" Margin="10,0,0,0"><TextBlock Text="Esc" Style="{StaticResource KeyCapText}"/></Border>
-            </StackPanel>
-          </Button>
-        </UniformGrid>
-      </Border>
-    </StackPanel>
+    </DockPanel>
   </Border>
 </UserControl>

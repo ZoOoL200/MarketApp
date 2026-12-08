@@ -85,7 +85,12 @@ public partial class MainWindow : Window
             // Make sure a text box being edited pushes its value to the view model first.
             if (Keyboard.FocusedElement is System.Windows.Controls.TextBox box)
                 box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
-            e.Handled = await shell.HandleKeyAsync(key);
+            // Decide before the first await: a handler that sets Handled later is too late, and an unhandled F10
+            // puts Windows into menu mode, which swallows the next key (seen: F1 did nothing after F10).
+            bool ours = !shell.IsLocked && (key.StartsWith('F') || shell.Dialog is not null || (key == "Escape" && shell.NotificationsOpen));
+            if (!ours) return;
+            e.Handled = true;
+            await shell.HandleKeyAsync(key);
         }
     }
 

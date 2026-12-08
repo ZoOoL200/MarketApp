@@ -10,6 +10,8 @@ public sealed record CashReceipt(string Number, string Branch, string Seller, Da
     decimal Total, IReadOnlyList<ReceiptLine> Lines, bool Provisional)
 {
     public string? OriginalReference { get; init; }
+    /// <summary>A reprint is marked "نسخة" so it can't pass as a second original.</summary>
+    public bool IsCopy { get; init; }
     public PaymentMethod? Method { get; init; }
     public decimal CashSdg { get; init; }
     public decimal BankakSdg { get; init; }

@@ -369,6 +369,7 @@
   </Style>
   <!-- Amount box: number on the right, "ج.س" on the left, as in the design. -->
   <Style x:Key="Amount" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+    <Setter Property="c:NumericInput.IsEnabled" Value="True"/>
     <Setter Property="FontFamily" Value="{StaticResource BodySemi}"/>
     <Setter Property="FontSize" Value="19"/>
     <Setter Property="Template">
@@ -402,6 +403,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}"/>
   </Style>
   <Style x:Key="Quantity" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+    <Setter Property="c:NumericInput.IsEnabled" Value="True"/>
     <Setter Property="FontFamily" Value="{StaticResource BodySemi}"/>
     <Setter Property="FontSize" Value="19"/>
     <Setter Property="BorderThickness" Value="0"/>

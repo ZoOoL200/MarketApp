@@ -50,7 +50,16 @@
 
     <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20,20">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top">
+        <Button DockPanel.Dock="Bottom" Style="{StaticResource Hero}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" VerticalAlignment="Bottom">
+          <DockPanel>
+            <Border DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Background="Transparent" Opacity=".6" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+              <TextBlock Text="F12" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            </Border>
+            <TextBlock Text="تسجيل المصروف"/>
+          </DockPanel>
+        </Button>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
           <TextBlock Text="مصروف جديد" Style="{StaticResource PanelTitle}" Margin="0,0,0,18"/>
           <TextBlock Text="المبلغ" Style="{StaticResource Label}" Margin="0,0,0,8"/>
           <TextBox x:Name="Amount" Style="{StaticResource Amount}" Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" FontSize="20" MinHeight="52"/>
@@ -73,14 +82,7 @@
           </StackPanel>
           <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NotNullVisible}}"/>
         </StackPanel>
-        <Button DockPanel.Dock="Bottom" Style="{StaticResource Hero}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" VerticalAlignment="Bottom">
-          <DockPanel>
-            <Border DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Background="Transparent" Opacity=".6" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
-              <TextBlock Text="F12" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-            </Border>
-            <TextBlock Text="تسجيل المصروف"/>
-          </DockPanel>
-        </Button>
+        </ScrollViewer>
       </DockPanel>
     </Border>
   </Grid>

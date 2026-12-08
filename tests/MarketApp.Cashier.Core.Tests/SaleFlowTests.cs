@@ -105,6 +105,24 @@ public sealed class SaleFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Typing_an_amount_does_not_signal_a_method_change()
+    {
+        // On Windows a Method notification refocused the box and select-all ate each digit.
+        var shell = await SignedInShell();
+        AddCharger(shell, "700,000");
+        shell.Sale.OpenPaymentCommand.Execute(null);
+        var pay = (PaymentViewModel)shell.Dialog!;
+        pay.UseCashCommand.Execute(null);
+        var changed = new List<string?>();
+        pay.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        pay.ReceivedText = "6"; pay.ReceivedText = "60"; pay.ReceivedText = "600000";
+        Assert.DoesNotContain(nameof(PaymentViewModel.Method), changed);
+        Assert.False(pay.HasRoundUp);                           // 700,000 is already round
+        pay.UseMixedCommand.Execute(null);
+        Assert.Contains(nameof(PaymentViewModel.Method), changed);
+    }
+
+    [Fact]
     public async Task Network_drop_queues_the_sale_with_a_provisional_receipt_and_sync_sends_it()
     {
         var shell = await SignedInShell();

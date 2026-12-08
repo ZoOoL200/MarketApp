@@ -41,8 +41,8 @@
                   <RadioButton Style="{StaticResource RadioCard}" GroupName="Account" Margin="0,0,0,10" IsChecked="{Binding IsSelected, Mode=OneWay}" CommandParameter="{Binding}"
                                Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" Click="AccountClicked">
                     <DockPanel>
-                      <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource SelectedBgBrush}" Margin="0,0,12,0">
-                        <TextBlock Text="{Binding Initial}" FontFamily="{StaticResource HeadSemi}" FontSize="17" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource AccentBrush}" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Initial}" FontFamily="{StaticResource HeadSemi}" FontSize="17" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" FontFamily="{StaticResource BodySemi}" FontSize="16"/>

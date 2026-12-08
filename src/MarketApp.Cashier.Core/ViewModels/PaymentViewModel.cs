@@ -30,7 +30,7 @@ public sealed partial class PaymentViewModel : ObservableObject, IDialog
     public PaymentMethod Method
     {
         get => draft.Method;
-        set { if (draft.Method == value) return; draft.Method = value; Changed(); }
+        set { if (draft.Method == value) return; draft.Method = value; OnPropertyChanged(); Changed(); }
     }
     public bool IsCash => Method == PaymentMethod.Cash;
     public bool IsBankak => Method == PaymentMethod.Bankak;
@@ -49,12 +49,13 @@ public sealed partial class PaymentViewModel : ObservableObject, IDialog
     {
         get
         {
-            decimal step = Total >= 10000 ? 5000 : 1000;
-            decimal up = Math.Ceiling(Total / step) * step;
-            return up == Total ? up + step : up;
+            // Next round note amount: 45,000 → 50,000; 325,000 → 350,000. An exact round total has none.
+            decimal step = Total < 10_000 ? 1_000 : Total < 100_000 ? 5_000 : 50_000;
+            return Math.Ceiling(Total / step) * step;
         }
     }
     public string RoundUpText => Fmt.Money(RoundUp);
+    public bool HasRoundUp => RoundUp > Total;
     [RelayCommand] private void Exact() => ReceivedText = Fmt.Money(Total);
     [RelayCommand] private void Round() => ReceivedText = Fmt.Money(RoundUp);
     public decimal? Received => Fmt.Parse(ReceivedText);
@@ -88,7 +89,7 @@ public sealed partial class PaymentViewModel : ObservableObject, IDialog
 
     private void Changed()
     {
-        foreach (var name in new[] { nameof(Method), nameof(IsCash), nameof(IsBankak), nameof(IsMixed), nameof(ChangeText), nameof(ShortText),
+        foreach (var name in new[] { nameof(IsCash), nameof(IsBankak), nameof(IsMixed), nameof(ChangeText), nameof(ShortText),
             nameof(BankakPartText), nameof(Problem), nameof(CanConfirm), nameof(BankakReference) })
             OnPropertyChanged(name);
     }
@@ -163,7 +164,7 @@ public sealed partial class ReceiptDialogViewModel(ShellViewModel shell, CashRec
     public string? QueuedNote => Queued ? "حُفظت الفاتورة على الجهاز وتُرسل تلقائياً عند الاتصال." : null;
 
     [RelayCommand]
-    private void Reprint() => Message = shell.Printer.TryPrint(Receipt, out var e) ? "أُعيدت طباعة الإيصال." : $"لم يُطبع الإيصال: {e}";
+    private void Reprint() => Message = shell.Printer.TryPrint(Receipt with { IsCopy = true }, out var e) ? "أُعيدت طباعة الإيصال." : $"لم يُطبع الإيصال: {e}";
 
     public Task ConfirmAsync() { shell.Dialog = null; return Task.CompletedTask; }
     public Task CancelAsync() => ConfirmAsync();
@@ -177,7 +178,7 @@ public sealed class ReceiptPreview(CashReceipt r)
     public string Number => r.Number;
     public string When => $"{Fmt.Date(r.SoldAtUtc)} · {Fmt.Time(r.SoldAtUtc)}";
     public string Seller => r.Seller;
-    public string Title => r.Provisional ? "إيصال مؤقت · بانتظار المزامنة" : "";
+    public string Title => string.Join(" · ", new[] { r.IsCopy ? "نسخة" : "", r.Provisional ? "إيصال مؤقت · بانتظار المزامنة" : "" }.Where(t => t.Length > 0));
     public IEnumerable<ReceiptPreviewLine> Lines => r.Lines.Select(l => new ReceiptPreviewLine(l.Name, $"{Fmt.Money(l.Price)} × {Fmt.Qty(l.Quantity)}", Fmt.Money(l.Total)));
     public string Total => Fmt.Sdg(r.Total);
     public string Method => r.Method is null ? "" : CashReceipt.MethodLabel(r.Method);

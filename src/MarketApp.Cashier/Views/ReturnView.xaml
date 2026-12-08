@@ -9,7 +9,7 @@
         <Button DockPanel.Dock="Right" Content="بحث" MinWidth="80" MinHeight="56" Margin="12,0,0,0" Command="{Binding FindCommand}"/>
         <Grid>
           <TextBox x:Name="Number" Text="{Binding InvoiceNumber, UpdateSourceTrigger=PropertyChanged}" Tag="رقم الفاتورة (من الإيصال)" FontSize="18" MinHeight="56"
-                   Padding="48,0,60,0" FontFamily="{StaticResource Mono}" PreviewKeyDown="NumberKeyDown"/>
+                   Padding="48,0,60,0" PreviewKeyDown="NumberKeyDown"/>
           <TextBlock Style="{StaticResource Icon}" Text="&#xef6e;" FontSize="24" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Left" Margin="16,0,0,0" IsHitTestVisible="False"/>
           <Border Style="{StaticResource KeyCap}" HorizontalAlignment="Right" Margin="0,0,16,0" IsHitTestVisible="False"><TextBlock Text="F2" Style="{StaticResource KeyCapText}"/></Border>
         </Grid>
