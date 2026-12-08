@@ -101,7 +101,7 @@ public sealed partial class SalesApiTests
     [Fact]
     public async Task Legacy_posted_upgrade_preserves_stock_and_does_not_invent_receiver()
     {
-        var request=await PurchaseRequest(_location);var posted=DateTime.UtcNow.AddDays(-2);Guid id;
+        var request=await PurchaseRequest(_location);var posted=DateTime.UtcNow.AddDays(-2);posted=posted.AddTicks(-(posted.Ticks%10));/* PostgreSQL keeps microseconds */Guid id;
         await using(var db=NewDb())
         {
             var old=new MarketApp.Domain.Entity.Purchasing.PurchaseInvoice{Number="LEGACY",SupplierId=request.SupplierId,InventoryLocationId=_location,InvoiceDate=request.InvoiceDate,Status=PurchaseInvoiceStatus.Posted,PostedAtUtc=posted};id=old.Id;db.PurchaseInvoices.Add(old);await db.SaveChangesAsync();
