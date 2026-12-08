@@ -110,6 +110,9 @@ public sealed class PortalQueries(AppDbContext db):IPortalQueries
         var count=await q.CountAsync(ct);var users=await q.OrderBy(u=>u.UserName).ThenBy(u=>u.Id).Skip((page.PageNumber-1)*page.PageSize).Take(page.PageSize).ToListAsync(ct);
         var userIds=users.Select(u=>u.Id).ToArray();var roles=await(from m in db.UserRoles join role in db.Roles on m.RoleId equals role.Id where userIds.Contains(m.UserId) select new{m.UserId,role.Name}).ToListAsync(ct);
         var branches=await db.UserBranchAssignments.Where(a=>userIds.Contains(a.UserId)).Select(a=>new{a.UserId,a.BranchId}).ToListAsync(ct);
-        return new(users.Select(u=>new UserDetailsDto(u.Id,u.UserName!,u.FullName,u.Email!,u.IsActive,u.EmailConfirmed,u.CreatedAtUtc,roles.Where(x=>x.UserId==u.Id).Select(x=>x.Name!).Order().ToArray(),branches.Where(x=>x.UserId==u.Id).Select(x=>x.BranchId).ToArray())).ToList(),count,page.PageNumber,page.PageSize);
+        // Served by IX_AuditEvents_ActorId_OccurredAtUtc; one page of users at a time.
+        var logins=await db.AuditEvents.AsNoTracking().Where(a=>a.ActorId!=null&&userIds.Contains(a.ActorId.Value)&&a.EntityType=="Access"&&a.Action=="LoginSucceeded")
+            .GroupBy(a=>a.ActorId!.Value).Select(g=>new{UserId=g.Key,At=g.Max(a=>a.OccurredAtUtc)}).ToDictionaryAsync(x=>x.UserId,x=>x.At,ct);
+        return new(users.Select(u=>new UserDetailsDto(u.Id,u.UserName!,u.FullName,u.Email!,u.IsActive,u.EmailConfirmed,u.CreatedAtUtc,roles.Where(x=>x.UserId==u.Id).Select(x=>x.Name!).Order().ToArray(),branches.Where(x=>x.UserId==u.Id).Select(x=>x.BranchId).ToArray()){LastLoginAtUtc=logins.TryGetValue(u.Id,out var at)?at:null}).ToList(),count,page.PageNumber,page.PageSize);
     }
 }

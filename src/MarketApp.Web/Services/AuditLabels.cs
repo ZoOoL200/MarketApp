@@ -41,6 +41,8 @@ public static class AuditLabels
             "Deleted" => $"حذف {noun}",
             "Denied" => "رُفض طلب غير مسموح",
             "LoginSucceeded" => "دخول ناجح",
+            "PasswordReset" => "كلمة مرور مؤقتة من المسؤول",
+            "PasswordChanged" => "غيّر كلمة مروره",
             "LoginFailed" => "محاولة دخول فاشلة",
             _ => $"{action} · {noun}"
         };
