@@ -23,7 +23,8 @@ public sealed class StakeholderExpenseService(IUnitOfWork work) : IStakeholderEx
         => new(value.Ticks - value.Ticks % TimeSpan.TicksPerMicrosecond, value.Kind);
     public static StakeholderExpenseDto ToDto(StakeholderExpense e) => new(e.Id, e.ClientExpenseId, e.BranchId,
         e.Branch?.Name, e.Category, e.Amount, e.OccurredAtUtc, e.Description, e.PaidTo, e.ReferenceNumber,
-        e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason);
+        e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason)
+    { Currency = e.Currency, OriginalAmount = e.OriginalAmount, CurrencyPerUsd = e.CurrencyPerUsd, SdgPerUsd = e.SdgPerUsd, AmountUsd = e.AmountUsd };
 
     public async Task<StakeholderExpenseDto> CreateAsync(Guid actorId, CreateStakeholderExpenseDto request, CancellationToken ct)
     {
@@ -53,9 +54,27 @@ public sealed class StakeholderExpenseService(IUnitOfWork work) : IStakeholderEx
             ? await work.Branches.FindAsync(b => b.Id == branchId, cancellationToken: ct)
                 ?? throw new RequestException(404, "Branch not found.")
             : null;
+        // BR-FIN-09: keep the paid currency and amount, and store USD and SDG with the rates used.
+        var currency = (request.Currency ?? "SDG").Trim().ToUpperInvariant();
+        decimal? perUsd = currency switch { "SDG" => null, "USD" => 1m, _ => request.CurrencyPerUsd };
+        if (currency is not ("SDG" or "USD"))
+        {
+            if (!await work.PurchaseCurrencies.AnyAsync(c => c.Code == currency && c.IsActive, ct))
+                throw new RequestException(400, "العملة غير موجودة في قائمة العملات أو موقوفة.");
+            if (perUsd is null) throw new RequestException(400, $"اكتب سعر {currency} مقابل الدولار.");
+        }
+        var state = await work.ExchangeRateStates.FindAsync(x => x.Id == 1, cancellationToken: ct);
+        var rate = state?.CurrentRateId is Guid rateId ? await work.ExchangeRates.FindAsync(x => x.Id == rateId, cancellationToken: ct) : null;
+        if (currency != "SDG" && rate is null) throw new ConflictException("اعتمد سعر صرف الجنيه أولاً لتحويل المصروف.");
+        decimal? usd = currency == "SDG"
+            ? rate is null ? null : decimal.Round(request.Amount / rate.SdgPerUsd, 6, MidpointRounding.AwayFromZero)
+            : decimal.Round(request.Amount / perUsd!.Value, 6, MidpointRounding.AwayFromZero);
+        var sdg = currency == "SDG" ? request.Amount : decimal.Round(usd!.Value * rate!.SdgPerUsd, 4, MidpointRounding.AwayFromZero);
+        if (sdg <= 0 || sdg > 1000000000000m || usd is 0) throw new RequestException(400, "المبلغ بعد التحويل خارج الحد المدعوم.");
         var expense = new StakeholderExpense {
             ClientExpenseId = request.ClientExpenseId, RequestHash = hash, BranchId = request.BranchId,
-            Category = request.Category, Amount = request.Amount, OccurredAtUtc = AtDatabasePrecision(request.OccurredAtUtc),
+            Category = request.Category, Amount = sdg, Currency = currency, OriginalAmount = request.Amount,
+            CurrencyPerUsd = perUsd, SdgPerUsd = rate?.SdgPerUsd, AmountUsd = usd, OccurredAtUtc = AtDatabasePrecision(request.OccurredAtUtc),
             Description = request.Description.Trim(), PaidTo = Optional(request.PaidTo), ReferenceNumber = Optional(request.ReferenceNumber),
             CreatedByUserId = actorId, CreatedAtUtc = AtDatabasePrecision(DateTime.UtcNow) };
         await work.StakeholderExpenses.AddAsync(expense, ct);
