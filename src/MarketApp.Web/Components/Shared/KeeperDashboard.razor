@@ -1,0 +1,161 @@
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Stock
+@using MarketApp.Application.DTOs.StockTransfers
+@using MarketApp.Application.DTOs.Purchases
+@using MarketApp.Application.Common
+
+<div class="wa-stack wa-dashboard">
+    <div class="wa-page-head">
+        <div>
+            <h1>المخزن المركزي</h1>
+            <p>@Greeting · @WaFormat.DayName(today) @WaFormat.Date(today) · حتى @WaFormat.Clock(loadedAtUtc)</p>
+        </div>
+        <div class="wa-actions"><a class="wa-btn wa-btn-primary" href="/stock-transfers/new"><span class="wa-icon" aria-hidden="true">local_shipping</span>شحنة جديدة</a></div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (failed.Count > 0)
+    {
+        <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>تعذر تحميل: @string.Join("، ", failed). الأرقام المعروضة ناقصة.</span></div>
+    }
+
+    <div class="wa-kpis">
+        <div class="wa-kpi">
+            <span class="wa-kpi-label">طلبات للتجهيز</span>
+            <span class="wa-kpi-value">@requests.Count</span>
+            <span class="wa-kpi-sub @(requests.Count > 0 ? "wa-warn-text" : "")">@(requests.Count > 0 ? "طلبات بضاعة من الفروع" : "لا طلبات مفتوحة")</span>
+        </div>
+        <a class="wa-kpi" href="/stock-transfers">
+            <span class="wa-kpi-label">شحنات في الطريق</span>
+            <span class="wa-kpi-value">@inTransit.Count</span>
+            <span class="wa-kpi-sub">@WaFormat.Quantity(inTransit.Sum(t => t.Lines.Sum(l => l.Quantity))) وحدة</span>
+        </a>
+        <a class="wa-kpi" href="/stock">
+            <span class="wa-kpi-label">وحدات في المركزي</span>
+            <span class="wa-kpi-value">@WaFormat.Quantity(centralUnits)</span>
+            <span class="wa-kpi-sub">@WaFormat.Items(centralProducts)</span>
+        </a>
+        <a class="wa-kpi" href="/purchase-receiving">
+            <span class="wa-kpi-label">مشتريات بانتظار الاستلام</span>
+            <span class="wa-kpi-value">@toReceive</span>
+            <span class="wa-kpi-sub @(toReceive > 0 ? "wa-warn-text" : "")">@(toReceive > 0 ? "عُدّها وأكّد الاستلام" : "لا شيء بانتظارك")</span>
+        </a>
+    </div>
+
+    <div class="wa-grid-3">
+        <section class="wa-card">
+            <div class="wa-card-head"><div><h2>طلبات بضاعة للتجهيز</h2><p class="wa-muted wa-note">طلبات الفروع المفتوحة</p></div></div>
+            @foreach (var r in requests)
+            {
+                <div class="wa-row">
+                    <div class="wa-row-main">
+                        <span class="wa-row-title">فرع @r.BranchName · <bdi class="wa-code">@r.Number</bdi></span>
+                        <span class="wa-row-sub">@WaFormat.When(r.CreatedAtUtc) · @WaFormat.Items(r.Lines.Count) · @WaFormat.Quantity(r.Lines.Sum(l => l.Quantity)) وحدة</span>
+                    </div>
+                    <a class="wa-btn wa-btn-primary wa-btn-sm" href="/stock-transfers/new?goodsRequest=@r.Id">تجهيز شحنة</a>
+                </div>
+            }
+            @if (loaded && requests.Count == 0)
+            {
+                <div class="wa-empty">لا طلبات مفتوحة من الفروع.</div>
+            }
+        </section>
+
+        <section class="wa-card">
+            <div class="wa-card-head"><h2>في الطريق</h2><a class="wa-btn wa-btn-quiet wa-btn-sm" href="/stock-transfers">التوزيع</a></div>
+            @foreach (var t in inTransit)
+            {
+                <a class="wa-row" href="/stock-transfers/@t.Id">
+                    <div class="wa-row-main">
+                        <span class="wa-row-title"><bdi class="wa-code">@t.Number</bdi> ← @(t.DestinationLocationName ?? "فرع")</span>
+                        <span class="wa-row-sub">أُرسلت @(t.ShippedAtUtc is { } s ? WaFormat.When(s) : "—") · @WaFormat.Quantity(t.Lines.Sum(l => l.Quantity)) وحدة</span>
+                    </div>
+                    <span class="wa-pill wa-pill-info">في الطريق</span>
+                </a>
+            }
+            @if (loaded && inTransit.Count == 0)
+            {
+                <div class="wa-empty">لا شحنات في الطريق.</div>
+            }
+        </section>
+
+        <section class="wa-card">
+            <div class="wa-card-head"><div><h2>كمية قليلة في المركزي</h2><p class="wa-muted wa-note">@CentralLow أو أقل</p></div></div>
+            @foreach (var row in low.Take(6))
+            {
+                var qty = Central(row);
+                <div class="wa-row">
+                    <div class="wa-row-main">
+                        <span class="wa-row-title">@row.ProductName</span>
+                        <span class="wa-row-sub">في الفروع @WaFormat.Quantity(row.Total - qty)</span>
+                    </div>
+                    <span class="wa-strong @(qty <= 0 ? "wa-err-text" : "wa-warn-text")">@(qty <= 0 ? "نفدت" : WaFormat.Quantity(qty))</span>
+                </div>
+            }
+            @if (loaded && low.Count == 0)
+            {
+                <div class="wa-empty">كل الأصناف فوق @CentralLow في المركزي.</div>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    // From the design («20 أو أقل»): the central store is the reserve for all branches, so its "low" mark is higher than a branch's.
+    const decimal CentralLow = 20;
+
+    List<GoodsRequestDto> requests = [];
+    List<StockTransferDto> inTransit = [];
+    List<StockMatrixRow> low = [];
+    HashSet<Guid> central = [];
+    decimal centralUnits;
+    int centralProducts, toReceive;
+    readonly List<string> failed = [];
+    bool loaded;
+    DateTime loadedAtUtc = DateTime.UtcNow;
+    readonly DateOnly today = WaFormat.Today();
+
+    string Greeting
+    {
+        get
+        {
+            var name = (User.FindFirst("market:full_name")?.Value ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            var greeting = WaFormat.Local(loadedAtUtc).Hour < 12 ? "صباح الخير" : "مساء الخير";
+            return name is null ? greeting : $"{greeting}، {name}";
+        }
+    }
+
+    decimal Central(StockMatrixRow row) => central.Sum(id => row.Quantities.GetValueOrDefault(id));
+
+    protected override async Task LoadAsync()
+    {
+        await Task.WhenAll(
+            Guard("طلبات البضاعة", async () => requests = (await Api.GetAsync<List<GoodsRequestDto>>(SessionKey, "api/goods-requests?status=Open", Lifetime.Token)).OrderBy(r => r.CreatedAtUtc).ToList()),
+            Guard("المشتريات", async () => toReceive = (await Api.GetAsync<PagedResult<PurchaseInvoiceDto>>(SessionKey, "api/purchase-invoices?PageNumber=1&PageSize=1&Status=Posted", Lifetime.Token)).TotalCount),
+            Guard("المخزون", async () =>
+            {
+                var matrix = await ManagerDesk.StockAsync(Api, SessionKey, "all", "", Lifetime.Token);
+                central = matrix.Locations.Where(l => l.BranchId is null).Select(l => l.Id).ToHashSet();
+                var rows = matrix.Rows.Items.Where(r => r.Quantities.Keys.Any(central.Contains)).ToList();
+                centralUnits = rows.Sum(Central);
+                centralProducts = rows.Count(r => Central(r) > 0);
+                low = rows.Where(r => Central(r) <= CentralLow).OrderBy(Central).ThenBy(r => r.ProductName).ToList();
+                var transfers = await Api.GetAsync<PagedResult<StockTransferDto>>(SessionKey, "api/stock-transfers?PageNumber=1&PageSize=100", Lifetime.Token);
+                inTransit = transfers.Items.Where(t => t.Status == "InTransit" && central.Contains(t.SourceLocationId)).OrderByDescending(t => t.ShippedAtUtc).ToList();
+            }));
+        loaded = true;
+        loadedAtUtc = DateTime.UtcNow;
+    }
+
+    async Task Guard(string label, Func<Task> work)
+    {
+        try { await work(); }
+        catch (Exception e) when (e is HttpRequestException { StatusCode: not System.Net.HttpStatusCode.Unauthorized } or PortalApiException or System.Text.Json.JsonException)
+        {
+            lock (failed) failed.Add(label);
+        }
+    }
+}

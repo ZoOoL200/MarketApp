@@ -58,14 +58,14 @@ public static class AdminNavigation
                 new("الإعدادات والرقابة", [Rate, Users, Audit])]);
         if (user.IsInRole(AppRoles.BranchManager))
             return new("manager", "مدير الفرع", [
-                new("فرعي", [Dash, new("manager-ledger", "طلباتي ورصيدي", "assignment", "طلباتي"), new("stock-balances", "مخزون الفرع", "inventory_2", "المخزون"), new("sales", "فواتير الفرع", "receipt_long", "الفواتير")])]);
+                new("فرعي", [Dash, new("my-requests", "طلباتي", "assignment", "طلباتي"), new("branch-stock", "مخزون الفرع", "inventory_2", "المخزون"), new("sales", "فواتير الفرع", "receipt_long", "الفواتير")])]);
         if (user.IsInRole(AppRoles.FinanceManager))
             return new("accountant", "المحاسب", [
-                new("المالية", [Dash, new("finance-reports", "الإقفالات والتوريد", "account_balance_wallet", "الإقفالات"), new("branch-expenses", "المصروفات", "payments"), Sales]),
+                new("المالية", [Dash, new("closings", "الإقفالات والتوريد", "account_balance_wallet", "الإقفالات"), new("branch-expenses", "المصروفات", "payments"), Sales]),
                 new("الإعدادات", [Rate])]);
         if (user.IsInRole(AppRoles.WarehouseOperator))
             return new("keeper", "أمين المخزن", [
-                new("المخزن المركزي", [Dash, Stock, Transfers, new("purchase-invoices", "استلام المشتريات", "move_to_inbox", "الاستلام")])]);
+                new("المخزن المركزي", [Dash, Stock, Transfers, new("purchase-receiving", "استلام المشتريات", "move_to_inbox", "الاستلام")])]);
         if (user.IsInRole(AppRoles.PurchasingManager))
             return new("purchasing", "مدير المشتريات", [new("المشتريات", [Dash, PurchaseInvoices, Suppliers, Stock])]);
         if (user.IsInRole(AppRoles.SystemAuditor))
@@ -108,6 +108,10 @@ public static class AdminNavigation
         "stock" => "inventory_2",
         "price-board" => "sell",
         "supplier-accounts" => "handshake",
+        "my-requests" => "assignment",
+        "closings" => "account_balance_wallet",
+        "purchase-receiving" => "move_to_inbox",
+        "branch-stock" => "inventory_2",
         "stock-movements" => "swap_vert",
         "pricing" => "price_change",
         "sales" => "receipt_long",

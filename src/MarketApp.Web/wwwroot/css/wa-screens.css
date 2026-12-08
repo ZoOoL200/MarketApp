@@ -152,3 +152,19 @@ fieldset.wa-stack { border: 0; padding: 0; margin: 0; min-width: 0; }
 .wa-balance { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: var(--wa-radius); background: var(--wa-table-head); }
 .wa-balance strong { font-family: var(--wa-font-heading); font-size: 26px; font-variant-numeric: tabular-nums; }
 .wa-voided { opacity: .55; text-decoration: line-through; }
+
+/* ---------- Branch manager ---------- */
+.wa-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; }
+.wa-row .wa-tag { margin-inline-end: 6px; vertical-align: 1px; }
+a.wa-row { color: inherit; text-decoration: none; }
+a.wa-row:hover { background: var(--wa-table-head); }
+.wa-req-lines { display: grid; gap: 8px; }
+.wa-req-line { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
+.wa-check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.wa-check input { width: 18px; height: 18px; accent-color: var(--wa-brand); }
+.wa-input.wa-input-sm { height: 34px; padding: 4px 10px; font-size: 14px; }
+.wa-lines-4 .wa-input-sm { width: 100%; }
+.wa-lines-receive > div { grid-template-columns: minmax(0, 1fr) 80px 110px 96px; align-items: center; }
+.wa-self-start { align-self: flex-start; width: auto; }
+.wa-table-wrap.wa-flat { border: 0; border-radius: 0; }
+.wa-table .wa-total-row td { background: var(--wa-table-head); font-weight: 700; }
