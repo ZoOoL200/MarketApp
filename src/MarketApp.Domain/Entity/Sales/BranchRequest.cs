@@ -13,6 +13,9 @@ public sealed class BranchRequest
     // Central damage is valued at the USD average cost; Amount holds its SDG value at SdgPerUsd.
     public decimal? AmountUsd { get; set; }
     public decimal? SdgPerUsd { get; set; }
+    // Branch damage and count shortage: unit baseline and cost in USD when recorded, for the owner margin (B − C).
+    public decimal? UnitBaselineUsd { get; set; }
+    public decimal? UnitCostUsd { get; set; }
     public string Reason { get; set; } = "";
     public string Status { get; set; } = "Pending";
     public Guid CreatedByUserId { get; set; }

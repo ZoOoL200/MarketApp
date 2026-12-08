@@ -2175,6 +2175,12 @@ namespace MarketApp.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<decimal?>("UnitBaselineUsd")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal?>("UnitCostUsd")
+                        .HasColumnType("numeric");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Status", "CreatedAtUtc");
