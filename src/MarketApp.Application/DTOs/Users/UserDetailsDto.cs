@@ -9,4 +9,8 @@ public record UserDetailsDto(
     bool EmailConfirmed,
     DateTime CreatedAtUtc,
     IReadOnlyList<string> Roles,
-    IReadOnlyList<Guid> BranchIds);
+    IReadOnlyList<Guid> BranchIds)
+{
+    // Latest successful sign-in from the security audit log; only the users list fills it.
+    public DateTime? LastLoginAtUtc { get; init; }
+}

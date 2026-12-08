@@ -41,6 +41,16 @@ public class AuthController : ControllerBase
             ? profile with { Roles = [AppRoles.Stakeholder], BranchIds = [] } : profile);
     }
 
+    // A signed-in user replaces their own password; every session ends and they sign in again.
+    [Authorize(Policy="AuthenticatedUser"),EnableRateLimiting("Authentication"),HttpPost("change-password")]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> ChangePassword([FromBody] MarketApp.Application.DTOs.Users.ChangePasswordDto request,[FromServices]IUserManagementService users,CancellationToken ct)
+    {
+        if(!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id))return Unauthorized();
+        await users.ChangeOwnPasswordAsync(id,request,ct);
+        return NoContent();
+    }
+
     [AllowAnonymous]
     [EnableRateLimiting("Authentication")]
     [HttpPost("login")]

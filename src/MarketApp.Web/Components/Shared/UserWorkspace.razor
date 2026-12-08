@@ -3,135 +3,250 @@
 @using MarketApp.Application.DTOs.Users
 @using MarketApp.Application.DTOs.Branches
 @inject IJSRuntime JS
-<header class="products-heading">
-    <div><p class="market-eyebrow">الإدارة والحساب</p><h1>المستخدمون</h1></div>
-    <button type="button" class="market-button" disabled="@(Busy || data is null)" @onclick="StartCreate">
-        <MarketIcon Name="add-user" /> إنشاء حساب
-    </button>
-</header>
-@if (!opened)
-{
-    <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
-}
-<section class="ux-directory">
-    <div class="ux-tools">
-        <h2>دليل الحسابات <span class="monitor-badge" role="status">@(data?.TotalCount)</span></h2>
-        <form class="ux-filter" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
-            <input type="search" dir="auto" aria-label="بحث في الحسابات" placeholder="الاسم أو اسم المستخدم"
-                   @bind="query" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200" />
-            <button class="market-button market-button-secondary" disabled="@Busy"><MarketIcon Name="search" /> بحث</button>
-            @if (search.Length > 0 || query.Length > 0)
-            {
-                <button type="button" class="market-button market-button-secondary" disabled="@Busy" @onclick="ClearSearch">مسح</button>
-            }
-        </form>
-    </div>
-    @if (data is not null)
-    {
-        <div class="purchase-table-wrap" tabindex="0" role="region" aria-label="حسابات المستخدمين">
-            <table class="purchase-table">
-                <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الأدوار</th><th>الفروع</th><th>الحالة</th><th>الإجراء</th></tr></thead>
-                <tbody>
-                    @foreach (var u in data.Items)
-                    {
-                        <tr @key="u.Id">
-                            <td><strong><bdi>@u.FullName</bdi></strong></td>
-                            <td><bdi dir="ltr">@u.UserName</bdi></td>
-                            <td>@string.Join("، ", u.Roles.Select(RoleName))</td>
-                            <td>@Names(u.BranchIds)</td>
-                            <td><span class="ux-status @(u.IsActive ? "enabled" : "paused")">@(u.IsActive ? "نشط" : "موقوف")</span></td>
-                            <td>
-                                @if (CanEdit(u))
-                                {
-                                    <button type="button" class="market-button market-button-secondary"
-                                            aria-label="@($"إدارة صلاحيات {u.FullName}")" disabled="@Busy" @onclick="() => Edit(u)">
-                                        <MarketIcon Name="shield" /> إدارة الصلاحيات
-                                    </button>
-                                }
-                                else { <span class="market-muted">للعرض فقط</span> }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>المستخدمون</h1>
+            <p>حسابات الإدارة والفروع. يدخل كل مستخدم باسمه وكلمة مروره، ويرى ما تسمح به أدواره فقط.</p>
         </div>
-        <PortalPager Page="@(page)" Total="@data.TotalCount" Busy="@Busy" Changed="ChangePage" />
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-primary" disabled="@(Busy || data is null)" @onclick="StartCreate"><span class="wa-icon" aria-hidden="true">person_add</span>إنشاء حساب</button>
+        </div>
+    </div>
+
+    @if (!opened && Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
     }
-@if (data is null && !Busy) { <button class="market-button" @onclick="Reload">إعادة المحاولة</button> }
-</section>
+    @if (!opened && Success is not null)
+    {
+        <div class="wa-alert wa-alert-ok" role="status"><span class="wa-icon" aria-hidden="true">check_circle</span><span>@Success</span></div>
+    }
+
+    <form class="wa-sales-filters" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+        <label class="wa-search wa-grow">
+            <span class="wa-icon" aria-hidden="true">search</span>
+            <span class="wa-sr">الاسم أو اسم المستخدم</span>
+            <input class="wa-input" type="search" placeholder="الاسم أو اسم المستخدم…" @bind="query" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200" />
+        </label>
+        @if (data is not null)
+        {
+            <span class="wa-muted" role="status">@data.TotalCount حساب</span>
+        }
+    </form>
+
+    @if (data is null)
+    {
+        <div class="wa-card"><div class="wa-card-body wa-muted">@(Busy ? "جارٍ التحميل…" : "تعذّر تحميل الحسابات.")</div>
+            @if (!Busy){<div class="wa-card-body"><button type="button" class="wa-btn wa-btn-secondary" @onclick="Reload">إعادة المحاولة</button></div>}
+        </div>
+    }
+    else if (data.Items.Count == 0)
+    {
+        <div class="wa-card"><div class="wa-empty"><span class="wa-icon" aria-hidden="true">group</span><p>@(search.Length > 0 ? "لا حسابات تطابق البحث." : "لا حسابات بعد.")</p></div></div>
+    }
+    else
+    {
+        <section class="wa-card wa-users" aria-label="حسابات المستخدمين">
+            <div class="wa-users-head" aria-hidden="true"><span>المستخدم</span><span>الفرع</span><span>آخر دخول</span><span>الحالة</span><span></span></div>
+            @foreach (var u in data.Items)
+            {
+                var own = IsSelf(u);
+                <div class="wa-users-row @(u.IsActive ? "" : "is-off")" @key="u.Id">
+                    <span class="wa-users-who">
+                        <span class="wa-avatar wa-avatar-lg" aria-hidden="true">@Initial(u.FullName)</span>
+                        <span class="wa-row-main">
+                            <span class="wa-strong"><bdi>@u.FullName</bdi>@if (own){<small class="wa-muted"> · أنت</small>}</span>
+                            <span class="wa-row-sub">@RoleLine(u) · <bdi dir="ltr" class="wa-code">@u.UserName</bdi></span>
+                        </span>
+                    </span>
+                    <span><span class="wa-cell-label">الفرع</span>@Places(u)</span>
+                    <span class="wa-muted"><span class="wa-cell-label">آخر دخول</span>@(u.LastLoginAtUtc is { } at ? WaFormat.When(at) : "لم يدخل بعد")</span>
+                    <span><span class="wa-pill @(u.IsActive ? "wa-pill-ok" : "")">@(u.IsActive ? "نشط" : "موقوف")</span></span>
+                    <span class="wa-users-actions">
+                        @if (CanEdit(u))
+                        {
+                            <button type="button" class="wa-btn wa-btn-secondary wa-btn-sm" aria-label="@($"صلاحيات {u.FullName}")" disabled="@Busy" @onclick="() => Edit(u)">الصلاحيات</button>
+                            @if (!u.Roles.Contains("Stakeholder") && u.IsActive)
+                            {
+                                <ConfirmButton Class="wa-btn wa-btn-secondary wa-btn-sm" Disabled="@Busy" Title="@($"كلمة مرور جديدة لـ {u.FullName}؟")"
+                                               Message="تُستبدل كلمة مروره الحالية بكلمة مؤقتة تظهر لك مرة واحدة فقط، وتنتهي جلساته على كل الأجهزة. أعطه الكلمة بنفسك، واطلب منه تغييرها من «حسابي»."
+                                               AcceptLabel="إنشاء كلمة مؤقتة" OnConfirmed="() => NewPassword(u)">كلمة مرور جديدة</ConfirmButton>
+                            }
+                            @if (!u.Roles.Contains("Stakeholder"))
+                            {
+                                <ConfirmButton Class="@(u.IsActive ? "wa-btn wa-btn-danger wa-btn-sm" : "wa-btn wa-btn-secondary wa-btn-sm")" Disabled="@Busy"
+                                               Title="@(u.IsActive ? $"إيقاف حساب {u.FullName}؟" : $"تفعيل حساب {u.FullName}؟")"
+                                               Message="@(u.IsActive ? "لن يتمكن من الدخول إلى الويب أو الكاشير، وتنتهي جلساته الحالية. سجلاته تبقى كما هي." : "يعود للدخول بأدواره وفروعه الحالية.")"
+                                               AcceptLabel="@(u.IsActive ? "إيقاف الحساب" : "تفعيل الحساب")" OnConfirmed="() => Toggle(u)">@(u.IsActive ? "إيقاف" : "تفعيل")</ConfirmButton>
+                            }
+                        }
+                        else if (!own)
+                        {
+                            <span class="wa-muted wa-note">للعرض فقط</span>
+                        }
+                    </span>
+                </div>
+            }
+        </section>
+        @if (data.TotalCount > 25)
+        {
+            <PortalPager Page="@(page)" Total="@data.TotalCount" Busy="@Busy" Changed="ChangePage" />
+        }
+    }
+</div>
+@if (issued is { } shown)
+{
+    <dialog class="ux-dialog wa-dialog" aria-labelledby="pw-title">
+        <div class="wa-dialog-body wa-stack">
+            <h2 id="pw-title" tabindex="-1">كلمة المرور المؤقتة لـ @shown.Name</h2>
+            <p>أعطه الكلمة بنفسك. لا تظهر مرة أخرى، ولا تُرسل في رسالة. يدخل بها ثم يغيّرها من «حسابي».</p>
+            <div class="wa-secret"><bdi dir="ltr">@shown.Password</bdi></div>
+            <p class="wa-muted wa-note">اسم المستخدم: <bdi dir="ltr" class="wa-code">@shown.UserName</bdi></p>
+        </div>
+        <div class="wa-dialog-actions">
+            <button type="button" class="wa-btn wa-btn-primary" data-close-dialog @onclick="() => issued = null">أعطيته الكلمة</button>
+        </div>
+    </dialog>
+}
 @if (opened && editing is null)
 {
-    <WorkspaceDialog Title="إنشاء حساب" Busy="@Busy" Error="@Error" OnClose="Close">
-<fieldset class="ux-fields" disabled="@(Busy||uncertain)"><label>نوع الحساب <select @bind="accountType" @bind:after="ClearSelection"><option value="staff">موظف</option><option value="owner">مالك</option></select></label><EditForm Model="model" OnValidSubmit="Create"><DataAnnotationsValidator/><ValidationSummary/><div class="portal-form-grid"><label>الاسم الكامل <InputText @bind-Value="model.FullName" maxlength="150"/></label><label>اسم المستخدم (إنجليزي) <InputText dir="ltr" @bind-Value="model.UserName" maxlength="256"/></label><label>البريد الإلكتروني <InputText type="email" dir="ltr" @bind-Value="model.Email"/></label><label>كلمة المرور <InputText type="password" autocomplete="new-password" @bind-Value="model.Password"/></label></div>
-@if (IsOwner)
-{
-    <p>المالك يتابع العمليات فقط. اختر الأدوار التي تريد أن ينفذ مهامها أيضاً.</p>
-}
-<fieldset>
-        <legend>الأدوار</legend>
-        @foreach (var role in (IsOwner ? OwnerRoles : StaffRoles))
-        {
-            <label class="portal-checkbox"><input type="checkbox" checked="@selection.Roles.Contains(role)" @onchange="e => selection.SelectRole(role, e.Value is true)" /> @RoleName(role)</label>
-        }
-    </fieldset>
-    @if (selection.NeedsBranches)
-    {
-        <fieldset>
-            <legend>الفروع (اختر فرعاً واحداً على الأقل)</legend>
-            @foreach (var b in branches.Where(x => x.IsActive))
+    <dialog class="ux-dialog wa-dialog wa-dialog-lg" aria-labelledby="user-new-title">
+        <EditForm Model="model" OnValidSubmit="Create">
+        <div class="wa-dialog-body wa-stack">
+            <h2 id="user-new-title" tabindex="-1">إنشاء حساب</h2>
+            @if (Error is not null){<div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>}
+            <fieldset class="wa-stack wa-fieldset" disabled="@(Busy || uncertain)">
+                <div class="wa-seg" role="group" aria-label="نوع الحساب">
+                    <button type="button" aria-pressed="@(accountType == "staff" ? "true" : "false")" @onclick='() => PickType("staff")'>موظف</button>
+                    <button type="button" aria-pressed="@(accountType == "owner" ? "true" : "false")" @onclick='() => PickType("owner")'>مالك</button>
+                </div>
+                <DataAnnotationsValidator/><ValidationSummary class="wa-validation"/>
+                <div class="wa-grid-fields">
+                    <label class="wa-field">الاسم الكامل<InputText class="wa-input" @bind-Value="model.FullName" maxlength="150"/></label>
+                    <label class="wa-field">اسم المستخدم (إنجليزي)<InputText class="wa-input" dir="ltr" @bind-Value="model.UserName" maxlength="256"/></label>
+                    <label class="wa-field">البريد الإلكتروني<InputText class="wa-input" type="email" dir="ltr" @bind-Value="model.Email"/></label>
+                    <label class="wa-field">كلمة المرور<InputText class="wa-input" type="password" autocomplete="new-password" @bind-Value="model.Password"/></label>
+                </div>
+                @RoleFields
+            </fieldset>
+            @if (uncertain)
             {
-                <label class="portal-checkbox"><input type="checkbox" checked="@selection.Branches.Contains(b.Id)" @onchange="e => selection.SelectBranch(b.Id, e.Value is true)" /> @b.Name</label>
+                <div class="wa-alert wa-alert-warn" role="alert"><span class="wa-icon" aria-hidden="true">warning</span><span>نتيجة إنشاء الحساب غير مؤكدة. تحقق من اسم المستخدم قبل إعادة المحاولة.</span></div>
             }
-        </fieldset>
-    }
-<button type="submit" class="market-button">إنشاء الحساب</button></EditForm></fieldset>
-@if(uncertain){<p role="alert">نتيجة إنشاء الحساب غير مؤكدة. تحقق من اسم المستخدم قبل إعادة المحاولة.</p><button class="market-button" disabled="@Busy" @onclick="Recheck">فحص النتيجة</button>}
-
-    </WorkspaceDialog>
+        </div>
+        <div class="wa-dialog-actions">
+            @if (uncertain)
+            {
+                <button type="button" class="wa-btn wa-btn-primary" disabled="@Busy" @onclick="Recheck">فحص النتيجة</button>
+            }
+            else
+            {
+                <button type="submit" class="wa-btn wa-btn-primary" disabled="@Busy">إنشاء الحساب</button>
+            }
+            <button type="button" class="wa-btn wa-btn-secondary" data-close-dialog disabled="@Busy" @onclick="Close">إلغاء</button>
+        </div>
+        </EditForm>
+    </dialog>
 }
 @if (editing is not null)
 {
-    <WorkspaceDialog Side="true" Title="صلاحيات الحساب" Busy="@(Busy || confirming)" Error="@Error" OnClose="Close">
-        <div class="ux-identity">
-            <MarketIcon Name="user" />
-            <div><strong>@editing.FullName</strong><br /><bdi dir="ltr">@editing.UserName</bdi></div>
+    <dialog class="ux-dialog wa-dialog wa-dialog-lg" aria-labelledby="user-edit-title">
+        <div class="wa-dialog-body wa-stack">
+            <div class="wa-users-who">
+                <span class="wa-avatar wa-avatar-lg" aria-hidden="true">@Initial(editing.FullName)</span>
+                <span class="wa-row-main"><h2 id="user-edit-title" tabindex="-1">صلاحيات @editing.FullName</h2><bdi dir="ltr" class="wa-row-sub wa-code">@editing.UserName</bdi></span>
+            </div>
+            @if (Error is not null){<div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>}
+            <fieldset class="wa-stack wa-fieldset" disabled="@(Busy || confirming)">
+                @if (!IsOwner)
+                {
+                    <label class="wa-check"><input type="checkbox" @bind="active" /> الحساب نشط</label>
+                }
+                else { <p class="wa-muted wa-note">يحتفظ المالك بصلاحية المتابعة. اختر مهامه الإضافية.</p> }
+                @RoleFields
+                @if (IsOwner)
+                {
+                    <label class="wa-check"><input type="checkbox" @bind="ownerAdmin" /> إدارة المستخدمين (مسؤول النظام)</label>
+                }
+            </fieldset>
+            <p class="wa-muted wa-note"><span class="wa-icon" aria-hidden="true">info</span> عند الحفظ تنتهي جلسات الحساب الحالية ويدخل من جديد بالصلاحيات الجديدة.</p>
         </div>
-        <fieldset class="ux-fields" disabled="@(Busy || confirming)">
-            @if (!IsOwner)
-            {
-                <label class="portal-checkbox"><input type="checkbox" @bind="active" /> الحساب نشط</label>
-            }
-            else { <p>يحتفظ المالك بصلاحية المتابعة. اختر مهامه الإضافية.</p> }
-<fieldset>
-        <legend>الأدوار التشغيلية</legend>
-        @foreach (var role in (IsOwner ? OwnerRoles : StaffRoles))
-        {
-            <label class="portal-checkbox"><input type="checkbox" checked="@selection.Roles.Contains(role)" @onchange="e => selection.SelectRole(role, e.Value is true)" /> @RoleName(role)</label>
-        }
-    </fieldset>
-    @if (IsOwner)
-    {
-        <label class="portal-checkbox"><input type="checkbox" @bind="ownerAdmin" /> إدارة المستخدمين (مسؤول النظام)</label>
-    }
-    @if (selection.NeedsBranches)
-    {
-        <fieldset>
-            <legend>الفروع المرتبطة</legend>
-            @foreach (var b in branches.Where(x => x.IsActive))
-            {
-                <label class="portal-checkbox"><input type="checkbox" checked="@selection.Branches.Contains(b.Id)" @onchange="e => selection.SelectBranch(b.Id, e.Value is true)" /> @b.Name</label>
-            }
-        </fieldset>
-    }
-
-        </fieldset>
-        <footer class="ux-actions">
-            <button class="market-button" disabled="@(Busy || confirming || !Changed)" @onclick="Save">حفظ الصلاحيات</button>
-            <button class="market-button market-button-secondary" disabled="@(Busy || confirming)" @onclick="Close">إلغاء</button>
-        </footer>
-    </WorkspaceDialog>
+        <div class="wa-dialog-actions">
+            <button type="button" class="wa-btn wa-btn-primary" disabled="@(Busy || confirming || !Changed)" @onclick="Save">حفظ الصلاحيات</button>
+            <button type="button" class="wa-btn wa-btn-secondary" data-close-dialog disabled="@(Busy || confirming)" @onclick="Close">إلغاء</button>
+        </div>
+    </dialog>
 }
 @code{
+    private RenderFragment RoleFields => __builder =>
+    {
+        @if (IsOwner)
+        {
+            <p class="wa-muted wa-note">المالك يتابع كل شيء. اختر المهام التي ينفذها بنفسه أيضاً.</p>
+        }
+        <fieldset class="wa-fieldset">
+            <legend class="wa-label">@(IsOwner ? "المهام" : "الأدوار")</legend>
+            <div class="wa-picks">
+                @foreach (var role in (IsOwner ? OwnerRoles : StaffRoles))
+                {
+                    <label class="wa-pick"><input type="checkbox" checked="@selection.Roles.Contains(role)" @onchange="e => selection.SelectRole(role, e.Value is true)" /> @RoleName(role)</label>
+                }
+            </div>
+        </fieldset>
+        @if (selection.NeedsBranches)
+        {
+            <fieldset class="wa-fieldset">
+                <legend class="wa-label">الفروع (فرع واحد على الأقل)</legend>
+                <div class="wa-picks">
+                    @foreach (var b in branches.Where(x => x.IsActive))
+                    {
+                        <label class="wa-pick"><input type="checkbox" checked="@selection.Branches.Contains(b.Id)" @onchange="e => selection.SelectBranch(b.Id, e.Value is true)" /> @b.Name</label>
+                    }
+                </div>
+            </fieldset>
+        }
+    };
+
+    bool IsSelf(UserDetailsDto u) => u.Id.ToString() == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    static string Initial(string name) => string.IsNullOrWhiteSpace(name) ? "؟" : name.Trim()[0].ToString();
+    static readonly string[] RoleOrder = ["Stakeholder", "SystemAdmin", "BranchManager", "Seller", "PurchasingManager", "WarehouseOperator", "FinanceManager", "SystemAuditor"];
+    static string RoleLine(UserDetailsDto u)
+    {
+        if (u.Roles.Contains("Stakeholder")) return u.Roles.Contains("SystemAdmin") ? "المالك · يدير المستخدمين" : "المالك";
+        var names = u.Roles.OrderBy(r => Array.IndexOf(RoleOrder, r)).Select(RoleName).ToList();
+        return names.Count == 0 ? "بلا دور" : string.Join("، ", names);
+    }
+    string Places(UserDetailsDto u) => u.BranchIds.Count > 0 ? Names(u.BranchIds)
+        : u.Roles.Contains("Stakeholder") ? "كل الفروع"
+        : u.Roles.Contains("WarehouseOperator") ? "المخزن المركزي"
+        : u.Roles.Count == 0 ? "—" : "الإدارة";
+
+    sealed record Issued(string Name, string UserName, string Password);
+    Issued? issued;
+
+    Task NewPassword(UserDetailsDto user) => RunAsync(async () =>
+    {
+        var result = await Api.PostAsync<TemporaryPasswordDto>(SessionKey, $"api/users/{user.Id}/temporary-password", null, Lifetime.Token);
+        if (result is null || string.IsNullOrEmpty(result.TemporaryPassword)) { Error = "لم تصل كلمة المرور. أعد المحاولة."; return; }
+        issued = new(user.FullName, user.UserName, result.TemporaryPassword);
+        Success = $"انتهت جلسات {user.FullName} وأصبحت كلمة مروره المؤقتة فعّالة.";
+    });
+
+    void PickType(string type) { if (accountType == type) return; accountType = type; ClearSelection(); }
+
+    // Quick suspend/reactivate keeps the user's roles and branches as they are.
+    Task Toggle(UserDetailsDto user) => RunAsync(async () =>
+    {
+        if (!CanEdit(user) || user.Roles.Contains("Stakeholder")) return;
+        var enabled = !user.IsActive;
+        var saved = await Api.PutAsync<UserDetailsDto>(SessionKey, $"api/users/{user.Id}/access",
+            new UpdateUserAccessDto { IsActive = enabled, Roles = user.Roles.ToList(), BranchIds = user.BranchIds.ToList() }, Lifetime.Token);
+        if (saved is null || saved.IsActive != enabled) { Error = "لم يتأكد تغيير الحالة. حدّث القائمة."; return; }
+        Success = enabled ? $"عاد حساب {user.FullName} نشطاً." : $"أُوقف حساب {user.FullName} وانتهت جلساته.";
+        await Read();
+    });
+
     private Task QueueSearch() => ScheduleSearch(Search);
     private Task SubmitSearch() => SearchNow(Search);
 

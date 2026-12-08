@@ -168,3 +168,32 @@ a.wa-row:hover { background: var(--wa-table-head); }
 .wa-self-start { align-self: flex-start; width: auto; }
 .wa-table-wrap.wa-flat { border: 0; border-radius: 0; }
 .wa-table .wa-total-row td { background: var(--wa-table-head); font-weight: 700; }
+
+/* ---------- Users ---------- */
+.wa-users { overflow: hidden; }
+.wa-users-head, .wa-users-row { display: grid; grid-template-columns: minmax(200px, 1fr) 140px 120px 80px 300px; gap: 8px 16px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--wa-divider); font-size: 14px; }
+.wa-users-head { padding-block: 10px; background: var(--wa-table-head); font-size: 12px; font-weight: 600; color: var(--wa-text-2); }
+.wa-users-row:last-child { border-bottom: 0; }
+.wa-users-row.is-off { color: var(--wa-text-2); }
+.wa-users-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wa-users-who h2 { margin: 0; }
+.wa-users-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: nowrap; }
+.wa-cell-label { display: none; font-size: 11px; color: var(--wa-text-3); }
+@media (max-width: 900px) {
+    .wa-users-head { display: none; }
+    .wa-users-row { grid-template-columns: 1fr 1fr; }
+    .wa-users-who, .wa-users-actions { grid-column: 1 / -1; }
+    .wa-users-actions { justify-content: flex-start; flex-wrap: wrap; }
+    .wa-cell-label { display: block; }
+}
+dialog.wa-dialog.wa-dialog-lg { width: min(600px, calc(100% - 32px)); }
+.wa-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.wa-fieldset legend { padding: 0; margin-bottom: 8px; }
+.wa-grid-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.wa-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.wa-pick { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--wa-border-strong); border-radius: 6px; background: var(--wa-surface); font-size: 14px; cursor: pointer; }
+.wa-pick:has(input:checked) { border-color: var(--wa-brand); background: var(--wa-brand-selected); font-weight: 600; }
+.wa-pick input { width: 16px; height: 16px; accent-color: var(--wa-brand); }
+.wa-validation { margin: 0; padding-inline-start: 18px; color: var(--wa-err); font-size: 13px; }
+.wa-validation:empty { display: none; }
+.wa-secret { padding: 14px 16px; border: 1px dashed var(--wa-border-strong); border-radius: var(--wa-radius-sm); background: var(--wa-table-head); font-family: var(--wa-font-mono); font-size: 22px; letter-spacing: 2px; text-align: center; user-select: all; }
