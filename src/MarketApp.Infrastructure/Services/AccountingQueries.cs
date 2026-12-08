@@ -112,6 +112,18 @@ public sealed class AccountingQueries(AppDbContext db) : IAccountingQueries
             var t = totals[l.BranchId]; t.ReturnedBaseline += l.Quantity * l.BaselineUnitPriceSnapshot;
             t.Add(-1, l.Quantity, l.BaselineUsdSnapshot, l.UnitCostUsdSnapshot, l.SdgPerUsdSnapshot);
         }
+        // BR-PRF-05: the owner margin (B − C) also counts branch damage and count shortages, charged at B to the branch net.
+        foreach (var r in await db.BranchRequests.AsNoTracking().Where(x => x.BranchId != null && (branchId == null || x.BranchId == branchId) &&
+                x.Status == "Approved" && (x.Kind == "Damage" || x.Kind == "Count" && x.Quantity < x.ExpectedStock) && x.Amount > 0 &&
+                x.ReviewedAtUtc >= fromUtc && x.ReviewedAtUtc < toUtc)
+            .Select(x => new { BranchId = x.BranchId!.Value, x.Kind, x.Quantity, x.ExpectedStock, x.Amount, x.UnitBaselineUsd, x.UnitCostUsd, x.SdgPerUsd })
+            .ToListAsync(ct))
+        {
+            if (!totals.TryGetValue(r.BranchId, out var t)) continue;
+            var lost = r.Kind == "Damage" ? r.Quantity : r.ExpectedStock - r.Quantity;
+            t.Baseline += r.Amount;
+            t.Add(1, lost, r.UnitBaselineUsd, r.UnitCostUsd, r.SdgPerUsd);
+        }
         var rows = branches.Select(b => { var t = totals[b.Id]; return new StakeholderBranchProfitDto(b.Id, b.Name,
             t.Baseline, t.ReturnedBaseline, t.Baseline - t.ReturnedBaseline, t.Missing == 0 ? t.Cost : null,
             t.Missing == 0 ? t.Baseline - t.ReturnedBaseline - t.Cost : null, t.Missing)

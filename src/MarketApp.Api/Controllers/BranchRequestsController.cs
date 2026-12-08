@@ -61,6 +61,19 @@ public sealed class BranchRequestsController(AppDbContext db) : ControllerBase
         return Ok(items);
     }
 
+    // Branch damage and count shortage are charged at the baseline (BR-DMG-03/05). The owner keeps B − C on the lost
+    // pieces (BR-PRF-05), so the unit baseline and cost in USD and today's rate are kept with the request.
+    private async Task<decimal?> BranchLossValueAsync(BranchRequest row, Guid branchId, Guid productId, decimal? costUsd, CancellationToken ct)
+    {
+        var price = await db.BranchProductPrices.AsNoTracking().Where(p => p.BranchId == branchId && p.ProductId == productId)
+            .Select(p => new { p.BaselineUnitPrice, p.BaselineUsd, p.SdgPerUsd }).SingleOrDefaultAsync(ct);
+        if (price is null) return null;
+        row.UnitBaselineUsd = price.BaselineUsd;
+        row.UnitCostUsd = costUsd;
+        row.SdgPerUsd = price.SdgPerUsd;
+        return price.BaselineUnitPrice;
+    }
+
     [HttpPost, Authorize(Roles = "BranchManager,WarehouseOperator")]
     public async Task<IActionResult> Submit(SubmitBranchRequest input, CancellationToken ct)
     {
@@ -119,10 +132,21 @@ public sealed class BranchRequestsController(AppDbContext db) : ControllerBase
                     row.SdgPerUsd = rate;
                     cost = usd * rate;
                 }
-                else cost = await db.BranchProductPrices.Where(p => p.BranchId == input.BranchId && p.ProductId == input.ProductId)
-                        .Select(p => p.BaselineUnitPrice).SingleOrDefaultAsync(ct);
+                else
+                {
+                    var price = await BranchLossValueAsync(row, input.BranchId.Value, input.ProductId!.Value, stock?.AverageUnitCostUsd, ct);
+                    cost = price;
+                }
                 if (cost is null or <= 0) return Problem(statusCode:409, detail:"اطلب من المالية استكمال تكلفة الصنف أولاً.");
                 row.Amount = decimal.Round(cost.Value * input.Value, 4, MidpointRounding.AwayFromZero);
+                if (row.Amount <= 0 || row.Amount >= 100000000000000m) return BadRequest();
+            }
+            else if (input.BranchId is Guid countBranch && row.Quantity < row.ExpectedStock)
+            {
+                // BR-DMG-05: a count shortage is treated like branch damage, at the baseline, from the branch net.
+                var price = await BranchLossValueAsync(row, countBranch, input.ProductId!.Value, stock?.AverageUnitCostUsd, ct);
+                if (price is null or <= 0) return Problem(statusCode:409, detail:"اطلب من المالية استكمال سعر الأساس للصنف أولاً.");
+                row.Amount = decimal.Round(price.Value * (row.ExpectedStock - row.Quantity), 4, MidpointRounding.AwayFromZero);
                 if (row.Amount <= 0 || row.Amount >= 100000000000000m) return BadRequest();
             }
         }
@@ -166,7 +190,7 @@ public sealed class BranchRequestsController(AppDbContext db) : ControllerBase
         }
         if (input.Approve && row.BranchId is Guid branch && row.Amount > 0)
             db.BranchExpenses.Add(new() { BranchId = branch, ClientExpenseId = id, Amount = row.Amount,
-                Description = (row.Kind == "Damage" ? "تالف · " : "") + row.Reason, OccurredAtUtc = now,
+                Description = (row.Kind switch { "Damage" => "تالف · ", "Count" => "عجز جرد · ", _ => "" }) + row.Reason, OccurredAtUtc = now,
                 CreatedByUserId = Actor, RequestHash = id.ToString("N") });
         row.Status = decision;
         row.ReviewerId = Actor;
