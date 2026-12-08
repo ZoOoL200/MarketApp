@@ -5,6 +5,7 @@
 @using MarketApp.Application.DTOs.Branches
 @using MarketApp.Application.DTOs.Sales
 @using MarketApp.Domain.Enums
+@using MarketApp.Application.DTOs.Finance
 @attribute [Authorize(Roles = "FinanceManager")]
 <PageTitle>الإقفالات | ود الاستاذ</PageTitle>
 
@@ -22,6 +23,31 @@
     @if (Error is not null)
     {
         <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+
+    @if (Success is not null)
+    {
+        <div class="wa-alert wa-alert-ok" role="status"><span class="wa-icon" aria-hidden="true">check_circle</span><span>@Success</span></div>
+    }
+
+    @if (months is { } m)
+    {
+        <section class="wa-card" aria-label="إقفال الشهر">
+            <div class="wa-card-body wa-stack">
+                <h2>إقفال الشهر</h2>
+                <p class="wa-muted">@(m.LockedBeforeUtc is { } locked ? $"آخر شهر مقفل: {LastClosed(m)}. لا تُقبل بعده عملية بتاريخ داخله، والتصحيح يدخل الشهر الحالي." : "لم يُقفل أي شهر بعد.")</p>
+                @if (m.CanCloseNext)
+                {
+                    <ConfirmButton Class="wa-btn wa-btn-primary" Disabled="@Busy" Title="@($"إقفال شهر {m.NextMonth:D2}/{m.NextYear}؟")"
+                                   Message="بعد الإقفال لا يُقبل مصروف أو إلغاء أو بيع بتاريخ داخل هذا الشهر. لا يمكن التراجع عن الإقفال."
+                                   AcceptLabel="إقفال الشهر" OnConfirmed="CloseMonth">@($"إقفال شهر {m.NextMonth:D2}/{m.NextYear}")</ConfirmButton>
+                }
+                else
+                {
+                    <p class="wa-muted wa-note">@($"يمكن إقفال شهر {m.NextMonth:D2}/{m.NextYear} ابتداءً من {WaFormat.When(m.NextClosableAtUtc)}.")</p>
+                }
+            </div>
+        </section>
     }
 
     <div class="wa-seg" role="group" aria-label="الحالة">
@@ -73,6 +99,7 @@
     static readonly (string Key, string Label)[] Tabs = [("", "الكل"), ("Submitted", "بانتظار التأكيد"), ("Confirmed", "مؤكدة"), ("Returned", "أُعيدت للعدّ")];
 
     PagedResult<DailyClosingDto>? data;
+    MonthCloseStatusDto? months;
     List<BranchDto> branches = [];
     string status = "";
     int pageNumber = 1;
@@ -90,7 +117,18 @@
     {
         branches = await Api.AllAsync<BranchDto>(SessionKey, "api/branches", Lifetime.Token);
         await Read();
+        months = await Api.GetAsync<MonthCloseStatusDto>(SessionKey, "api/month-closes", Lifetime.Token);
     }
+
+    static string LastClosed(MonthCloseStatusDto m) => m.Closed.Count == 0 ? "" : $"{m.Closed[^1].Month:D2}/{m.Closed[^1].Year}";
+
+    Task CloseMonth() => RunAsync(async () =>
+    {
+        if (months is not { CanCloseNext: true } m) return;
+        await Api.PostAsync<MonthCloseDto>(SessionKey, "api/month-closes", new CloseMonthDto { Year = m.NextYear, Month = m.NextMonth }, Lifetime.Token);
+        Success = $"أُقفل شهر {m.NextMonth:D2}/{m.NextYear}.";
+        months = await Api.GetAsync<MonthCloseStatusDto>(SessionKey, "api/month-closes", Lifetime.Token);
+    });
 
     async Task Read() =>
         data = await Api.GetAsync<PagedResult<DailyClosingDto>>(SessionKey, $"api/daily-closings?PageNumber={pageNumber}&PageSize={PageSize}" + (status == "" ? "" : "&Status=" + status), Lifetime.Token);

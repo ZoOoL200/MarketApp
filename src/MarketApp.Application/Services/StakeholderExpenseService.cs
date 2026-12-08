@@ -48,6 +48,7 @@ public sealed class StakeholderExpenseService(IUnitOfWork work) : IStakeholderEx
             if (previous.RequestHash != hash) throw new ConflictException("This client identifier was already used with different data or a different user.");
             return ToDto(previous);
         }
+        await MonthLock.EnsureOpenAsync(work, request.OccurredAtUtc, ct);
         // Inactive branches may have historical rent to record. This reference is descriptive only.
         var branch = request.BranchId is Guid branchId
             ? await work.Branches.FindAsync(b => b.Id == branchId, cancellationToken: ct)
@@ -88,6 +89,7 @@ public sealed class StakeholderExpenseService(IUnitOfWork work) : IStakeholderEx
         await using var transaction = await work.BeginSerializableAsync(ct);
         var expense = await work.StakeholderExpenses.FindAsync(e => e.Id == expenseId, includes: [e => e.Branch!],
             trackChanges: true, cancellationToken: ct) ?? throw new RequestException(404, "Stakeholder expense not found.");
+        if (expense.VoidedAtUtc is null) await MonthLock.EnsureOpenAsync(work, expense.OccurredAtUtc, ct);
         if (expense.VoidedAtUtc is not null)
         {
             if (expense.VoidedByUserId != actorId || expense.VoidReason != request.Reason.Trim())

@@ -23,6 +23,8 @@ public sealed partial class PortalWebTests
         return path switch
         {
             "/api/finance/exchange-rates/current" => new { version = 1, rate = new { id = Guid.NewGuid(), clientOperationId = Guid.NewGuid(), version = 1, sdgPerUsd = 2450m, approvedAtUtc = now, approvedByUserId = Guid.NewGuid(), approvedByName = "أحمد", reason = "سوق" } },
+            "/api/month-closes" => new { closed = new[] { new { id = Guid.NewGuid(), year = 2026, month = 10, periodEndUtc = new DateTime(2026, 10, 31, 22, 0, 0, DateTimeKind.Utc), closedByUserId = Guid.NewGuid(), closedAtUtc = now, note = "" } },
+                lockedBeforeUtc = new DateTime(2026, 10, 31, 22, 0, 0, DateTimeKind.Utc), nextYear = 2026, nextMonth = 11, canCloseNext = true, nextClosableAtUtc = new DateTime(2026, 12, 1, 22, 0, 0, DateTimeKind.Utc) },
             "/api/daily-closings" => Paged(Closing("CL-BH-0512", Bahri, 1, -4_000m), Closing("CL-SQ-0412", Souq, 2, 0m)),
             _ when path.StartsWith("/api/sales-reports/") => new { branchName = "", from = today, through = today, days = new[] { new { day = today, salesCount = 38, grossSdg = 1_240_000m, returnsCount = 0, refundsSdg = 0m } } },
             _ when path.EndsWith("/daily-closings/preview") => new { cashSales = 830_000m, bankakSales = 410_000m, cashRefunds = 0m, bankakRefunds = 0m },
@@ -53,6 +55,8 @@ public sealed partial class PortalWebTests
         Assert.Contains("مطابق", html);
         Assert.Contains("بانتظار التأكيد", html);
         Assert.Contains("مؤكد", html);
+        Assert.Contains("آخر شهر مقفل: 10/2026", html);
+        Assert.Contains("إقفال شهر 11/2026", html);
         Write(await RenderScope<MainLayout>(stub, AccountantRoles, new() { { "Body", (RenderFragment)(b => { b.OpenComponent<Closings>(0); b.CloseComponent(); }) } }, uri: "/closings"), "closings");
     }
 }

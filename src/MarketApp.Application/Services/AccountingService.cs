@@ -83,6 +83,7 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
         var previous = await work.BranchExpenses.FindAsync(e => e.BranchId == branchId && e.ClientExpenseId == request.ClientExpenseId, cancellationToken: ct);
         if (previous is not null) { Replay(previous.RequestHash, hash); return ToDto(previous); }
         if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw new ConflictException("Branch is missing or inactive.");
+        await MonthLock.EnsureOpenAsync(work, request.OccurredAtUtc, ct);
         // BR-EXP-01: the branch manager records one kind only, «مصروفات عامة», with an amount and a note.
         var byManager = await sales.IsAssignedUserAsync(branchId, actorId, AppRoles.BranchManager, ct);
         if (byManager && (request.Category != "Other" || request.EmployeeUserId.HasValue))
@@ -145,6 +146,7 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
         await using var transaction = await work.BeginSerializableAsync(ct);
         var expense = await work.BranchExpenses.FindAsync(e => e.Id == expenseId && e.BranchId == branchId,
             trackChanges: true, cancellationToken: ct) ?? throw new RequestException(404, "Expense not found.");
+        if (expense.VoidedAtUtc is null) await MonthLock.EnsureOpenAsync(work, expense.OccurredAtUtc, ct);
         if (expense.VoidedAtUtc is not null)
         {
             if (expense.VoidedByUserId != actorId || expense.VoidReason != request.Reason.Trim()) throw new ConflictException("Expense was already voided with different details.");
