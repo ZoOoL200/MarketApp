@@ -115,3 +115,17 @@ dialog.wa-drawer[open] { display: flex; }
     .wa-kpis-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .wa-kpis-compact .wa-kpi-value { font-size: 20px; }
 }
+
+/* ---------- Stock and distribution ---------- */
+.wa-stock-table { min-width: 640px; }
+.wa-stock-table td.wa-amount, .wa-stock-table th.wa-amount { text-align: left; }
+.wa-legend { display: flex; gap: 18px; flex-wrap: wrap; margin: 0; font-size: 13px; color: var(--wa-text-2); }
+.wa-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.wa-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--wa-text-3); }
+.wa-dot-warn { background: var(--wa-warn-dot, #D48B00); } .wa-dot-err { background: var(--wa-err); }
+.wa-lines-4 > div { grid-template-columns: minmax(0, 1fr) 64px 64px 104px; }
+.wa-lines-4 > div > :nth-child(2), .wa-lines-4 > div > :nth-child(3) { text-align: center; }
+.wa-lines-4 > div > :last-child { font-weight: 500; }
+.wa-ap-detail-head .wa-pill { align-self: flex-start; }
+/* Emphasis keeps the status colour when both classes meet. */
+.wa-warn-text.wa-strong { color: var(--wa-warn); } .wa-err-text.wa-strong { color: var(--wa-err); } .wa-ok-text.wa-strong { color: var(--wa-ok); }

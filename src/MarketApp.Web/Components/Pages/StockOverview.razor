@@ -1,0 +1,104 @@
+@page "/stock"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Stock
+@attribute [Authorize(Roles = "Stakeholder,WarehouseOperator")]
+<PageTitle>المخزون | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>المخزون</h1>
+            <p>المخزن المركزي والفروع · حتى آخر مزامنة</p>
+        </div>
+        <div class="wa-actions">
+            <a class="wa-btn wa-btn-secondary" href="/stock-movements"><span class="wa-icon" aria-hidden="true">swap_vert</span>حركة المخزون</a>
+            <AuthorizeView Roles="WarehouseOperator"><a class="wa-btn wa-btn-primary" href="/stock-transfers/new"><span class="wa-icon" aria-hidden="true">local_shipping</span>شحنة جديدة</a></AuthorizeView>
+        </div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+
+    <form class="wa-sales-filters" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+        <label class="wa-search wa-grow">
+            <span class="wa-icon" aria-hidden="true">search</span>
+            <span class="wa-sr">اسم الصنف أو SKU</span>
+            <input class="wa-input" type="search" placeholder="الاسم أو SKU…" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200" />
+        </label>
+        <div class="wa-seg" role="group" aria-label="عرض">
+            <button type="button" aria-pressed="@(filter == "all" ? "true" : "false")" disabled="@Busy" @onclick='() => Pick("all")'>الكل</button>
+            <button type="button" aria-pressed="@(filter == "low" ? "true" : "false")" disabled="@Busy" @onclick='() => Pick("low")'>كمية قليلة في فرع@(matrix is { LowCount: > 0 } ? $" · {matrix.LowCount}" : "")</button>
+            <button type="button" aria-pressed="@(filter == "out" ? "true" : "false")" disabled="@Busy" @onclick='() => Pick("out")'>نفدت في فرع@(matrix is { OutCount: > 0 } ? $" · {matrix.OutCount}" : "")</button>
+        </div>
+    </form>
+
+    @if (matrix is not null)
+    {
+        @if (matrix.Rows.Items.Count == 0)
+        {
+            <div class="wa-empty"><span class="wa-icon" aria-hidden="true">inventory_2</span><p>@(filter == "all" && string.IsNullOrWhiteSpace(search) ? "لا أصناف بعد." : "لا أصناف تطابق العرض.")</p></div>
+        }
+        else
+        {
+            <div class="wa-table-wrap">
+                <table class="wa-table wa-stock-table">
+                    <thead>
+                        <tr>
+                            <th>الصنف</th>
+                            @foreach (var l in matrix.Locations){<th class="wa-amount">@Column(l)</th>}
+                            <th class="wa-amount">المجموع</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in matrix.Rows.Items)
+                        {
+                            <tr>
+                                <td><div class="wa-row-main"><span class="wa-row-title">@row.ProductName</span><bdi class="wa-code wa-row-sub">@row.Sku</bdi></div></td>
+                                @foreach (var l in matrix.Locations)
+                                {
+                                    var q = row.Quantities.GetValueOrDefault(l.Id);
+                                    <td class="wa-amount @Tone(l, q)">@(l.BranchId is not null && q <= 0 ? "نفدت" : WaFormat.Quantity(q))</td>
+                                }
+                                <td class="wa-amount wa-strong">@WaFormat.Quantity(row.Total)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="wa-legend"><span><i class="wa-dot wa-dot-warn"></i>كمية قليلة: @WaFormat.Quantity(StockMatrixDto.LowStock) أو أقل في الفرع</span><span><i class="wa-dot wa-dot-err"></i>نفدت</span></p>
+            @if (matrix.Rows.TotalCount > PageSize)
+            {
+                <PortalPager Page="@pageNumber" Total="@matrix.Rows.TotalCount" Busy="@Busy" Changed="ChangePage" />
+            }
+        }
+    }
+</div>
+
+@code {
+    private const int PageSize = 50;
+    private StockMatrixDto? matrix;
+    private string filter = "all", search = "";
+    private int pageNumber = 1;
+
+    // Branch columns carry the branch name; the central store keeps its own name.
+    private string Column(StockMatrixLocation l) => l.BranchName is null ? l.Name
+        : matrix!.Locations.Count(x => x.BranchId == l.BranchId) > 1 ? $"{l.BranchName} · {l.Name}" : l.BranchName;
+
+    private static string Tone(StockMatrixLocation l, decimal q) => l.BranchId is null ? "" :
+        q <= 0 ? "wa-err-text wa-strong" : q <= StockMatrixDto.LowStock ? "wa-warn-text wa-strong" : "";
+
+    protected override Task LoadAsync() => Read();
+
+    private async Task Read() =>
+        matrix = await Api.GetAsync<StockMatrixDto>(SessionKey,
+            $"api/stock/matrix?PageNumber={pageNumber}&PageSize={PageSize}&Filter={filter}&Search={Uri.EscapeDataString(search)}", Lifetime.Token);
+
+    private Task QueueSearch() => ScheduleSearch(Search);
+    private Task SubmitSearch() => SearchNow(Search);
+    private Task Search() => RunAsync(async () => { pageNumber = 1; await Read(); });
+    private Task ChangePage(int p) => RunAsync(async () => { pageNumber = p; await Read(); });
+    private Task Pick(string f) { if (filter == f) return Task.CompletedTask; filter = f; return Search(); }
+}

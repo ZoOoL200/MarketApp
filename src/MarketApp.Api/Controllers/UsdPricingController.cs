@@ -12,6 +12,7 @@ public sealed class UsdPricingController(UsdPricingService service):ControllerBa
 {
     private Guid Actor=>Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     [HttpGet("status")]public Task<UsdActivationStatus> Status(CancellationToken ct)=>service.StatusAsync(ct);
+    [HttpGet("board/{branchId:guid}")]public Task<IReadOnlyList<PriceBoardRow>> Board(Guid branchId,[FromQuery]string? search,CancellationToken ct)=>service.BoardAsync(branchId,search,ct);
     [HttpGet("preview")]public Task<UsdActivationPreview> Preview(CancellationToken ct)=>service.PreviewAsync(ct);
     [HttpPost("activate")]public Task<UsdActivationDto> Activate(ActivateUsdPricingDto request,CancellationToken ct)=>service.ActivateAsync(Actor,request,ct);
     [HttpPost("branches/{branchId:guid}/products/{productId:guid}")]

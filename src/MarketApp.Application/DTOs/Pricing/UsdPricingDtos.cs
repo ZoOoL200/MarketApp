@@ -19,3 +19,8 @@ public sealed class EditUsdPriceDto
     [Range(typeof(decimal),"0","1000000000000000")]public decimal? MinimumUsd { get; set; }
     [Required,StringLength(500,MinimumLength=3)]public string Reason { get; set; }="";
 }
+// Products and prices board of one branch (finance): its price, cost and stock side by side.
+// CostUsd = the branch's moving average; when the branch holds none yet, the central store's (CostFromCentral).
+public record PriceBoardRow(Guid ProductId, string ProductName, string Sku, Guid? PriceId, int Revision,
+    decimal? BaselineSdg, decimal? MinimumSdg, decimal? BaselineUsd, decimal? MinimumUsd, DateTime? UpdatedAtUtc,
+    decimal? CostUsd, bool CostFromCentral, decimal BranchStock, decimal TotalStock);
