@@ -76,4 +76,17 @@ public sealed class UserRolesController : ControllerBase
 
         return Ok(result);
     }
+
+    [HttpPut("admin/stakeholders/{id:guid}/system-admin")]
+    [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.SystemAdmin)]
+    [ProducesResponseType(typeof(UserDetailsDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetStakeholderSystemAdmin(
+        Guid id,
+        [FromBody] SetSystemAdminDto request,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) || actorId == Guid.Empty)
+            return Unauthorized();
+        return Ok(await _userRoleService.SetStakeholderSystemAdminAsync(id, actorId, request.Enabled, cancellationToken));
+    }
 }

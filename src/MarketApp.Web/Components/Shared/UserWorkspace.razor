@@ -109,6 +109,10 @@
             <label class="portal-checkbox"><input type="checkbox" checked="@selection.Roles.Contains(role)" @onchange="e => selection.SelectRole(role, e.Value is true)" /> @RoleName(role)</label>
         }
     </fieldset>
+    @if (IsOwner)
+    {
+        <label class="portal-checkbox"><input type="checkbox" @bind="ownerAdmin" /> إدارة المستخدمين (مسؤول النظام)</label>
+    }
     @if (selection.NeedsBranches)
     {
         <fieldset>
@@ -144,6 +148,8 @@
     private int page = 1;
     private string accountType = "staff", query = "", search = "";
     private bool IsOwner => accountType == "owner";
+    // Ahmed 2026-12-08: an owner may also hold SystemAdmin; granted on its own endpoint.
+    private bool ownerAdmin;
 
     void ClearSelection()
     {
@@ -171,7 +177,7 @@
     Task Search() => RunAsync(() => Read(1, query.Trim()));
     Task ChangePage(int number) => RunAsync(() => Read(number));
     bool CanEdit(UserDetailsDto user) => user.Id.ToString() != User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-        && !user.Roles.Contains("SystemAdmin");
+        && (!user.Roles.Contains("SystemAdmin") || user.Roles.Contains("Stakeholder"));
 
     Task Create() => RunAsync(async () =>
     {
@@ -228,7 +234,8 @@
         string.Join("، ", ids.Select(id => branches.FirstOrDefault(b => b.Id == id)?.Name ?? "فرع غير متاح"));
 
     bool Changed => editing is not null &&
-        (!selection.Roles.SetEquals(editing.Roles.Where(r => r != "Stakeholder"))
+        (!selection.Roles.SetEquals(editing.Roles.Where(r => r is not ("Stakeholder" or "SystemAdmin")))
+        || (IsOwner && ownerAdmin != editing.Roles.Contains("SystemAdmin"))
         || (!IsOwner && (active != editing.IsActive || !selection.Branches.SetEquals(editing.BranchIds))));
 
     void Close()
@@ -254,6 +261,7 @@
         editing = user;
         active = user.IsActive;
         accountType = user.Roles.Contains("Stakeholder") ? "owner" : "staff";
+        ownerAdmin = user.Roles.Contains("SystemAdmin");
         foreach (var role in (IsOwner ? OwnerRoles : StaffRoles).Intersect(user.Roles))
             selection.SelectRole(role, true);
         foreach (var b in branches.Where(b => b.IsActive && user.BranchIds.Contains(b.Id)))
@@ -273,7 +281,8 @@
         var roles = selection.Roles.ToList();
         var ids = selection.Branches.ToList();
         var enabled = active;
-        var shown = IsOwner ? roles.Prepend("Stakeholder") : roles.AsEnumerable();
+        var admin = ownerAdmin;
+        var shown = IsOwner ? roles.Prepend("Stakeholder").Concat(admin ? ["SystemAdmin"] : []) : roles.AsEnumerable();
         var summary = $"الحساب: {user.FullName}. الأدوار: {string.Join("، ", shown.Select(RoleName))}.";
         if (!IsOwner) summary += $" الحالة: {(enabled ? "نشط" : "موقوف")}. الفروع: {Names(ids)}.";
         confirming = true;
@@ -285,8 +294,13 @@
             {
                 UserDetailsDto? saved;
                 if (IsOwner)
+                {
                     saved = await Api.PutAsync<UserDetailsDto>(SessionKey, $"api/admin/stakeholders/{user.Id}/operational-roles",
                         new UpdateOperationalRolesDto { Roles = roles }, Lifetime.Token);
+                    if (admin != user.Roles.Contains("SystemAdmin"))
+                        saved = await Api.PutAsync<UserDetailsDto>(SessionKey, $"api/admin/stakeholders/{user.Id}/system-admin",
+                            new SetSystemAdminDto { Enabled = admin }, Lifetime.Token);
+                }
                 else
                     saved = await Api.PutAsync<UserDetailsDto>(SessionKey, $"api/users/{user.Id}/access",
                         new UpdateUserAccessDto { IsActive = enabled, Roles = roles, BranchIds = ids }, Lifetime.Token);
