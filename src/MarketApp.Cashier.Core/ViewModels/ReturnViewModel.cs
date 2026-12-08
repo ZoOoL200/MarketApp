@@ -31,9 +31,17 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
     public string SaleTotal => Sale is null ? "" : Fmt.Sdg(Sale.Total);
     public ObservableCollection<ReturnLineViewModel> Lines { get; } = [];
 
-    private bool defective = true;
-    public bool IsDefective { get => defective; set { if (SetProperty(ref defective, value)) { OnPropertyChanged(nameof(IsSound)); Recalc(); } } }
-    public bool IsSound { get => !defective; set => IsDefective = !value; }
+    // No default: a defective return is charged to the manager at baseline (BR-SAL-09), so the
+    // cashier must choose the condition on purpose instead of confirming a preselected one.
+    private bool? defective;
+    public bool IsDefective { get => defective == true; set { if (value) SetCondition(true); } }
+    public bool IsSound { get => defective == false; set { if (value) SetCondition(false); } }
+    private void SetCondition(bool? value)
+    {
+        if (defective == value) return;
+        defective = value;
+        OnPropertyChanged(nameof(IsDefective)); OnPropertyChanged(nameof(IsSound)); Recalc();
+    }
 
     private PaymentMethod refund = PaymentMethod.Cash;
     public bool RefundCash { get => refund == PaymentMethod.Cash; set { if (value) { refund = PaymentMethod.Cash; Recalc(); } } }
@@ -46,12 +54,13 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
     public string SelectedQuantity => Fmt.Qty(Lines.Where(l => l.IsSelected).Sum(l => l.Quantity ?? 0));
     public decimal Refund => Lines.Where(l => l.IsSelected && l.Problem is null).Sum(l => (l.Quantity ?? 0) * l.UnitPrice);
     public string RefundText => Fmt.Sdg(Refund);
-    public string StockEffect => IsDefective ? "لا يعود إلى المخزون" : "يعود إلى مخزون الفرع";
-    public string StockEffectAmount => $"{SelectedQuantity} {(IsDefective ? "معيبة" : "سليمة")}";
+    public string StockEffect => defective switch { true => "لا يعود إلى المخزون", false => "يعود إلى مخزون الفرع", null => "حالة الصنف لم تُحدد" };
+    public string StockEffectAmount => defective is null ? SelectedQuantity : $"{SelectedQuantity} {(IsDefective ? "معيبة" : "سليمة")}";
     public string? Problem =>
         Sale is null ? "ابحث عن الفاتورة أولاً"
         : SelectedCount == 0 ? "اختر صنفاً واحداً على الأقل"
-        : Lines.FirstOrDefault(l => l.IsSelected && l.Problem is not null)?.Problem;
+        : Lines.FirstOrDefault(l => l.IsSelected && l.Problem is not null)?.Problem
+        ?? (defective is null ? "اختر حالة الصنف: سليم أو معيب" : null);
     public bool CanConfirm => Problem is null && !IsBusy;
 
     internal void Recalc()
@@ -82,6 +91,7 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
             ?? (page.Items.Count == 1 ? page.Items[0] : null)
             ?? throw new InvalidOperationException("لم نجد فاتورة بهذا الرقم في هذا الفرع");
         Sale = found;
+        SetCondition(null);
         refund = found.PaymentMethod == PaymentMethod.Bankak ? PaymentMethod.Bankak : PaymentMethod.Cash;
         Lines.ReplaceWith(found.Lines.Select(l => new ReturnLineViewModel(this, l)));
         Recalc();
@@ -114,9 +124,9 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
             { SalesInvoiceLineId = l.LineId, Quantity = l.Quantity!.Value, Restock = !IsDefective }).ToList()
         });
         Shell.Sync.Record(new Operation(OperationKind.Return, result.Number, Refund, ctx.UtcNow(), false));
-        Shell.ShowToast($"سُجّل المرتجع {result.Number}");
+        Shell.ShowToast($"سُجّل المرتجع · يُردّ {RefundText} للعميل {(refund == PaymentMethod.Cash ? "نقداً من الدرج" : "عبر بنكك")}");
         if (!IsDefective) try { await ctx.RefreshCatalogAsync(); } catch (HttpRequestException) { }
-        Sale = null; Lines.Clear(); InvoiceNumber = ""; Note = ""; Recalc();
+        Sale = null; Lines.Clear(); InvoiceNumber = ""; Note = ""; SetCondition(null); Recalc();
     }
 }
 

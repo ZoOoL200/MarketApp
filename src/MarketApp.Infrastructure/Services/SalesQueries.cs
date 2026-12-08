@@ -77,7 +77,11 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
         if(!string.IsNullOrEmpty(term))q=q.Where(s=>s.Number.Contains(term) || s.OfflineReference == term);
         var count = await q.CountAsync(ct);
         var items = await Page(q.OrderByDescending(s => s.SoldAtUtc).ThenBy(s => s.Id), page).Include(s => s.Lines).ToListAsync(ct);
-        return new(items.Select(SalesService.ToDto).ToList(), count, page.PageNumber, page.PageSize);
+        var sellerIds = items.Select(s => s.SoldByUserId).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => sellerIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.FullName, u.UserName }).ToDictionaryAsync(u => u.Id, ct);
+        return new(items.Select(s => SalesService.ToDto(s) with { SoldByName = names.TryGetValue(s.SoldByUserId, out var u)
+            ? (string.IsNullOrWhiteSpace(u.FullName) ? u.UserName : u.FullName) : null }).ToList(), count, page.PageNumber, page.PageSize);
     }
     public async Task<SaleDto?> RegisterReceiptAsync(Guid branchId, Guid sellerId, string number, CancellationToken ct)
     {

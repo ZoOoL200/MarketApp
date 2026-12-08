@@ -58,6 +58,8 @@ public record SaleDto(Guid Id, string Number, Guid ClientSaleId, Guid BranchId,
     public decimal BankakAmount { get; init; }
     public string? BankakReference { get; init; }
     public Guid? DailyClosingId { get; init; }
+    // Display name of the seller, so a manager reprinting another seller's receipt still shows who sold it.
+    public string? SoldByName { get; init; }
 }
 public record RegisterSaleDto(string Number, DateTime SoldAtUtc, decimal Total, bool IsOffline);
 public record PostedSaleDto(bool AlreadyProcessed, SaleDto Sale);

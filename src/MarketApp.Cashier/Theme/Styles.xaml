@@ -348,7 +348,9 @@
             <Grid>
               <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Foreground="{DynamicResource PlaceholderBrush}" Margin="{TemplateBinding Padding}"
                          VerticalAlignment="Center" Visibility="Collapsed" FontSize="{TemplateBinding FontSize}" IsHitTestVisible="False" Padding="2,0"/>
-              <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Focusable="False"/>
+              <!-- No Margin here: the TextBox already applies Padding inside its content host; binding it again doubled
+                   the inset, hid the start of long text (e.g. invoice numbers in F5) and misaligned it with the hint. -->
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False"/>
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
