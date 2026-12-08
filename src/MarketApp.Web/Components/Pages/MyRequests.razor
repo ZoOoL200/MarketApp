@@ -1,0 +1,292 @@
+@page "/my-requests"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Finance
+@using MarketApp.Application.DTOs.Stock
+@using MarketApp.Application.DTOs.StockTransfers
+@using MarketApp.Domain.Enums
+@attribute [Authorize(Roles = "BranchManager")]
+<PageTitle>طلباتي | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>طلباتي</h1>
+            <p>طلبات السحب والبضاعة والإقفالات المرسلة للمالك@(branch is null ? "" : " · فرع " + branch.Name)</p>
+        </div>
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="Refresh"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+            <button type="button" class="wa-btn wa-btn-primary" disabled="@(Busy || branch is null)" @onclick='() => Open("withdrawal")'><span class="wa-icon" aria-hidden="true">add</span>طلب جديد</button>
+        </div>
+    </div>
+
+    @if (branches.Count > 1)
+    {
+        <div class="wa-seg" role="group" aria-label="الفرع">
+            @foreach (var b in branches)
+            {
+                <button type="button" aria-pressed="@(branch?.Id == b.Id ? "true" : "false")" disabled="@Busy" @onclick="() => Pick(b)">فرع @b.Name</button>
+            }
+        </div>
+    }
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (Success is not null)
+    {
+        <div class="wa-alert wa-alert-ok" role="status"><span class="wa-icon" aria-hidden="true">check_circle</span><span>@Success</span></div>
+    }
+
+    @if (requests is null)
+    {
+        <div class="wa-card"><div class="wa-card-body wa-muted">جارٍ التحميل…</div></div>
+    }
+    else if (branch is null)
+    {
+        <div class="wa-alert wa-alert-info" role="status"><span class="wa-icon" aria-hidden="true">info</span><span>لم يُسند إليك فرع نشط بعد.</span></div>
+    }
+    else if (requests.Count == 0)
+    {
+        <div class="wa-card"><div class="wa-empty"><span class="wa-icon" aria-hidden="true">assignment</span><p>لا طلبات بعد. اطلب سحباً من رصيدك أو بضاعة لفرعك من «طلب جديد».</p></div></div>
+    }
+    else
+    {
+        <div class="wa-ap-grid">
+            <section class="wa-card wa-ap-list" aria-label="الطلبات">
+                @foreach (var r in requests)
+                {
+                    <button type="button" class="wa-ap-row @(selected?.Key == r.Key ? "is-selected" : "")" aria-pressed="@(selected?.Key == r.Key ? "true" : "false")" @onclick="() => Select(r)">
+                        <span class="wa-ap-row-main">
+                            <span class="wa-ap-row-tags"><span class="wa-tag">@r.Kind</span><bdi class="wa-code">@r.Number</bdi></span>
+                            <span class="wa-ap-row-title">@r.Title</span>
+                            <span class="wa-row-sub">@WaFormat.When(r.AtUtc)</span>
+                        </span>
+                        <span class="wa-pill @MarketApp.Web.Components.Shared.ManagerDashboard.Pill(r.Tone)">@r.Status</span>
+                    </button>
+                }
+            </section>
+
+            @if (selected is { } s)
+            {
+                <section class="wa-card wa-ap-detail" aria-labelledby="req-title">
+                    <div class="wa-ap-detail-head">
+                        <h2 id="req-title"><bdi class="wa-code">@s.Number</bdi></h2>
+                        <span class="wa-pill @MarketApp.Web.Components.Shared.ManagerDashboard.Pill(s.Tone)">@s.Status</span>
+                    </div>
+                    <div class="wa-ap-detail-body wa-stack">
+                        <h3>@s.Title</h3>
+                        @if (s.Withdrawal is { } w)
+                        {
+                            <dl class="wa-facts">
+                                <dt>المبلغ</dt><dd class="wa-strong">@WaFormat.Sdg(w.Amount)</dd>
+                                <dt>الصرف</dt><dd>@(w.PaidFromDrawer ? "من درج الفرع" : "يسلّمه المالك")</dd>
+                                <dt>السبب</dt><dd>@w.Note</dd>
+                                <dt>أُرسل</dt><dd>@WaFormat.When(w.RequestedAtUtc)</dd>
+                                @if (w.DecidedAtUtc is { } decided){<dt>القرار</dt><dd>@WaFormat.When(decided)@(string.IsNullOrWhiteSpace(w.DecisionNote) ? "" : " · " + w.DecisionNote)</dd>}
+                                @if (w.IsAdvance){<dt>ملاحظة</dt><dd class="wa-warn-text">سلفة فوق الرصيد المتاح</dd>}
+                            </dl>
+                            @if (w.Status == WithdrawalStatus.Pending)
+                            {
+                                <p class="wa-warn-text"><span class="wa-icon" aria-hidden="true">schedule</span> ينتظر قرار المالك. يصلك إشعار فور القرار.</p>
+                                <ConfirmButton Class="market-button-secondary wa-btn wa-btn-secondary" Disabled="@Busy" Title="إلغاء الطلب" Message="@($"إلغاء طلب السحب {w.Number}؟")" AcceptLabel="إلغاء الطلب" OnConfirmed="CancelWithdrawal">إلغاء الطلب</ConfirmButton>
+                            }
+                        }
+                        else if (s.Goods is { } g)
+                        {
+                            <div class="wa-lines">
+                                <div class="wa-lines-head"><span>الصنف</span><span>الكمية</span></div>
+                                @foreach (var line in g.Lines)
+                                {
+                                    <div><span>@line.ProductName</span><span class="wa-num">@WaFormat.Quantity(line.Quantity)</span></div>
+                                }
+                            </div>
+                            <dl class="wa-facts">
+                                @if (!string.IsNullOrWhiteSpace(g.Note)){<dt>ملاحظة</dt><dd>@g.Note</dd>}
+                                <dt>أُرسل</dt><dd>@WaFormat.When(g.CreatedAtUtc)</dd>
+                                @if (g.ClosedAtUtc is { } closed){<dt>أُغلق</dt><dd>@WaFormat.When(closed)@(string.IsNullOrWhiteSpace(g.CloseReason) ? "" : " · " + g.CloseReason)</dd>}
+                            </dl>
+                            @if (g.StockTransferId is { } transfer)
+                            {
+                                <a class="wa-btn wa-btn-secondary" href="/stock-transfers/@transfer">فتح الشحنة</a>
+                            }
+                            @if (g.Status == "Open")
+                            {
+                                <label class="wa-field">سبب الإلغاء<input class="wa-input" @bind="cancelReason" maxlength="1000" /></label>
+                                <ConfirmButton Class="market-button-secondary wa-btn wa-btn-secondary" Disabled="@(Busy || cancelReason.Trim().Length < 3)" Title="إلغاء الطلب" Message="@($"إلغاء طلب البضاعة {g.Number}؟")" AcceptLabel="إلغاء الطلب" OnConfirmed="CancelGoods">إلغاء الطلب</ConfirmButton>
+                            }
+                        }
+                        else if (s.Closing is { } c)
+                        {
+                            <dl class="wa-facts">
+                                <dt>النقد المعدود</dt><dd class="wa-strong">@WaFormat.Sdg(c.CountedCash)</dd>
+                                <dt>النقد المتوقع</dt><dd>@WaFormat.Sdg(c.Amounts.ExpectedCash + c.Amounts.CashFloat + c.Amounts.HeldCash + c.Amounts.PendingOfflineCash)</dd>
+                                <dt>الفرق</dt><dd class="@(c.CashDifference < 0 ? "wa-err-text" : c.CashDifference > 0 ? "wa-warn-text" : "")">@(c.CashDifference == 0 ? "لا فرق" : (c.CashDifference < 0 ? "عجز " : "زيادة ") + WaFormat.Sdg(Math.Abs(c.CashDifference)))</dd>
+                                <dt>بنكك</dt><dd>@WaFormat.Sdg(c.Amounts.ExpectedBankak)</dd>
+                                <dt>العمليات</dt><dd>@c.Amounts.SalesCount فاتورة · @c.Amounts.ReturnsCount مرتجع · @c.Amounts.ExpensesCount مصروف</dd>
+                                @if (!string.IsNullOrWhiteSpace(c.ManagerNote)){<dt>ملاحظتك</dt><dd>@c.ManagerNote</dd>}
+                                @if (c.ReturnReason is { Length: > 0 } back){<dt>سبب الإرجاع</dt><dd class="wa-err-text">@back</dd>}
+                            </dl>
+                            @if (c.Status == DailyClosingStatus.Returned)
+                            {
+                                <p class="wa-muted">أعاد المالك الإقفال. أعد العدّ وأرسل إقفالاً جديداً من جهاز الكاشير.</p>
+                            }
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    }
+</div>
+
+@if (composing is { } kind)
+{
+    <dialog class="ux-dialog wa-dialog" aria-labelledby="new-title">
+        <div class="wa-dialog-body wa-stack">
+            <h2 id="new-title" tabindex="-1">طلب جديد</h2>
+            <div class="wa-seg" role="group" aria-label="نوع الطلب">
+                <button type="button" aria-pressed="@(kind == "withdrawal" ? "true" : "false")" @onclick='() => composing = "withdrawal"'>سحب من رصيدي</button>
+                <button type="button" aria-pressed="@(kind == "goods" ? "true" : "false")" @onclick='() => composing = "goods"'>طلب بضاعة</button>
+            </div>
+            @if (kind == "withdrawal")
+            {
+                <p class="wa-muted wa-note">يُخصم من ثلثك بعد موافقة المالك. إذا زاد عن رصيدك يقرر المالك هل يقبله سلفة.</p>
+                <label class="wa-field">المبلغ (ج.س)<DecimalInput TValue="decimal" class="wa-input wa-input-lg" min="0" step="1" @bind-Value="withdrawal.Amount" /></label>
+                <label class="wa-field">السبب<input class="wa-input" @bind="withdrawal.Note" maxlength="1000" placeholder="مثال: مصاريف شخصية" /></label>
+                <label class="wa-check"><input type="checkbox" @bind="withdrawal.PaidFromDrawer" /> آخذه من درج الفرع بعد الموافقة</label>
+            }
+            else
+            {
+                <p class="wa-muted wa-note">يصل الطلب للمالك ويُجهّز منه تحويل إلى فرعك.</p>
+                <label class="wa-field">الصنف
+                    <select class="wa-input" @bind="pickProduct" @bind:after="AddLine">
+                        <option value="">اختر صنفاً…</option>
+                        @foreach (var p in products.Where(p => goods.All(l => l.ProductId != p.ProductId)))
+                        {
+                            <option value="@p.ProductId">@p.ProductName · @p.Sku</option>
+                        }
+                    </select>
+                </label>
+                <div class="wa-req-lines">
+                    @foreach (var line in goods)
+                    {
+                        <div class="wa-req-line">
+                            <span>@(products.FirstOrDefault(p => p.ProductId == line.ProductId)?.ProductName ?? "صنف")</span>
+                            <DecimalInput TValue="decimal" class="wa-input" min="0" step="1" @bind-Value="line.Quantity" aria-label="الكمية" />
+                            <button type="button" class="wa-btn wa-btn-quiet wa-btn-sm" @onclick="() => goods.Remove(line)" aria-label="حذف السطر"><span class="wa-icon" aria-hidden="true">close</span></button>
+                        </div>
+                    }
+                </div>
+                <label class="wa-field">ملاحظة (اختياري)<input class="wa-input" @bind="goodsNote" maxlength="1000" /></label>
+            }
+        </div>
+        <div class="wa-dialog-actions">
+            @if (kind == "withdrawal")
+            {
+                <button type="button" class="wa-btn wa-btn-primary" disabled="@(Busy || withdrawal.Amount <= 0 || withdrawal.Note.Trim().Length < 3)" @onclick="SendWithdrawal">إرسال للمالك</button>
+            }
+            else
+            {
+                <button type="button" class="wa-btn wa-btn-primary" disabled="@(Busy || goods.Count == 0 || goods.Any(l => l.Quantity <= 0))" @onclick="SendGoods">إرسال للمالك</button>
+            }
+            <button type="button" class="wa-btn wa-btn-secondary" data-close-dialog @onclick="() => composing = null">إلغاء</button>
+        </div>
+    </dialog>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "new")] public string? New { get; set; }
+    [SupplyParameterFromQuery(Name = "product")] public Guid? Product { get; set; }
+    [SupplyParameterFromQuery(Name = "open")] public string? OpenKey { get; set; }
+
+    IReadOnlyList<ManagerDesk.Branch> branches = [];
+    ManagerDesk.Branch? branch;
+    List<ManagerDesk.Request>? requests;
+    ManagerDesk.Request? selected;
+    string cancelReason = "";
+
+    string? composing;
+    CreateWithdrawalDto withdrawal = new();
+    List<GoodsRequestLineRequest> goods = [];
+    string goodsNote = "";
+    string pickProduct = "";
+    List<StockMatrixRow> products = [];
+
+    protected override async Task LoadAsync()
+    {
+        branches = await ManagerDesk.BranchesAsync(Api, SessionKey, Lifetime.Token);
+        branch = branches.FirstOrDefault();
+        await Read();
+        selected = requests?.FirstOrDefault(r => r.Key == OpenKey) ?? selected;
+        if (New is "1" or "withdrawal" or "goods" && branch is not null)
+        {
+            await Compose(New == "goods" ? "goods" : "withdrawal");
+            if (Product is { } id && products.Any(p => p.ProductId == id)) goods.Add(new() { ProductId = id, Quantity = 1 });
+        }
+    }
+
+    async Task Read()
+    {
+        if (branch is not { } b) { requests = []; return; }
+        requests = await ManagerDesk.RequestsAsync(Api, SessionKey, b.Id, Lifetime.Token);
+        var keep = selected?.Key;
+        selected = requests.FirstOrDefault(r => r.Key == keep) ?? requests.FirstOrDefault();
+    }
+
+    Task Refresh() => RunAsync(Read);
+    Task Pick(ManagerDesk.Branch b) => RunAsync(async () => { branch = b; selected = null; await Read(); });
+    void Select(ManagerDesk.Request r) { selected = r; cancelReason = ""; Success = null; }
+
+    Task Open(string kind) => RunAsync(() => Compose(kind));
+
+    async Task Compose(string kind)
+    {
+        withdrawal = new() { ClientRequestId = Guid.NewGuid() };
+        goods = [];
+        goodsNote = "";
+        if (products.Count == 0) products = (await ManagerDesk.StockAsync(Api, SessionKey, "all", "", Lifetime.Token)).Rows.Items.ToList();
+        composing = kind;
+    }
+
+    void AddLine()
+    {
+        if (Guid.TryParse(pickProduct, out var id) && goods.All(l => l.ProductId != id)) goods.Add(new() { ProductId = id, Quantity = 1 });
+        pickProduct = "";
+    }
+
+    Task SendWithdrawal() => RunAsync(async () =>
+    {
+        var sent = await Api.PostAsync<WithdrawalDto>(SessionKey, $"api/branches/{branch!.Id}/withdrawals", withdrawal, Lifetime.Token);
+        composing = null;
+        Success = $"أُرسل طلب السحب {sent.Number} للمالك.";
+        selected = ManagerDesk.Of(sent);
+        await Read();
+    });
+
+    Task SendGoods() => RunAsync(async () =>
+    {
+        var request = new CreateGoodsRequestDto { ClientRequestId = Guid.NewGuid(), Note = string.IsNullOrWhiteSpace(goodsNote) ? null : goodsNote.Trim(), Lines = goods };
+        var sent = await Api.PostAsync<GoodsRequestDto>(SessionKey, $"api/branches/{branch!.Id}/goods-requests", request, Lifetime.Token);
+        composing = null;
+        Success = $"أُرسل طلب البضاعة {sent.Number} للمالك.";
+        selected = ManagerDesk.Of(sent);
+        await Read();
+    });
+
+    Task CancelWithdrawal() => RunAsync(async () =>
+    {
+        var w = selected!.Withdrawal!;
+        await Api.PostAsync<WithdrawalDto>(SessionKey, $"api/branches/{branch!.Id}/withdrawals/{w.Id}/cancel", new { }, Lifetime.Token);
+        Success = $"أُلغي طلب السحب {w.Number}.";
+        await Read();
+    });
+
+    Task CancelGoods() => RunAsync(async () =>
+    {
+        var g = selected!.Goods!;
+        await Api.PostAsync<GoodsRequestDto>(SessionKey, $"api/goods-requests/{g.Id}/cancel", new CloseGoodsRequestDto { Reason = cancelReason.Trim() }, Lifetime.Token);
+        Success = $"أُلغي طلب البضاعة {g.Number}.";
+        cancelReason = "";
+        await Read();
+    });
+}

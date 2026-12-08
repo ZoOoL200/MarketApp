@@ -9,6 +9,8 @@ new("branch-monitor","متابعة الفروع","مبيعات اليوم وال
 new("stock","المخزون","أرصدة كل صنف في المخزن المركزي والفروع","Stakeholder,WarehouseOperator"),
 new("price-board","المنتجات والأسعار","سعر الأساس والحد الأدنى والتكلفة والمخزون لكل فرع","FinanceManager"),
 new("supplier-accounts","الموردون","رصيد كل مورّد بعملته وتسجيل الدفعات","FinanceManager"),
+new("my-requests","طلباتي","طلبات السحب والبضاعة والإقفالات المرسلة للمالك","BranchManager"),
+new("branch-stock","مخزون الفرع","كميات الفرع والحد الأدنى والقادم في الطريق","BranchManager"),
 new("products","بطاقات الأصناف","الصور والتصنيفات وحالة المنتجات","Stakeholder,PurchasingManager,WarehouseOperator,BranchManager"),
 new("categories","التصنيفات","تنظيم المنتجات","Stakeholder,PurchasingManager"),
 new("suppliers","بيانات الموردين","بيانات الموردين والاتصال","Stakeholder,PurchasingManager"),

@@ -1,0 +1,132 @@
+@page "/branch-stock"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Sales
+@using MarketApp.Application.DTOs.Stock
+@attribute [Authorize(Roles = "BranchManager")]
+<PageTitle>مخزون الفرع | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>مخزون الفرع</h1>
+            <p>@(branch is null ? "" : "فرع " + branch.Name + " · ")حتى @WaFormat.Clock(loadedAtUtc)</p>
+        </div>
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="Refresh"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+            <a class="wa-btn wa-btn-primary" href="/my-requests?new=goods"><span class="wa-icon" aria-hidden="true">add</span>طلب بضاعة</a>
+        </div>
+    </div>
+
+    @if (branches.Count > 1)
+    {
+        <div class="wa-seg" role="group" aria-label="الفرع">
+            @foreach (var b in branches)
+            {
+                <button type="button" aria-pressed="@(branch?.Id == b.Id ? "true" : "false")" disabled="@Busy" @onclick="() => Pick(b)">فرع @b.Name</button>
+            }
+        </div>
+    }
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+
+    <div class="wa-sales-filters">
+        <label class="wa-search wa-grow">
+            <span class="wa-icon" aria-hidden="true">search</span>
+            <span class="wa-sr">اسم الصنف أو الرمز</span>
+            <input class="wa-input" type="search" placeholder="اسم الصنف أو الرمز…" @bind="search" @bind:event="oninput" maxlength="200" />
+        </label>
+        <div class="wa-seg" role="group" aria-label="الحالة">
+            @foreach (var (key, label) in Filters)
+            {
+                <button type="button" aria-pressed="@(filter == key ? "true" : "false")" @onclick="() => filter = key">@label</button>
+            }
+        </div>
+    </div>
+
+    @if (rows is null)
+    {
+        <div class="wa-card"><div class="wa-card-body wa-muted">جارٍ التحميل…</div></div>
+    }
+    else if (branch is null)
+    {
+        <div class="wa-alert wa-alert-info" role="status"><span class="wa-icon" aria-hidden="true">info</span><span>لم يُسند إليك فرع نشط بعد.</span></div>
+    }
+    else
+    {
+        var shown = Shown.ToList();
+        <div class="wa-table-wrap">
+                <table class="wa-table">
+                    <thead><tr><th>الصنف</th><th class="wa-amount">المتاح</th><th class="wa-amount">الحد الأدنى للسعر</th><th class="wa-amount">قادم</th><th>الحالة</th><th><span class="wa-sr">طلب</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var r in shown)
+                        {
+                            var (label, tone) = State(r.Quantity);
+                            <tr>
+                                <td><div class="wa-strong">@r.Name</div><div class="wa-row-sub wa-code">@r.Sku</div></td>
+                                <td class="wa-amount wa-strong">@WaFormat.Quantity(r.Quantity)</td>
+                                <td class="wa-amount">@(r.Minimum is { } m ? WaFormat.Sdg(m) : "—")</td>
+                                <td class="wa-amount">@(r.Incoming > 0 ? "+ " + WaFormat.Quantity(r.Incoming) : "—")</td>
+                                <td>@if (tone.Length > 0){<span class="wa-pill wa-pill-@tone">@label</span>}else{<span class="wa-muted">@label</span>}</td>
+                                <td>@if (tone.Length > 0){<a class="wa-btn wa-btn-secondary wa-btn-sm" href="/my-requests?new=goods&product=@r.ProductId">اطلب</a>}</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            @if (shown.Count == 0)
+            {
+                <div class="wa-empty">@(rows.Count == 0 ? "لم تصل أصناف إلى الفرع بعد." : "لا أصناف تطابق البحث.")</div>
+            }
+        </div>
+        <p class="wa-muted wa-note">«قادم» = كميات في شحنات في الطريق إلى الفرع. «كمية قليلة» = @WaFormat.Quantity(StockMatrixDto.LowStock) أو أقل، كما في جهاز الكاشير.</p>
+    }
+</div>
+
+@code {
+    public sealed record Row(Guid ProductId, string Name, string Sku, decimal Quantity, decimal? Minimum, decimal Incoming);
+
+    static readonly (string Key, string Label)[] Filters = [("all", "الكل"), ("low", "كمية قليلة"), ("out", "نفدت")];
+
+    IReadOnlyList<ManagerDesk.Branch> branches = [];
+    ManagerDesk.Branch? branch;
+    List<Row>? rows;
+    string filter = "all", search = "";
+    DateTime loadedAtUtc = DateTime.UtcNow;
+
+    IEnumerable<Row> Shown => (rows ?? []).Where(r =>
+        (search.Trim().Length == 0 || r.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || r.Sku.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+        filter switch { "low" => r.Quantity is > 0 and <= StockMatrixDto.LowStock, "out" => r.Quantity <= 0, _ => true });
+
+    static (string Label, string Tone) State(decimal q) => q <= 0 ? ("نفدت", "err") : q <= StockMatrixDto.LowStock ? ("كمية قليلة", "warn") : ("متوفر", "");
+
+    protected override async Task LoadAsync()
+    {
+        branches = await ManagerDesk.BranchesAsync(Api, SessionKey, Lifetime.Token);
+        branch = branches.FirstOrDefault();
+        await Read();
+    }
+
+    Task Refresh() => RunAsync(Read);
+    Task Pick(ManagerDesk.Branch b) => RunAsync(async () => { branch = b; await Read(); });
+
+    async Task Read()
+    {
+        if (branch is not { } b) { rows = []; return; }
+        var matrixTask = ManagerDesk.StockAsync(Api, SessionKey, "all", "", Lifetime.Token);
+        var catalogTask = Api.AllAsync<CatalogProductDto>(SessionKey, $"api/branches/{b.Id}/catalog", Lifetime.Token);
+        await Task.WhenAll(matrixTask, catalogTask);
+        var matrix = await matrixTask;
+        var minimum = (await catalogTask).ToDictionary(p => p.Id, p => p.MinimumSellingPrice);
+        var locations = matrix.Locations.Where(l => l.BranchId == b.Id).Select(l => l.Id).ToHashSet();
+        var incoming = (await ManagerDesk.IncomingAsync(Api, SessionKey, locations, Lifetime.Token))
+            .SelectMany(t => t.Lines).GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+        // Products the branch carries (a balance exists) or that are on their way to it.
+        rows = matrix.Rows.Items
+            .Where(r => r.Quantities.Keys.Any(locations.Contains) || incoming.ContainsKey(r.ProductId))
+            .Select(r => new Row(r.ProductId, r.ProductName, r.Sku, locations.Sum(id => r.Quantities.GetValueOrDefault(id)), minimum.GetValueOrDefault(r.ProductId), incoming.GetValueOrDefault(r.ProductId)))
+            .ToList();
+        loadedAtUtc = DateTime.UtcNow;
+    }
+}
