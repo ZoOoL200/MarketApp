@@ -49,7 +49,7 @@
         </StackPanel>
         <!-- visual right: logo, app name, branch -->
         <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
-          <Image x:Name="LogoMark" Source="Assets/logo-mark.png" Height="24" Margin="0,0,8,0"/>
+          <Image x:Name="LogoMark" Source="{DynamicResource LogoMarkImage}" Height="24" Margin="0,0,8,0"/>
           <TextBlock Text="ود الاستاذ — الكاشير" FontFamily="{StaticResource Head}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center"/>
           <TextBlock Text="{Binding BranchName}" Style="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>

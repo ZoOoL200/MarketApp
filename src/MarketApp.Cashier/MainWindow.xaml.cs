@@ -22,6 +22,7 @@ public partial class MainWindow : Window
         this.shell = shell;
         shell.Dispatcher = new WpfDispatcher(Dispatcher);
         InitializeComponent();
+        SourceInitialized += (_, _) => WorkArea.KeepOffTaskbar(this);
         DataContext = shell;
         ShowTheme();
         shell.Lock.Prepare();
@@ -98,8 +99,6 @@ public partial class MainWindow : Window
     private void ShowTheme()
     {
         ThemeGlyph.Text = App.IsDark ? "" : "";
-        LogoMark.Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(
-            App.IsDark ? "pack://application:,,,/Assets/logo-mark-white.png" : "pack://application:,,,/Assets/logo-mark.png"));
     }
 
     private void ThemeClick(object sender, RoutedEventArgs e) { App.SetTheme(!App.IsDark); ShowTheme(); }
