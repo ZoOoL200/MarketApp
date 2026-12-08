@@ -71,7 +71,7 @@
                                 <td class="wa-amount"><div class="wa-row-main"><span class="wa-strong">@(row.CostUsd is { } c ? WaFormat.Usd(c) : "—")</span>@if (row.CostUsd is { } cu && rate is { } rr){<span class="wa-row-sub">≈ @WaFormat.Sdg(cu * rr.SdgPerUsd)@(row.CostFromCentral ? " · المركزي" : "")</span>}</div></td>
                                 <td class="wa-amount">@(row.BaselineSdg is { } b ? WaFormat.Sdg(b) : "—")</td>
                                 <td class="wa-amount"><div class="wa-row-main"><span class="wa-strong">@(row.MinimumSdg is { } m ? WaFormat.Sdg(m) : "غير مسعّر")</span>@if (row.UpdatedAtUtc is { } u && row.PriceId is not null){<span class="wa-row-sub">آخر تعديل @WaFormat.Date(DateOnly.FromDateTime(WaFormat.Local(u)))</span>}</div></td>
-                                <td class="wa-amount @(margin < 0 ? "wa-err-text wa-strong" : "wa-strong")">@(margin is { } mg ? $"{mg:0}%" : "—")</td>
+                                <td class="wa-amount">@if (MarginUsd(row) is { } mu && rate is { } mr){<div class="wa-row-main"><span class="@(mu < 0 ? "wa-err-text wa-strong" : "wa-strong")">@WaFormat.UsdSigned(mu)</span><span class="wa-row-sub">≈ @WaFormat.Sdg(decimal.Round(mu * mr.SdgPerUsd, 0))@(margin is { } mg ? $" · {mg:0}%" : "")</span></div>}else{<span>—</span>}</td>
                                 <td class="wa-amount">@WaFormat.Quantity(row.BranchStock)<span class="wa-row-sub"> من @WaFormat.Quantity(row.TotalStock)</span></td>
                                 <td><button type="button" class="wa-btn wa-btn-secondary wa-btn-sm" disabled="@(Busy || usdActive != true || rate is null)" @onclick="() => Edit(row)">@(row.PriceId is null ? "تسعير" : "تعديل")</button></td>
                             </tr>
@@ -79,7 +79,7 @@
                     </tbody>
                 </table>
             </div>
-            <p class="wa-muted wa-note">هامش المالك = (سعر الأساس − التكلفة بسعر اليوم) ÷ سعر الأساس. «المركزي» تعني أن الفرع لا يملك الصنف بعد فاستُعملت تكلفة المخزن المركزي.</p>
+            <p class="wa-muted wa-note">هامش المالك = سعر الأساس بالدولار − التكلفة بالدولار، ومقابله بالجنيه بسعر صرف اليوم، والنسبة من سعر الأساس. «المركزي» تعني أن الفرع لا يملك الصنف بعد فاستُعملت تكلفة المخزن المركزي.</p>
         }
     }
 </div>
@@ -121,9 +121,13 @@
 
     private string BranchName => branches.FirstOrDefault(b => b.Id == branchId) is { } b ? "فرع " + b.Name : "";
 
-    // Owner margin per the approved rule (margin = baseline − cost), as a share of the baseline.
+    // Owner margin per the approved rule (margin = baseline − cost), kept in USD like the cost (Ahmed's method, 2026-12-08);
+    // the SDG figure is that USD margin at today's rate, and the percentage is its share of the baseline.
+    private static decimal? MarginUsd(PriceBoardRow row) =>
+        row.CostUsd is { } cost && row.BaselineUsd is { } baseline ? baseline - cost : null;
+
     private decimal? Margin(PriceBoardRow row) =>
-        row.BaselineSdg is > 0 && row.CostUsd is { } cost && rate is { } r ? (row.BaselineSdg.Value - cost * r.SdgPerUsd) / row.BaselineSdg.Value * 100 : null;
+        MarginUsd(row) is { } m && row.BaselineUsd is > 0 ? m / row.BaselineUsd.Value * 100 : null;
 
     private string Local(decimal? usd) => usd is { } v && rate is { } r ? WaFormat.Sdg(decimal.Round(v * r.SdgPerUsd, 0)) : "—";
 

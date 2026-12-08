@@ -90,7 +90,8 @@ public sealed partial class PortalWebTests
         Assert.Contains("3,000 ج.س", html);
         Assert.Contains("$1.10", html);
         Assert.Contains("≈ 2,695 ج.س", html);                 // 1.10 × 2,450
-        Assert.Contains("7%", html);                           // (2,900 − 2,695) ÷ 2,900
+        Assert.Contains("$0.08", html);                        // 1.18 − 1.10 in USD
+        Assert.Contains("≈ 196 ج.س · 7%", html);              // 0.08 × 2,450; 0.08 ÷ 1.18
         Assert.Contains("غير مسعّر", html);
         Assert.Contains("المركزي", html);
         Assert.Contains(">تسعير<", html);
