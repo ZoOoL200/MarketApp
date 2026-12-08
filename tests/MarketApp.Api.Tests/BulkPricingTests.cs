@@ -85,7 +85,7 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Bulk_missing_baseline_and_overflow_block_approval()
     {
-        await ActivateUsd();await using(var db=NewDb()){var price=await db.BranchProductPrices.SingleAsync();price.BaselineUsd=null;price.BaselineUnitPrice=null;await db.SaveChangesAsync();}
+        await ActivateUsd();await using(var db=NewDb()){var price=await db.BranchProductPrices.SingleAsync();price.BaselineUsd=null;price.BaselineUnitPrice=null;price.BaselineRevision=0;await db.SaveChangesAsync();}
         var s=BulkPercent();var p=await BulkPreview(s);Assert.False(p.CanApply);Assert.Contains("الأساس",p.Rows.Single().Issue);
         Assert.Equal(HttpStatusCode.Conflict,(await _client.PostAsJsonAsync(BulkUrl+"/apply",BulkRequest(p,s))).StatusCode);
         p=await BulkPreview(new(){Mode="FixedUsd",Value=1000000000000000m});Assert.False(p.CanApply);Assert.Contains("مليار",p.Rows.Single().Issue);
