@@ -23,7 +23,7 @@ public sealed record CashReceipt(string Number, string Branch, string Seller, Da
                 .Select(g => new ReceiptLine(g.Key.ProductName, g.Key.Sku, g.Sum(l => l.Quantity),
                     g.Key.SellingUnitPrice, g.Sum(l => l.Total))).ToList(), false)
         {
-            OriginalReference = sale.IsOffline && sale.Notes?.StartsWith("مرجع الإيصال المؤقت L-", StringComparison.Ordinal) == true ? sale.Notes : null,
+            OriginalReference = sale.IsOffline && sale.Notes?.StartsWith("مرجع الإيصال المؤقت L-", StringComparison.Ordinal) == true ? sale.Notes["مرجع الإيصال المؤقت ".Length..] : null,
             Method = sale.PaymentMethod, CashSdg = sale.CashAmount, BankakSdg = sale.BankakAmount, BankakReference = sale.BankakReference
         };
 

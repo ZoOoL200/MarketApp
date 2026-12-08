@@ -259,7 +259,7 @@
                 </TextBlock.Style>
               </TextBlock>
             </Button>
-            <Button Margin="6,0,0,0" Content="إلغاء الفاتورة" Click="ClearClick" Focusable="False" IsEnabled="{Binding IsEmpty, Converter={StaticResource Not}}"/>
+            <Button Margin="6,0,0,0" Content="إلغاء الفاتورة" Command="{Binding AskClearCommand}" Focusable="False" IsEnabled="{Binding IsEmpty, Converter={StaticResource Not}}"/>
           </UniformGrid>
           <Button Style="{StaticResource Hero}" Command="{Binding OpenPaymentCommand}" IsEnabled="{Binding CanPay}">
             <DockPanel>

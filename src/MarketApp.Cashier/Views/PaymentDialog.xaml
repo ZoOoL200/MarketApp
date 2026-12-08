@@ -23,15 +23,15 @@
           </Button>
         </UniformGrid>
       </Border>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="470">
+      <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="24,20,24,8">
         <TextBlock Text="الدفع" Style="{StaticResource ScreenTitle}" Margin="0,0,0,14"/>
         <!-- amount due -->
-        <Border Style="{StaticResource Well}" Padding="20,18">
+        <Border Style="{StaticResource Well}" Padding="20,10">
           <DockPanel>
             <TextBlock Text="المطلوب" Style="{StaticResource Muted}" FontSize="16" VerticalAlignment="Center"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-              <TextBlock Text="{Binding TotalText}" Style="{StaticResource BigAmount}" FontSize="36"/>
+              <TextBlock Text="{Binding TotalText}" Style="{StaticResource BigAmount}" FontSize="32"/>
               <TextBlock Text="ج.س" FontSize="18" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Bottom" Margin="8,0,0,8"/>
             </StackPanel>
           </DockPanel>
@@ -56,20 +56,22 @@
         </Border>
 
         <!-- cash: amount received + change -->
-        <StackPanel Visibility="{Binding IsCash, Converter={StaticResource Visible}}" Margin="0,22,0,0">
+        <StackPanel Visibility="{Binding IsCash, Converter={StaticResource Visible}}" Margin="0,16,0,0">
           <TextBlock Text="المبلغ المستلم (اختياري، لحساب الباقي)" Style="{StaticResource Label}" Margin="0,0,0,10"/>
-          <TextBox x:Name="Received" Style="{StaticResource Amount}" Text="{Binding ReceivedText, UpdateSourceTrigger=PropertyChanged}" FontSize="20" MinHeight="56"/>
-          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-            <Button Content="المبلغ بالضبط" Command="{Binding ExactCommand}" Margin="0,0,8,0" Focusable="False"/>
-            <Button Content="{Binding RoundUpText}" Command="{Binding RoundCommand}" Focusable="False" MinWidth="76" Visibility="{Binding HasRoundUp, Converter={StaticResource Visible}}"/>
-          </StackPanel>
-          <Border Background="{DynamicResource OkBgBrush}" CornerRadius="8" Padding="20,16" Margin="0,14,0,0" Visibility="{Binding ChangeText, Converter={StaticResource NotNullVisible}}">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+              <Button Content="المبلغ بالضبط" Command="{Binding ExactCommand}" Margin="0,0,8,0" Focusable="False" MinHeight="52"/>
+              <Button Content="{Binding RoundUpText}" Command="{Binding RoundCommand}" Focusable="False" MinWidth="76" MinHeight="52" Visibility="{Binding HasRoundUp, Converter={StaticResource Visible}}"/>
+            </StackPanel>
+            <TextBox x:Name="Received" Style="{StaticResource Amount}" Text="{Binding ReceivedText, UpdateSourceTrigger=PropertyChanged}" FontSize="20" MinHeight="52"/>
+          </DockPanel>
+          <Border Background="{DynamicResource OkBgBrush}" CornerRadius="8" Padding="18,10" Margin="0,12,0,0" Visibility="{Binding ChangeText, Converter={StaticResource NotNullVisible}}">
             <DockPanel>
               <TextBlock Text="الباقي للعميل" Foreground="{DynamicResource OkFgBrush}" FontSize="16" VerticalAlignment="Center"/>
               <TextBlock Text="{Binding ChangeText, StringFormat={}{0} ج.س}" Foreground="{DynamicResource OkFgBrush}" FontFamily="{StaticResource Head}" FontWeight="Bold" FontSize="24" HorizontalAlignment="Right"/>
             </DockPanel>
           </Border>
-          <Border Background="{DynamicResource ErrorBgBrush}" CornerRadius="8" Padding="20,16" Margin="0,14,0,0" Visibility="{Binding ShortText, Converter={StaticResource NotNullVisible}}">
+          <Border Background="{DynamicResource ErrorBgBrush}" CornerRadius="8" Padding="18,10" Margin="0,12,0,0" Visibility="{Binding ShortText, Converter={StaticResource NotNullVisible}}">
             <DockPanel>
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Style="{StaticResource Icon}" Text="&#xf8b6;" Foreground="{DynamicResource ErrorBrush}" Margin="0,0,8,0"/>
