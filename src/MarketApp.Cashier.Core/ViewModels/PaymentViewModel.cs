@@ -178,7 +178,14 @@ public sealed class ReceiptPreview(CashReceipt r)
     public string Number => r.Number;
     public string When => $"{Fmt.Date(r.SoldAtUtc)} · {Fmt.Time(r.SoldAtUtc)}";
     public string Seller => r.Seller;
-    public string Title => string.Join(" · ", new[] { r.IsCopy ? "نسخة" : "", r.Provisional ? "إيصال مؤقت · بانتظار المزامنة" : "" }.Where(t => t.Length > 0));
+    public string Title => string.Join(" · ", new[] { IsReturn ? "إيصال مرتجع" : "", r.IsCopy ? "نسخة" : "", r.Provisional ? "إيصال مؤقت · بانتظار المزامنة" : "" }.Where(t => t.Length > 0));
+    public bool IsReturn => r.ReturnOf is not null;
+    public string NumberLabel => IsReturn ? "المرتجع" : "الفاتورة";
+    public string SellerLabel => IsReturn ? "المدير" : "البائع";
+    public string TotalLabel => IsReturn ? "المبلغ المردود" : "الإجمالي";
+    public string MethodLabel => IsReturn ? "طريقة الرد" : "الدفع";
+    public string? ReturnOf => r.ReturnOf;
+    public string? Note => r.Note;
     public IEnumerable<ReceiptPreviewLine> Lines => r.Lines.Select(l => new ReceiptPreviewLine(l.Name, $"{Fmt.Money(l.Price)} × {Fmt.Qty(l.Quantity)}", Fmt.Money(l.Total)));
     public string Total => Fmt.Sdg(r.Total);
     public string Method => r.Method is null ? "" : CashReceipt.MethodLabel(r.Method);

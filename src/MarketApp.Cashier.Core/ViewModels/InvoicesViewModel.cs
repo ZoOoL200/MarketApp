@@ -54,7 +54,7 @@ public sealed partial class InvoicesViewModel : ScreenViewModel
         if (ctx.IsOnline)
         {
             var page = await ctx.Api.GetAsync<PagedResult<SaleDto>>($"api/branches/{ctx.Branch.Id}/sales?PageNumber=1&PageSize=100");
-            all.AddRange(page.Items.Select(s => InvoiceRow.FromSale(s, ctx.Branch.Name, s.SoldByUserId == ctx.User!.Id ? ctx.User.Name : "", ctx.UtcNow())));
+            all.AddRange(page.Items.Select(s => InvoiceRow.FromSale(s, ctx.Branch.Name, s.SoldByName.Length > 0 ? s.SoldByName : s.SoldByUserId == ctx.User!.Id ? ctx.User.Name : "", ctx.UtcNow())));
         }
         Apply();
         Selected ??= Rows.FirstOrDefault();

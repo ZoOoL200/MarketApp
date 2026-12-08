@@ -144,6 +144,11 @@ public sealed class SaleFlowTests : IDisposable
         Assert.Equal((1, 0, null), (sent, held, error));
         Assert.Equal(0, shell.PendingSales);
         Assert.Single(api.SyncedSales);
+
+        await shell.Sync.ActivateAsync();                     // the day's list shows the branch number now
+        var row = Assert.Single(shell.Sync.Rows);
+        Assert.Equal("INV-24-00412", row.Reference);
+        Assert.False(row.Waiting);
     }
 
     [Fact]
@@ -230,7 +235,7 @@ public sealed class SaleFlowTests : IDisposable
                 _ when path.EndsWith("/catalog/stock") => Page(new { productId = Charger, inventoryLocationId = Store, quantity = 10m }),
                 _ when path.EndsWith("/catalog") => Page(new { id = Charger, name = "شاحن USB مزدوج", sku = "CH-USB-2P", minimumSellingPrice = 3000m, priceRevision = 1, photos = Array.Empty<object>() }),
                 _ when path.EndsWith("/registers/heartbeat") => new RegisterHeartbeatResultDto(clock(), 24, clock().AddHours(24)),
-                _ when path.EndsWith("/sales/sync") => Record(SyncedSales, body),
+                _ when path.EndsWith("/sales/sync") => Sale(Record(SyncedSales, body).GetProperty("sale")),
                 _ when path.EndsWith("/sales") && request.Method == HttpMethod.Post => Sale(Record(PostedSales, body)),
                 "api/auth/logout" => new { },
                 _ => Page()

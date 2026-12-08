@@ -10,8 +10,10 @@ public enum OperationKind { Sale, Return, Expense, Withdrawal, Closing, Receipt 
 public sealed record Operation(OperationKind Kind, string Reference, decimal? Amount, DateTime AtUtc, bool Queued);
 
 /// <summary>Connection, last sync and price refresh, today's operations, and "sync now" (F12).</summary>
-public sealed partial class SyncViewModel(ShellViewModel shell) : ScreenViewModel(shell)
+public sealed partial class SyncViewModel : ScreenViewModel
 {
+    public SyncViewModel(ShellViewModel shell) : base(shell) => shell.Context.SaleSynced += Renumber;
+
     public override Screen Key => Screen.Sync;
     public override string Title => "المزامنة";
     public override string Glyph => Glyphs.Sync;
@@ -42,6 +44,20 @@ public sealed partial class SyncViewModel(ShellViewModel shell) : ScreenViewMode
             items.Add(operation);
             Directory.CreateDirectory(Path.GetDirectoryName(JournalFile)!);
             File.WriteAllBytes(JournalFile, JsonSerializer.SerializeToUtf8Bytes(items));
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    // An offline sale keeps its local L- reference until it syncs; then show the branch number.
+    private void Renumber(string local, string number)
+    {
+        try
+        {
+            var items = Load();
+            if (!items.Any(o => o.Reference == local)) return;
+            File.WriteAllBytes(JournalFile, JsonSerializer.SerializeToUtf8Bytes(
+                items.Select(o => o.Reference == local ? o with { Reference = number, Queued = false } : o).ToList()));
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
