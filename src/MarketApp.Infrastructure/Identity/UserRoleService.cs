@@ -61,6 +61,56 @@ public sealed class UserRoleService : IUserRoleService
             cancellationToken: cancellationToken);
     }
 
+    public async Task<UserDetailsDto> SetStakeholderSystemAdminAsync(
+        Guid userId,
+        Guid actorId,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty || actorId == Guid.Empty)
+            throw new RequestException(400, "A valid target user and acting user are required.");
+        if (userId == actorId)
+            throw new RequestException(400, "You cannot change your own roles through this endpoint.");
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+        var actor = await _context.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == actorId, cancellationToken);
+        if (actor is null || !actor.IsActive || !await _userManager.IsInRoleAsync(actor, AppRoles.SystemAdmin))
+            throw new RequestException(403, $"An active {AppRoles.SystemAdmin} account is required.");
+
+        var target = await _context.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken)
+            ?? throw new RequestException(404, "User not found.");
+        var currentRoles = (await _userManager.GetRolesAsync(target)).ToArray();
+        if (!currentRoles.Contains(AppRoles.Stakeholder) ||
+            !currentRoles.All(role => role == AppRoles.Stakeholder || role == AppRoles.SystemAdmin || IsStaffRole(role)))
+            throw new RequestException(400, "Only an owner (Stakeholder) account can be given SystemAdmin here.");
+        if (!await _roleManager.RoleExistsAsync(AppRoles.SystemAdmin))
+            throw new RequestException(409, $"The role '{AppRoles.SystemAdmin}' has not been initialized.");
+
+        // The actor is another active SystemAdmin, so removing it here never leaves the system without one.
+        var has = currentRoles.Contains(AppRoles.SystemAdmin);
+        if (has != enabled)
+        {
+            EnsureSuccess(enabled
+                    ? await _userManager.AddToRoleAsync(target, AppRoles.SystemAdmin)
+                    : await _userManager.RemoveFromRoleAsync(target, AppRoles.SystemAdmin),
+                enabled ? "Assigning SystemAdmin" : "Removing SystemAdmin");
+            EnsureSuccess(await _userManager.UpdateSecurityStampAsync(target), "Updating the security stamp");
+            var now = DateTime.UtcNow;
+            await _context.AuthSessions
+                .Where(session => session.UserId == userId && session.RevokedAtUtc == null)
+                .ExecuteUpdateAsync(updates => updates.SetProperty(session => session.RevokedAtUtc, now), cancellationToken);
+        }
+
+        var updatedUser = await _userManagementService.GetByIdAsync(userId, cancellationToken)
+            ?? throw new RequestException(404, "User not found.");
+        await transaction.CommitAsync(cancellationToken);
+        if (has != enabled)
+            _logger.LogInformation("SystemAdmin {Change} on owner account. ActorId: {ActorId}; TargetUserId: {TargetUserId}.",
+                enabled ? "granted" : "removed", actorId, userId);
+        return updatedUser;
+    }
+
     private async Task<UserDetailsDto> SetOperationalRolesAsync(
         Guid userId,
         Guid actorId,
@@ -131,6 +181,7 @@ public sealed class UserRoleService : IUserRoleService
                 currentRoles.Contains(AppRoles.Stakeholder) &&
                 currentRoles.All(role =>
                     role == AppRoles.Stakeholder ||
+                    role == AppRoles.SystemAdmin ||
                     IsStaffRole(role));
 
             if (!validStakeholder)

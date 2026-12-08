@@ -15,4 +15,11 @@ public interface IUserRoleService
         Guid actorId,
         UpdateOperationalRolesDto request,
         CancellationToken cancellationToken = default);
+
+    // Grants or removes SystemAdmin on an owner (Stakeholder) account. Another active SystemAdmin acts.
+    Task<UserDetailsDto> SetStakeholderSystemAdminAsync(
+        Guid userId,
+        Guid actorId,
+        bool enabled,
+        CancellationToken cancellationToken = default);
 }
