@@ -58,6 +58,7 @@ public static class PurchaseInvoiceDisplay
     {
         "Draft" => "مسودة",
         "Posted" => "مرحّلة بانتظار الاستلام",
+        "PartiallyReceived" => "مستلمة جزئياً · بانتظار الناقص",
         "Received" => "مستلمة",
         _ => "حالة غير معروفة"
     };
@@ -66,6 +67,7 @@ public static class PurchaseInvoiceDisplay
     {
         "Draft" => "purchase-status-draft",
         "Posted" => "purchase-status-posted",
+        "PartiallyReceived" => "purchase-status-posted",
         "Received" => "purchase-status-posted",
         _ => "purchase-status-unknown"
     };

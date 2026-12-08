@@ -10,7 +10,7 @@ public static class NotificationRouting
  public static bool NeedsDelivery(AuditEvent a) => a.EntityType is not
      ("PurchaseCurrencySnapshot" or "PurchaseInvoiceLine" or "StockTransferLine" or
       "SalesInvoiceLine" or "SalesReturnLine" or "StockBalance" or "StockMovement" or "ApplicationUserBranch" or
-      "GoodsRequestLine" or "PurchaseCorrectionLine");
+      "GoodsRequestLine" or "PurchaseCorrectionLine" or "PurchaseReceipt" or "PurchaseReceiptLine");
  public static string Link(AuditEvent a)=>a.EntityType switch{"BulkPriceChange"=>"/bulk-pricing/"+a.EntityId,"PurchaseCurrencySnapshot" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"PurchaseInvoice" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"StockTransfer" when Guid.TryParse(a.EntityId,out _)=>"/stock-transfers/"+a.EntityId,"PriceProtection"=>"/pricing","UsdPricingActivation"=>"/usd-pricing","ExchangeRate"=>"/exchange-rates","ManagerLedgerEntry"=>"/manager-ledger","BranchExpense"=>"/branch-expenses","StakeholderExpense"=>"/stakeholder-expenses","BranchProductPrice"=>"/pricing",
   "DailyClosing"=>"/daily-closings","WithdrawalRequest"=>"/withdrawals","GoodsRequest"=>"/goods-requests","PendingOfflineSale"=>"/pending-sales",_=>"/notifications"};
  private static bool Assigned(AuditEvent a,string key)
@@ -48,7 +48,8 @@ public static class NotificationRouting
   StockTransferStatus.Draft=>"طلب تحويل جديد",StockTransferStatus.Cancelled=>"أُلغيت مسودة التحويل",_=>"تحديث تحويل مخزون"} :
   a.EntityType=="PurchaseInvoice" && a.Action=="Added" ? "فاتورة مشتريات جديدة بانتظار موافقة المالية" :
   a.EntityType=="PurchaseInvoice" && ReviewDecision(a) is bool approved ? (approved ? "اعتمدت المالية فاتورة المشتريات · رحّلها إلى المخزن المركزي" : "أعادت المالية فاتورة المشتريات للتصحيح") :
-  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted?"فاتورة مشتريات مُرحّلة بانتظار الاستلام":$"{Label(a.EntityType)} — {ActionLabel(a.Action)}");
+  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted?"فاتورة مشتريات مُرحّلة بانتظار الاستلام":
+  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.PartiallyReceived?"استلام مشتريات ناقص · راجع المورّد":$"{Label(a.EntityType)} — {ActionLabel(a.Action)}");
  private static bool? ReviewDecision(AuditEvent a)
  {
      using var doc=JsonDocument.Parse(a.ChangesJson);
@@ -105,6 +106,8 @@ public static class NotificationRouting
              if(StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted &&
                 await db.PurchaseInvoices.AnyAsync(i=>i.Id==invoiceId && i.InventoryLocation.BranchId==null,ct))
                  routes[AppRoles.WarehouseOperator]=branchLink;
+             // A short delivery: purchasing follows it up with the supplier and finance closes it if the supplier confirms.
+             if(StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.PartiallyReceived){ routes[AppRoles.PurchasingManager]=branchLink; Finance(branchLink); }
              break;
          case "BranchRequest":
              if(a.Action=="Added") Finance("/branch-requests");

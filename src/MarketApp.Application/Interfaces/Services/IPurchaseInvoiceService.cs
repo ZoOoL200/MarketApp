@@ -19,7 +19,12 @@ public interface IPurchaseInvoiceService
         Guid id,
         CancellationToken cancellationToken = default);
 
-    Task<PurchaseInvoiceResult> ReceiveAsync(Guid id, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<PurchaseInvoiceResult> ReceiveAsync(Guid id, Guid actorUserId, CancellationToken cancellationToken = default)
+        => ReceiveAsync(id, actorUserId, null, cancellationToken);
+
+    Task<PurchaseInvoiceResult> ReceiveAsync(Guid id, Guid actorUserId, ReceivePurchaseInvoiceDto? request, CancellationToken cancellationToken = default);
+
+    Task<PurchaseInvoiceResult> CloseShortageAsync(Guid id, Guid actorUserId, ClosePurchaseShortageDto request, CancellationToken cancellationToken = default);
 
     Task<PurchaseInvoiceResult> PostAsync(
         Guid id,

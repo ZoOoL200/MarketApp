@@ -22,6 +22,10 @@
     {
         <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
     }
+    @if (Success is not null)
+    {
+        <div class="wa-alert wa-alert-ok" role="status"><span class="wa-icon" aria-hidden="true">check_circle</span><span>@Success</span></div>
+    }
 
     <form class="wa-sales-filters" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
         <label class="wa-search wa-grow">
@@ -85,7 +89,7 @@
                                 {
                                     <div>
                                         <span>@(line.ProductName ?? "صنف")</span>
-                                        <span class="wa-num">@WaFormat.Quantity(line.Quantity)</span>
+                                        <span class="wa-row-main wa-num"><span>@WaFormat.Quantity(line.Quantity)</span>@if (line.ReceivedQuantity != line.Quantity && s.Status is "PartiallyReceived" or "Received"){<small class="wa-row-sub">استُلم @WaFormat.Quantity(line.ReceivedQuantity)@(line.OutstandingQuantity > 0 ? " · ناقص " + WaFormat.Quantity(line.OutstandingQuantity) : "")@(line.ShortageClosedQuantity > 0 ? " · أُغلق " + WaFormat.Quantity(line.ShortageClosedQuantity) : "")</small>}</span>
                                         <span class="wa-num">@(line.UnitCost is { } u ? Money(u, s.Currency) : "—")</span>
                                         <span class="wa-num">@(line.LineAmountUsd is { } lu ? WaFormat.Usd(lu) : "—")</span>
                                     </div>
@@ -95,6 +99,21 @@
                                     <div class="wa-lines-total"><span>الإجمالي</span><span>@Money(total, s.Currency)@(s.TotalUsd is { } tu && s.Currency != "USD" ? " · ≈ " + WaFormat.Usd(tu) : "")</span></div>
                                 }
                             </div>
+                            @if (s.Status == "PartiallyReceived")
+                            {
+                                var missing = s.Lines.Sum(l => l.OutstandingQuantity);
+                                <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">pending_actions</span><span>وصل جزء من البضاعة فقط: ناقص @WaFormat.Quantity(missing) وحدة. رصيد المورّد يحسب المستلم فقط. إذا أرسل المورّد الناقص يستلمه المخزن على هذه الفاتورة، وإذا أكّد أنه لن يرسله تغلقه المالية فتُخفض الفاتورة.</span></div>
+                                <AuthorizeView Roles="FinanceManager">
+                                    <div class="wa-field">
+                                        <label class="wa-label" for="pi-shortage">ما أكّده المورّد عن النقص</label>
+                                        <textarea id="pi-shortage" class="wa-input" rows="2" maxlength="1000" placeholder="مثال: أكّد المورّد عدم توفر الكمية الناقصة" @bind="shortageReason" @bind:event="oninput"></textarea>
+                                    </div>
+                                    <ConfirmButton Class="wa-btn wa-btn-danger" Disabled="@(Busy || shortageReason.Trim().Length < 3)" Title="إغلاق النقص"
+                                                   Message="@($"إغلاق نقص {WaFormat.Quantity(missing)} وحدة في {s.Number}؟ تُخفض الفاتورة إلى ما استُلم، ولا يمكن استلام الناقص عليها بعد ذلك.")"
+                                                   AcceptLabel="إغلاق النقص" OnConfirmed="() => CloseShortage(s)"><span class="wa-icon" aria-hidden="true">block</span>إغلاق النقص بعد تأكيد المورّد</ConfirmButton>
+                                </AuthorizeView>
+                            }
+                            @if (s.ShortageClosedAtUtc is { } closedAt){<p class="wa-ap-note">أُغلق النقص @WaFormat.When(closedAt): @s.ShortageCloseReason</p>}
                             @if (!string.IsNullOrWhiteSpace(s.FinanceReviewReason)){<p class="wa-ap-note">ملاحظة المالية: @s.FinanceReviewReason</p>}
                             @if (!string.IsNullOrWhiteSpace(s.Notes)){<p class="wa-muted">@s.Notes</p>}
                         </div>
@@ -115,10 +134,10 @@
 
 @code {
     private const int PageSize = 25;
-    private static readonly (string Key, string Label)[] Filters = [("", "الكل"), ("Draft", "مسودات"), ("Posted", "بانتظار الاستلام"), ("Received", "مستلمة")];
+    private static readonly (string Key, string Label)[] Filters = [("", "الكل"), ("Draft", "مسودات"), ("Posted", "بانتظار الاستلام"), ("PartiallyReceived", "ناقصة"), ("Received", "مستلمة")];
     private PagedResult<PurchaseInvoiceDto>? invoices;
     private PurchaseInvoiceDto? selected;
-    private string search = "", status = "";
+    private string search = "", status = "", shortageReason = "";
     private int pageNumber = 1;
 
     public static string CurrencyName(string code) => code switch { "USD" => "دولار", "EGP" => "جنيه مصري", "CNY" => "يوان", _ => code };
@@ -138,6 +157,8 @@
         "Draft" when i.FinanceApproved == false => ("أعادتها المالية", "err"),
         "Draft" => ("بانتظار اعتماد المالية", "warn"),
         "Posted" => ("بانتظار الاستلام في المخزن", "info"),
+        "PartiallyReceived" => ("استلام ناقص · بانتظار المورّد", "err"),
+        "Received" when i.ShortageClosedAtUtc is not null => ("استُلمت · أُغلق النقص", "ok"),
         "Received" => ("استُلمت", "ok"),
         _ => (i.Status, "")
     };
@@ -152,6 +173,15 @@
     }
 
     private Task Refresh() => RunAsync(Read);
+
+    private Task CloseShortage(PurchaseInvoiceDto invoice) => RunAsync(async () =>
+    {
+        await Api.PostAsync<PurchaseInvoiceDto>(SessionKey, $"api/purchase-invoices/{invoice.Id}/close-shortage",
+            new ClosePurchaseShortageDto(shortageReason.Trim()), Lifetime.Token);
+        Success = $"أُغلق نقص {invoice.Number} وخُفضت الفاتورة إلى ما استُلم.";
+        shortageReason = "";
+        await Read();
+    });
     private Task QueueSearch() => ScheduleSearch(Search);
     private Task SubmitSearch() => SearchNow(Search);
     private Task Search() => RunAsync(async () => { pageNumber = 1; await Read(); });

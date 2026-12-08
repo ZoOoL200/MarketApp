@@ -11,6 +11,10 @@ public record PurchaseInvoiceLineDto(
     // UnitCost and LineAmount are in the invoice currency; these are their USD equivalents.
     public decimal? UnitCostUsd { get; init; }
     public decimal? LineAmountUsd { get; init; }
+    // Quantity is what was ordered. LineAmount counts it less any shortage finance closed.
+    public decimal ReceivedQuantity { get; init; }
+    public decimal ShortageClosedQuantity { get; init; }
+    public decimal OutstandingQuantity { get; init; }
     public string? ProductName { get; init; }
 
     public string? ProductSku { get; init; }
@@ -38,6 +42,8 @@ public record PurchaseInvoiceDto(
     public DateTime? ReceivedAtUtc { get; init; }
     public Guid? ReceivedByUserId { get; init; }
     public string? SupplierName { get; init; }
+    public DateTime? ShortageClosedAtUtc { get; init; }
+    public string? ShortageCloseReason { get; init; }
 
     public string? InventoryLocationName { get; init; }
 }

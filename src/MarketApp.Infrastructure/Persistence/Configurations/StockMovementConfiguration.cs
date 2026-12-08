@@ -49,10 +49,11 @@ public class StockMovementConfiguration
         builder.Property(m => m.OccurredAtUtc)
             .HasColumnType("timestamp with time zone");
 
+        // A line may arrive in several deliveries when the supplier sends a shortage later (2026-12-08),
+        // so this is no longer unique; PurchaseReceipts.ClientReceiptId guards against a repeated receipt.
         builder.HasIndex(m => m.PurchaseInvoiceLineId)
-            .IsUnique()
             .HasFilter("\"PurchaseInvoiceLineId\" IS NOT NULL")
-            .HasDatabaseName("UX_StockMovements_PurchaseInvoiceLine");
+            .HasDatabaseName("IX_StockMovements_PurchaseInvoiceLine");
 
         builder.HasIndex(m => new
         {

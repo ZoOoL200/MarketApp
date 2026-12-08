@@ -28,6 +28,7 @@ public interface IUnitOfWork
     IGeneralRepository<StockBalance> StockBalances { get; }
     IGeneralRepository<PurchaseInvoice> PurchaseInvoices { get; }
     IGeneralRepository<StockMovement> StockMovements { get; }
+    IGeneralRepository<PurchaseReceipt> PurchaseReceipts { get; }
     IGeneralRepository<StockTransfer> StockTransfers { get; }
     IGeneralRepository<BranchProductPrice> BranchProductPrices { get; }
     IGeneralRepository<BranchProductPriceHistory>BranchProductPriceHistories { get; }
