@@ -44,6 +44,8 @@ public static class AuditLabels
             "PasswordReset" => "كلمة مرور مؤقتة من المسؤول",
             "PasswordChanged" => "غيّر كلمة مروره",
             "LoginFailed" => "محاولة دخول فاشلة",
+            "ClosingOverdue" => "فرع لم يقفل يومه",
+            "RegisterOffline" => "كاشير الفرع غير متصل منذ أكثر من يوم",
             _ => $"{action} · {noun}"
         };
     }
