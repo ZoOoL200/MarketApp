@@ -162,3 +162,7 @@ a.wa-row:hover { background: var(--wa-table-head); }
 .wa-req-line { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
 .wa-check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .wa-check input { width: 18px; height: 18px; accent-color: var(--wa-brand); }
+.wa-input.wa-input-sm { height: 34px; padding: 4px 10px; font-size: 14px; }
+.wa-lines-4 .wa-input-sm { width: 100%; }
+.wa-lines-receive > div { grid-template-columns: minmax(0, 1fr) 80px 110px 96px; align-items: center; }
+.wa-self-start { align-self: flex-start; width: auto; }

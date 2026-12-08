@@ -11,6 +11,7 @@ new("price-board","المنتجات والأسعار","سعر الأساس وا�
 new("supplier-accounts","الموردون","رصيد كل مورّد بعملته وتسجيل الدفعات","FinanceManager"),
 new("my-requests","طلباتي","طلبات السحب والبضاعة والإقفالات المرسلة للمالك","BranchManager"),
 new("branch-stock","مخزون الفرع","كميات الفرع والحد الأدنى والقادم في الطريق","BranchManager"),
+new("purchase-receiving","استلام المشتريات","عدّ كميات فواتير الشراء وتأكيد استلامها","WarehouseOperator"),
 new("products","بطاقات الأصناف","الصور والتصنيفات وحالة المنتجات","Stakeholder,PurchasingManager,WarehouseOperator,BranchManager"),
 new("categories","التصنيفات","تنظيم المنتجات","Stakeholder,PurchasingManager"),
 new("suppliers","بيانات الموردين","بيانات الموردين والاتصال","Stakeholder,PurchasingManager"),

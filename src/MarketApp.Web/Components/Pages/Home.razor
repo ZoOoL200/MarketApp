@@ -12,6 +12,10 @@
         {
             <ManagerDashboard @rendermode="new InteractiveServerRenderMode(prerender: false)" />
         }
+        else if (AdminNavigation.For(auth.User).Key == "keeper")
+        {
+            <KeeperDashboard @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+        }
         else
         {
         <section class="workspace-welcome">

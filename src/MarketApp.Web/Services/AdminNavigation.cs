@@ -65,7 +65,7 @@ public static class AdminNavigation
                 new("الإعدادات", [Rate])]);
         if (user.IsInRole(AppRoles.WarehouseOperator))
             return new("keeper", "أمين المخزن", [
-                new("المخزن المركزي", [Dash, Stock, Transfers, new("purchase-invoices", "استلام المشتريات", "move_to_inbox", "الاستلام")])]);
+                new("المخزن المركزي", [Dash, Stock, Transfers, new("purchase-receiving", "استلام المشتريات", "move_to_inbox", "الاستلام")])]);
         if (user.IsInRole(AppRoles.PurchasingManager))
             return new("purchasing", "مدير المشتريات", [new("المشتريات", [Dash, PurchaseInvoices, Suppliers, Stock])]);
         if (user.IsInRole(AppRoles.SystemAuditor))
@@ -109,6 +109,7 @@ public static class AdminNavigation
         "price-board" => "sell",
         "supplier-accounts" => "handshake",
         "my-requests" => "assignment",
+        "purchase-receiving" => "move_to_inbox",
         "branch-stock" => "inventory_2",
         "stock-movements" => "swap_vert",
         "pricing" => "price_change",

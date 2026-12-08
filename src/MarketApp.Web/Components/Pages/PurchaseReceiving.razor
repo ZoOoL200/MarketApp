@@ -1,0 +1,164 @@
+@page "/purchase-receiving"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Purchases
+@attribute [Authorize(Roles = "WarehouseOperator")]
+<PageTitle>استلام المشتريات | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>استلام المشتريات</h1>
+            <p>فواتير شراء رحّلتها المالية · عُدّ الكميات وأكّد الاستلام</p>
+        </div>
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="Refresh"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+        </div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (Success is not null)
+    {
+        <div class="wa-alert wa-alert-ok" role="status"><span class="wa-icon" aria-hidden="true">check_circle</span><span>@Success</span></div>
+    }
+
+    @if (invoices is null)
+    {
+        <div class="wa-card"><div class="wa-card-body wa-muted">جارٍ التحميل…</div></div>
+    }
+    else if (invoices.Count == 0)
+    {
+        <div class="wa-card"><div class="wa-empty"><span class="wa-icon" aria-hidden="true">move_to_inbox</span><p>لا فواتير شراء بانتظار الاستلام.</p></div></div>
+    }
+    else
+    {
+        <div class="wa-ap-grid">
+            <section class="wa-card wa-ap-list" aria-label="الفواتير">
+                @foreach (var i in invoices)
+                {
+                    <button type="button" class="wa-ap-row @(selected?.Id == i.Id ? "is-selected" : "")" aria-pressed="@(selected?.Id == i.Id ? "true" : "false")" @onclick="() => Select(i)">
+                        <span class="wa-ap-row-main">
+                            <span class="wa-ap-row-title"><bdi class="wa-code">@i.Number</bdi></span>
+                            <span class="wa-row-sub">@(i.SupplierName ?? "مورّد") · @i.InvoiceDate.ToString("dd/MM") · @WaFormat.Items(i.Lines.Count) · @WaFormat.Quantity(i.Lines.Sum(l => l.Quantity)) وحدة</span>
+                        </span>
+                        <span class="wa-pill @(i.Status == "Posted" ? "wa-pill-warn" : "wa-pill-ok")">@(i.Status == "Posted" ? "بانتظار الاستلام" : "استُلمت")</span>
+                    </button>
+                }
+            </section>
+
+            @if (selected is { } s)
+            {
+                var pending = s.Status == "Posted";
+                <section class="wa-card wa-ap-detail" aria-labelledby="rc-title">
+                    <div class="wa-ap-detail-head">
+                        <div>
+                            <h2 id="rc-title"><bdi class="wa-code">@s.Number</bdi></h2>
+                            <span class="wa-row-sub">@(s.SupplierName ?? "مورّد")@(s.InventoryLocationName is { } loc ? " · " + loc : "")</span>
+                        </div>
+                        @if (pending)
+                        {
+                            <button type="button" class="wa-btn wa-btn-secondary wa-btn-sm wa-self-start" disabled="@Busy" @onclick="FillEmpty"><span class="wa-icon" aria-hidden="true">done_all</span>املأ الفارغ بالمطلوب</button>
+                        }
+                        else
+                        {
+                            <span class="wa-pill wa-pill-ok">استُلمت@(s.ReceivedAtUtc is { } at ? " · " + WaFormat.When(at) : "")</span>
+                        }
+                    </div>
+                    <div class="wa-ap-detail-body wa-stack">
+                        <div class="wa-lines wa-lines-4 wa-lines-receive">
+                            <div class="wa-lines-head"><span>الصنف</span><span>المطلوب</span><span>@(pending ? "المستلَم" : "")</span><span>@(pending ? "الفرق" : "")</span></div>
+                            @foreach (var count in counts)
+                            {
+                                var line = count.Line;
+                                var diff = count.Difference;
+                                <div>
+                                    <span class="wa-row-main"><span>@(line.ProductName ?? "صنف")</span>@if (line.ProductSku is { } sku){<small class="wa-row-sub wa-code">@sku</small>}</span>
+                                    <span class="wa-num">@WaFormat.Quantity(line.Quantity)</span>
+                                    @if (pending)
+                                    {
+                                        <span><DecimalInput TValue="decimal?" class="wa-input wa-input-sm" min="0" step="1" placeholder="عُدّ" @bind-Value="count.Value" aria-label="@($"الكمية المستلمة من {line.ProductName}")" /></span>
+                                        <span class="@(diff is null ? "wa-muted" : diff == 0 ? "wa-ok-text" : "wa-err-text")">@(diff is null ? "لم يُعدّ" : diff == 0 ? "مطابق" : (diff < 0 ? "ناقص " : "زائد ") + WaFormat.Quantity(Math.Abs(diff.Value)))</span>
+                                    }
+                                    else
+                                    {
+                                        <span></span><span></span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                        <p class="wa-muted wa-note">لا تظهر الأسعار أو التكلفة في هذه الشاشة.</p>
+                        @if (pending)
+                        {
+                            @if (Mismatch)
+                            {
+                                <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>الكمية المعدودة لا تطابق الفاتورة. الاستلام بفرق غير متاح بعد: لا تؤكد، وأبلغ المالك ليراجع الفاتورة مع المورّد.</span></div>
+                            }
+                            else if (!AllCounted)
+                            {
+                                <p class="wa-note"><span class="wa-icon" aria-hidden="true">info</span> اكتب الكمية المستلمة لكل صنف</p>
+                            }
+                            <ConfirmButton Class="wa-btn wa-btn-primary wa-btn-lg wa-btn-block" Disabled="@(Busy || !AllCounted || Mismatch)" Title="تأكيد الاستلام"
+                                           Message="@($"تأكيد استلام {s.Number} كاملة؟ تدخل الكميات المخزن ولا يمكن التراجع.")" AcceptLabel="تأكيد الاستلام" OnConfirmed="Receive">تأكيد الاستلام</ConfirmButton>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    List<PurchaseInvoiceDto>? invoices;
+    PurchaseInvoiceDto? selected;
+    List<Count> counts = [];
+
+    sealed class Count(PurchaseInvoiceLineDto line)
+    {
+        public PurchaseInvoiceLineDto Line { get; } = line;
+        public decimal? Value { get; set; }
+        public decimal? Difference => Value is { } c ? c - Line.Quantity : null;
+    }
+
+    bool AllCounted => counts.Count > 0 && counts.All(c => c.Value is not null);
+    bool Mismatch => counts.Any(c => c.Difference is { } d && d != 0);
+
+    protected override Task LoadAsync() => Read();
+
+    async Task Read()
+    {
+        var waiting = Api.GetAsync<PagedResult<PurchaseInvoiceDto>>(SessionKey, "api/purchase-invoices?PageNumber=1&PageSize=50&Status=Posted", Lifetime.Token);
+        var received = Api.GetAsync<PagedResult<PurchaseInvoiceDto>>(SessionKey, "api/purchase-invoices?PageNumber=1&PageSize=10&Status=Received", Lifetime.Token);
+        await Task.WhenAll(waiting, received);
+        invoices = (await waiting).Items.OrderBy(i => i.InvoiceDate).Concat((await received).Items.OrderByDescending(i => i.ReceivedAtUtc)).ToList();
+        var keep = selected?.Id;
+        Select(invoices.FirstOrDefault(i => i.Id == keep) ?? invoices.FirstOrDefault());
+    }
+
+    void Select(PurchaseInvoiceDto? invoice)
+    {
+        if (invoice?.Id != selected?.Id || counts.Count == 0)
+            counts = invoice?.Lines.OrderBy(l => l.LineNumber).Select(l => new Count(l)).ToList() ?? [];
+        selected = invoice;
+    }
+
+    void FillEmpty()
+    {
+        if (selected is null) return;
+        foreach (var c in counts.Where(c => c.Value is null)) c.Value = c.Line.Quantity;
+    }
+
+    Task Refresh() => RunAsync(Read);
+
+    Task Receive() => RunAsync(async () =>
+    {
+        var target = selected!;
+        await Api.PostAsync<PurchaseInvoiceDto>(SessionKey, $"api/purchase-invoices/{target.Id}/receive", new { }, Lifetime.Token);
+        Success = $"استُلمت {target.Number} ودخلت كمياتها المخزن.";
+        counts.Clear();
+        await Read();
+    });
+}
