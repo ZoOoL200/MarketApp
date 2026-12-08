@@ -5,6 +5,8 @@ using MarketApp.Application.Common;
 using MarketApp.Application.DTOs.Sales;
 using MarketApp.Domain.Enums;
 
+using MarketApp.Cashier.Core.Sales;
+
 namespace MarketApp.Cashier.Core.ViewModels;
 
 /// <summary>
@@ -125,7 +127,11 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
             { SalesInvoiceLineId = l.LineId, Quantity = l.Quantity!.Value, Restock = !IsDefective }).ToList()
         });
         Shell.Sync.Record(new Operation(OperationKind.Return, result.Number, Refund, ctx.UtcNow(), false));
-        Shell.ShowToast($"سُجّل المرتجع {result.Number}");
+        var receipt = CashReceipt.ForReturn(result, Sale, ctx.Branch.Name, ctx.User!.Name);
+        string pay = result.RefundMethod == PaymentMethod.Bankak ? "عبر بنكك" : "نقداً من الدرج";
+        string done = $"سُجّل المرتجع {result.Number} · يُرد {Fmt.Sdg(result.Refund)} للعميل {pay}";
+        Shell.ShowToast(Shell.Printer.TryPrint(receipt, out var printError) ? done : $"{done}. لم يُطبع الإيصال: {printError}",
+            warning: printError is not null);
         if (!IsDefective) try { await ctx.RefreshCatalogAsync(); } catch (HttpRequestException) { }
         Sale = null; Lines.Clear(); InvoiceNumber = ""; Note = ""; SetCondition(null); Recalc();
     }

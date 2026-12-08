@@ -158,9 +158,10 @@ public sealed class CashierContext : IDisposable
         {
             try
             {
-                var (status, _) = await Api.PostWithStatusAsync<JsonElement>($"api/branches/{Branch.Id}/sales/sync", sale.Submission, ct);
+                var (status, body) = await Api.PostWithStatusAsync<JsonElement>($"api/branches/{Branch.Id}/sales/sync", sale.Submission, ct);
                 if (status == HttpStatusCode.Accepted) held++; else sent++;
                 Outbox.Acknowledge(sale);
+                if (status != HttpStatusCode.Accepted && PostedNumber(body) is { } number && number != sale.Receipt.Number) SaleSynced?.Invoke(sale.Receipt.Number, number);
             }
             catch (HttpRequestException e) when (e.StatusCode is null or >= HttpStatusCode.InternalServerError)
             {
@@ -172,6 +173,12 @@ public sealed class CashierContext : IDisposable
         if (sent + held > 0 || IsOnline) LastSyncUtc = UtcNow();
         return (sent, held, null);
     }
+
+    /// <summary>Raised when an offline sale gets its branch number from the server (local reference, new number).</summary>
+    public event Action<string, string>? SaleSynced;
+
+    private static string? PostedNumber(JsonElement body) =>
+        body.ValueKind == JsonValueKind.Object && (body.TryGetProperty("number", out var n) || body.TryGetProperty("Number", out n)) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
 
     public void Dispose() => Api.Dispose();
 

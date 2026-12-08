@@ -16,6 +16,10 @@ public sealed record CashReceipt(string Number, string Branch, string Seller, Da
     public decimal CashSdg { get; init; }
     public decimal BankakSdg { get; init; }
     public string? BankakReference { get; init; }
+    /// <summary>Set on a return receipt: the number of the sale being returned.</summary>
+    public string? ReturnOf { get; init; }
+    /// <summary>Return receipts: the condition and the manager's note.</summary>
+    public string? Note { get; init; }
 
     public static CashReceipt Posted(SaleDto sale, string branch, string seller) =>
         new(sale.Number, branch, seller, sale.SoldAtUtc, sale.Total,
@@ -35,6 +39,21 @@ public sealed record CashReceipt(string Number, string Branch, string Seller, Da
             Method = payment.Method, CashSdg = payment.CashPart(cart.Total), BankakSdg = payment.BankakPart(cart.Total),
             BankakReference = payment.Method == PaymentMethod.Cash ? null : payment.BankakReference
         };
+
+    /// <summary>The receipt handed to the customer after a return: what came back and how much was refunded.</summary>
+    public static CashReceipt ForReturn(ReturnDto result, SaleDto sale, string branch, string manager)
+    {
+        var original = sale.Lines.ToDictionary(l => l.Id);
+        var lines = result.Lines.Select(l => (Line: original[l.SalesInvoiceLineId], l.Quantity, l.Refund))
+            .GroupBy(x => new { x.Line.ProductId, x.Line.ProductName, x.Line.Sku, x.Line.SellingUnitPrice })
+            .Select(g => new ReceiptLine(g.Key.ProductName, g.Key.Sku, g.Sum(x => x.Quantity), g.Key.SellingUnitPrice, g.Sum(x => x.Refund))).ToList();
+        return new(result.Number, branch, manager, result.CreatedAtUtc, result.Refund, lines, false)
+        {
+            ReturnOf = sale.Number, Method = result.RefundMethod, Note = result.Reason,
+            CashSdg = result.RefundMethod == PaymentMethod.Cash ? result.Refund : 0,
+            BankakSdg = result.RefundMethod == PaymentMethod.Bankak ? result.Refund : 0
+        };
+    }
 
     public static string MethodLabel(PaymentMethod? method) => method switch
     {

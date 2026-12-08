@@ -77,7 +77,7 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
         if(!string.IsNullOrEmpty(term))q=q.Where(s=>s.Number.Contains(term) || s.OfflineReference == term);
         var count = await q.CountAsync(ct);
         var items = await Page(q.OrderByDescending(s => s.SoldAtUtc).ThenBy(s => s.Id), page).Include(s => s.Lines).ToListAsync(ct);
-        return new(items.Select(SalesService.ToDto).ToList(), count, page.PageNumber, page.PageSize);
+        return new(await WithSellerNames(items.Select(SalesService.ToDto).ToList(), ct), count, page.PageNumber, page.PageSize);
     }
     public async Task<SaleDto?> RegisterReceiptAsync(Guid branchId, Guid sellerId, string number, CancellationToken ct)
     {
@@ -85,14 +85,21 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
             .Where(s => s.BranchId == branchId && s.SoldByUserId == sellerId &&
                 (s.Number == number || s.OfflineReference == number)).Take(2).ToListAsync(ct);
         if (matches.Count > 1) throw new RequestException(409, "يطابق المرجع أكثر من فاتورة قديمة. راجع سجل الفرع حسب وقت البيع.");
-        return matches.Count == 0 ? null : SalesService.ToDto(matches[0]);
+        return matches.Count == 0 ? null : (await WithSellerNames([SalesService.ToDto(matches[0])], ct))[0];
     }
 
     public async Task<SaleDto?> SaleAsync(Guid branchId, Guid saleId, Guid? sellerId, CancellationToken ct)
     {
         var sale = await db.SalesInvoices.AsNoTracking().Include(s => s.Lines).SingleOrDefaultAsync(s =>
             s.Id == saleId && s.BranchId == branchId && (sellerId == null || s.SoldByUserId == sellerId), ct);
-        return sale is null ? null : SalesService.ToDto(sale);
+        return sale is null ? null : (await WithSellerNames([SalesService.ToDto(sale)], ct))[0];
+    }
+    private async Task<List<SaleDto>> WithSellerNames(List<SaleDto> sales, CancellationToken ct)
+    {
+        var ids = sales.Select(s => s.SoldByUserId).Distinct().ToList();
+        if (ids.Count == 0) return sales;
+        var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        return sales.Select(s => names.TryGetValue(s.SoldByUserId, out var n) ? s with { SoldByName = n } : s).ToList();
     }
     public Task<bool> IsAssignedUserAsync(Guid branchId, Guid userId, string role, CancellationToken ct)
         => (from assignment in db.UserBranchAssignments

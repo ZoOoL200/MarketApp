@@ -9,7 +9,7 @@
         <DockPanel DockPanel.Dock="Left" Margin="0,0,16,0" Width="380">
         <Grid>
           <TextBox x:Name="SearchBox" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Tag="رقم الفاتورة" FontSize="17" MinHeight="52"
-                   Padding="60,0,48,0" FlowDirection="LeftToRight" PreviewKeyDown="SearchKeyDown"/>
+                   Padding="48,0,60,0" PreviewKeyDown="SearchKeyDown"/>
           <TextBlock Style="{StaticResource Icon}" Text="&#xef6e;" FontSize="24" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Left" Margin="16,0,0,0" IsHitTestVisible="False"/>
           <Border Style="{StaticResource KeyCap}" HorizontalAlignment="Right" Margin="0,0,16,0" IsHitTestVisible="False"><TextBlock Text="F2" Style="{StaticResource KeyCapText}"/></Border>
         </Grid>
