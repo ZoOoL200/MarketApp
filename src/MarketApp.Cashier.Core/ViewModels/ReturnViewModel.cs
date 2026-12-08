@@ -128,9 +128,10 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
         });
         Shell.Sync.Record(new Operation(OperationKind.Return, result.Number, Refund, ctx.UtcNow(), false));
         var receipt = CashReceipt.ForReturn(result, Sale, ctx.Branch.Name, ctx.User!.Name);
-        Shell.ShowToast(Shell.Printer.TryPrint(receipt, out var printError)
-            ? $"سُجّل المرتجع {result.Number} وطُبع إيصاله"
-            : $"سُجّل المرتجع {result.Number}، ولم يُطبع الإيصال: {printError}", warning: printError is not null);
+        string pay = result.RefundMethod == PaymentMethod.Bankak ? "عبر بنكك" : "نقداً من الدرج";
+        string done = $"سُجّل المرتجع {result.Number} · يُرد {Fmt.Sdg(result.Refund)} للعميل {pay}";
+        Shell.ShowToast(Shell.Printer.TryPrint(receipt, out var printError) ? done : $"{done}. لم يُطبع الإيصال: {printError}",
+            warning: printError is not null);
         if (!IsDefective) try { await ctx.RefreshCatalogAsync(); } catch (HttpRequestException) { }
         Sale = null; Lines.Clear(); InvoiceNumber = ""; Note = ""; SetCondition(null); Recalc();
     }
