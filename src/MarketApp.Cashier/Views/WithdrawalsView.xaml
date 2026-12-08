@@ -53,13 +53,22 @@
       <Grid>
         <!-- new request -->
         <DockPanel Visibility="{Binding IsNew, Converter={StaticResource Visible}}">
-          <StackPanel DockPanel.Dock="Top">
+          <Button DockPanel.Dock="Bottom" Style="{StaticResource Hero}" Command="{Binding SendCommand}" IsEnabled="{Binding CanSend}" VerticalAlignment="Bottom">
+            <DockPanel>
+              <Border DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Background="Transparent" Opacity=".6" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                <TextBlock Text="F12" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+              </Border>
+              <TextBlock Text="إرسال للمالك"/>
+            </DockPanel>
+          </Button>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
             <TextBlock Text="طلب سحب جديد" Style="{StaticResource PanelTitle}" Margin="0,0,0,18"/>
             <TextBlock Text="المبلغ" Style="{StaticResource Label}" Margin="0,0,0,8"/>
             <TextBox x:Name="Amount" Style="{StaticResource Amount}" Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" FontSize="20" MinHeight="52"/>
             <TextBlock Text="السبب" Style="{StaticResource Label}" Margin="0,18,0,8"/>
             <ItemsControl ItemsSource="{Binding ReasonOptions}" Focusable="False">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <ToggleButton Style="{StaticResource Tile}" Content="{Binding Label}" Margin="3" IsChecked="{Binding IsSelected, Mode=OneWay}" CommandParameter="{Binding}"
@@ -76,14 +85,7 @@
             </StackPanel>
             <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource NotNullVisible}}"/>
           </StackPanel>
-          <Button DockPanel.Dock="Bottom" Style="{StaticResource Hero}" Command="{Binding SendCommand}" IsEnabled="{Binding CanSend}" VerticalAlignment="Bottom">
-            <DockPanel>
-              <Border DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Background="Transparent" Opacity=".6" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
-                <TextBlock Text="F12" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-              </Border>
-              <TextBlock Text="إرسال للمالك"/>
-            </DockPanel>
-          </Button>
+          </ScrollViewer>
         </DockPanel>
         <!-- selected request -->
         <DockPanel Visibility="{Binding Selected, Converter={StaticResource NotNullVisible}}">

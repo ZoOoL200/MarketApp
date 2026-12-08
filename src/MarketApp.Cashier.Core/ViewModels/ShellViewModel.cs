@@ -68,9 +68,13 @@ public sealed partial class ShellViewModel : ObservableObject
     public string? Toast { get => toast; private set => SetProperty(ref toast, value); }
     private CancellationTokenSource? toastTimer;
 
-    public void ShowToast(string message)
+    private bool toastIsWarning;
+    public bool ToastIsWarning { get => toastIsWarning; private set => SetProperty(ref toastIsWarning, value); }
+
+    public void ShowToast(string message, bool warning = false)
     {
         toastTimer?.Cancel();
+        ToastIsWarning = warning;
         Toast = message;
         var timer = toastTimer = new CancellationTokenSource();
         _ = Task.Delay(3200, timer.Token).ContinueWith(t => { if (!t.IsCanceled) Dispatcher.Post(() => Toast = null); }, TaskScheduler.Default);
@@ -82,8 +86,8 @@ public sealed partial class ShellViewModel : ObservableObject
     public async Task GoAsync(Screen screen)
     {
         var target = All.First(s => s.Key == screen);
-        if (target.ManagerOnly && Context.User?.IsManager != true) { ShowToast("هذه الشاشة لمدير الفرع فقط"); return; }
-        Dialog = null;
+        if (target.ManagerOnly && Context.User?.IsManager != true) { ShowToast("هذه الشاشة لمدير الفرع فقط", warning: true); return; }
+        Dialog = null; NotificationsOpen = false;
         Current.IsCurrent = false;
         Current = target;
         target.IsCurrent = true;
@@ -248,7 +252,7 @@ public sealed class NotificationItem(NotificationDto dto, string time) : Observa
 public static class Glyphs
 {
     public const string Sale = "", Return = "", Invoices = "", Inventory = "", Receiving = "",
-        Expenses = "", Withdrawals = "", Close = "", Sync = "", Lock = "", Bell = "",
+        Expenses = "", Withdrawals = "", Close = "", Sync = "", Lock = "", Bell = "",
         Search = "", Print = "", Cash = "", Bank = "", Split = "", Check = "",
         CheckCircle = "", Close_ = "", Add = "", Remove = "", Info = "", Warning = "",
         Error = "", Block = "", CloudDone = "", CloudOff = "", Schedule = "", Refresh = "",

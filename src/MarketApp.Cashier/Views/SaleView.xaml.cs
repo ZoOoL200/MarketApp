@@ -102,14 +102,6 @@ public partial class SaleView : UserControl, IHasMainInput
         if (sender is TextBox box) box.Dispatcher.BeginInvoke(box.SelectAll);
     }
 
-    private void ClearClick(object sender, RoutedEventArgs e)
-    {
-        if (vm is null) return;
-        var answer = MessageBox.Show(Window.GetWindow(this)!, "هل تريد إلغاء الفاتورة الحالية؟ ستُحذف كل الأصناف منها.", "إلغاء الفاتورة",
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-        if (answer == MessageBoxResult.Yes) { vm.ClearCommand.Execute(null); FocusMain(); }
-    }
-
     internal static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)

@@ -97,8 +97,13 @@ public sealed class ReceiptPrinter : IReceiptPrinter
         doc.Blocks.Add(Center(p.Branch, 11));
         if (p.Title.Length > 0) doc.Blocks.Add(Center(p.Title, 11, true));
         Rule();
-        doc.Blocks.Add(Row("الفاتورة", p.Number));
-        if (p.Original is not null) doc.Blocks.Add(Row("المرجع", p.Original));
+        if (p.Number.Length <= 16) doc.Blocks.Add(Row("الفاتورة", p.Number));
+        else { doc.Blocks.Add(Row("الفاتورة", "")); doc.Blocks.Add(Center(p.Number, 10)); }
+        if (p.Original is not null)
+        {
+            if (p.Original.Length <= 16) doc.Blocks.Add(Row("المرجع", p.Original));
+            else { doc.Blocks.Add(Row("المرجع المؤقت", "")); doc.Blocks.Add(Center(p.Original, 10)); }
+        }
         doc.Blocks.Add(Row("التاريخ", p.When));
         if (!string.IsNullOrEmpty(p.Seller)) doc.Blocks.Add(Row("البائع", p.Seller));
         Rule();

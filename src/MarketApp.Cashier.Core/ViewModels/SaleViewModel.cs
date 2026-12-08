@@ -148,6 +148,16 @@ public sealed partial class SaleViewModel : ScreenViewModel
         RefreshSummary();
     }
 
+    /// <summary>Asks first, in the app's own dialog.</summary>
+    [RelayCommand]
+    private void AskClear()
+    {
+        if (Lines.Count == 0) return;
+        Shell.Dialog = new ConfirmDialogViewModel(Shell, "إلغاء الفاتورة", "ستُحذف كل الأصناف من الفاتورة الحالية.",
+            "الإجمالي", Fmt.Sdg(Cart.Total), [("الأصناف", Lines.Count.ToString())], "نعم، ألغِ الفاتورة",
+            () => { Clear(); return Task.CompletedTask; }, danger: true);
+    }
+
     [RelayCommand]
     private void Clear() { Lines.Clear(); Cart.Clear(); Active = null; RefreshSummary(); }
 

@@ -10,7 +10,7 @@ namespace MarketApp.Cashier.Core.Api;
 /// <summary>Authenticated JSON client for the MarketApp API, with Arabic error messages for the register.</summary>
 public sealed class CashierApiClient(Uri address, HttpMessageHandler? handler = null) : IDisposable
 {
-    private readonly HttpClient http = new(handler ?? new HttpClientHandler { AllowAutoRedirect = false })
+    private readonly HttpClient http = new(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(4) })
     {
         BaseAddress = address, Timeout = TimeSpan.FromSeconds(30)
     };

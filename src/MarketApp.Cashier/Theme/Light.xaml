@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Light palette from the Claude Design cashier ("Cashier App.dc.html", const P). -->
+  <BitmapImage x:Key="LogoMarkImage" UriSource="pack://application:,,,/Assets/logo-mark.png"/>
   <SolidColorBrush x:Key="TextBrush" Color="#16201A"/>
   <SolidColorBrush x:Key="MutedBrush" Color="#4A574F"/>
   <SolidColorBrush x:Key="FaintBrush" Color="#A9B5AD"/>

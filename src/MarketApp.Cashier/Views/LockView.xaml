@@ -9,7 +9,7 @@
         <!-- accounts (visual right) -->
         <DockPanel Margin="32,28">
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-            <Image x:Name="Logo" Source="/Assets/logo-mark.png" Height="52" Margin="0,0,14,0"/>
+            <Image x:Name="Logo" Source="{DynamicResource LogoMarkImage}" Height="52" Margin="0,0,14,0"/>
             <StackPanel VerticalAlignment="Center">
               <TextBlock Text="ود الاستاذ" Style="{StaticResource ScreenTitle}" FontSize="22"/>
               <TextBlock Text="{Binding BranchLine}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
@@ -19,7 +19,10 @@
             <TextBlock Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Text="نسيت كلمة المرور؟ اطلب من المالك إعادة تعيينها من لوحة التحكم."/>
             <DockPanel Margin="0,10,0,0" x:Name="ServerLine">
               <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="تغيير" FontSize="13" Click="EditServer"/>
-              <TextBlock Style="{StaticResource Muted}" FontSize="13">الخادم: <Run Text="{Binding ServerAddress, Mode=OneWay}" FontFamily="{StaticResource Mono}"/></TextBlock>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Muted}" FontSize="13" Text="الخادم: "/>
+                <TextBlock Style="{StaticResource Muted}" FontSize="13" Text="{Binding ServerAddress}" FontFamily="{StaticResource Mono}" FlowDirection="LeftToRight"/>
+              </StackPanel>
             </DockPanel>
             <StackPanel x:Name="ServerEditor" Visibility="Collapsed" Margin="0,10,0,0">
               <TextBox x:Name="ServerBox" FontFamily="{StaticResource Mono}" FlowDirection="LeftToRight" Tag="https://"/>
@@ -38,8 +41,8 @@
                   <RadioButton Style="{StaticResource RadioCard}" GroupName="Account" Margin="0,0,0,10" IsChecked="{Binding IsSelected, Mode=OneWay}" CommandParameter="{Binding}"
                                Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" Click="AccountClicked">
                     <DockPanel>
-                      <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource SelectedBgBrush}" Margin="0,0,12,0">
-                        <TextBlock Text="{Binding Initial}" FontFamily="{StaticResource HeadSemi}" FontSize="17" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource AccentBrush}" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Initial}" FontFamily="{StaticResource HeadSemi}" FontSize="17" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Border>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" FontFamily="{StaticResource BodySemi}" FontSize="16"/>
