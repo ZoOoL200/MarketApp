@@ -16,6 +16,9 @@ public sealed record CashReceipt(string Number, string Branch, string Seller, Da
     public decimal CashSdg { get; init; }
     public decimal BankakSdg { get; init; }
     public string? BankakReference { get; init; }
+    /// <summary>A refund slip for a return: Number is the return number, ReturnOf the original invoice, Total the refund.</summary>
+    public bool IsReturn { get; init; }
+    public string? ReturnOf { get; init; }
 
     public static CashReceipt Posted(SaleDto sale, string branch, string seller) =>
         new(sale.Number, branch, seller, sale.SoldAtUtc, sale.Total,

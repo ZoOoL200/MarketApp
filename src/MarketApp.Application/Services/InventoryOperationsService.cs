@@ -57,11 +57,16 @@ public sealed class InventoryOperationsService(IUnitOfWork work, IManagerLedgerP
         var previous = await returns.FindAsync(r => r.BranchId == branchId && r.ClientReturnId == request.ClientReturnId,
             includes: [r => r.Lines], cancellationToken: ct);
         if (previous is not null) { CheckReplay(previous.RequestHash, hash); return ToDto(previous, originals); }
-        if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw Conflict("Branch is inactive.");
+        var branch = await work.Branches.FindAsync(b => b.Id == branchId && b.IsActive, cancellationToken: ct) ?? throw Conflict("Branch is inactive.");
+        // Readable per-branch number, like withdrawals (WR-) and closings (DC-). Older returns keep their SR- numbers;
+        // the serializable transaction keeps two returns from taking the same sequence.
+        var prefix = $"RT-{branch.Code}-";
+        var sequence = (await returns.GetPageAsync(1, 1, q => q.OrderBy(r => r.Id),
+            r => r.BranchId == branchId && r.Number.StartsWith(prefix), cancellationToken: ct)).TotalCount + 1;
         var value = new SalesReturn { ClientReturnId = request.ClientReturnId, SalesInvoiceId = saleId,
             BranchId = branchId, CreatedByUserId = actorId, Reason = request.Reason.Trim(), RequestHash = hash,
             RefundMethod = request.RefundMethod.Value };
-        value.Number = $"SR-{value.Id:N}";
+        value.Number = $"{prefix}{sequence:D5}";
         foreach (var line in request.Lines.OrderBy(l => l.SalesInvoiceLineId))
         {
             if (!originals.TryGetValue(line.SalesInvoiceLineId, out var original)) throw Invalid("Line does not belong to this sale.");

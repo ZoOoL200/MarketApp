@@ -149,6 +149,9 @@ public sealed class CashierContext : IDisposable
 
     public void MarkOffline() => IsOnline = false;
 
+    /// <summary>Raised when a queued sale is posted: (provisional L- number, final invoice number).</summary>
+    public event Action<string, string>? SalePosted;
+
     /// <summary>Sends queued offline sales, oldest first. Returns (sent, held for review). Stops at the first network failure.</summary>
     public async Task<(int Sent, int Held, string? Error)> SyncOutboxAsync(CancellationToken ct = default)
     {
@@ -158,9 +161,10 @@ public sealed class CashierContext : IDisposable
         {
             try
             {
-                var (status, _) = await Api.PostWithStatusAsync<JsonElement>($"api/branches/{Branch.Id}/sales/sync", sale.Submission, ct);
+                var (status, body) = await Api.PostWithStatusAsync<JsonElement>($"api/branches/{Branch.Id}/sales/sync", sale.Submission, ct);
                 if (status == HttpStatusCode.Accepted) held++; else sent++;
                 Outbox.Acknowledge(sale);
+                if (status != HttpStatusCode.Accepted && FinalNumber(body) is { } number) SalePosted?.Invoke(sale.Receipt.Number, number);
             }
             catch (HttpRequestException e) when (e.StatusCode is null or >= HttpStatusCode.InternalServerError)
             {
@@ -171,6 +175,14 @@ public sealed class CashierContext : IDisposable
         }
         if (sent + held > 0 || IsOnline) LastSyncUtc = UtcNow();
         return (sent, held, null);
+    }
+
+    private static string? FinalNumber(JsonElement sale)
+    {
+        if (sale.ValueKind != JsonValueKind.Object) return null;
+        foreach (var p in sale.EnumerateObject())
+            if (string.Equals(p.Name, "number", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.String) return p.Value.GetString();
+        return null;
     }
 
     public void Dispose() => Api.Dispose();

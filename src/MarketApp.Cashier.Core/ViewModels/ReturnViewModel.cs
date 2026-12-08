@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MarketApp.Application.Common;
 using MarketApp.Application.DTOs.Sales;
+using MarketApp.Cashier.Core.Sales;
 using MarketApp.Domain.Enums;
 
 namespace MarketApp.Cashier.Core.ViewModels;
@@ -124,7 +125,13 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
             { SalesInvoiceLineId = l.LineId, Quantity = l.Quantity!.Value, Restock = !IsDefective }).ToList()
         });
         Shell.Sync.Record(new Operation(OperationKind.Return, result.Number, Refund, ctx.UtcNow(), false));
-        Shell.ShowToast($"سُجّل المرتجع · يُردّ {RefundText} للعميل {(refund == PaymentMethod.Cash ? "نقداً من الدرج" : "عبر بنكك")}");
+        // The customer gets a refund slip as proof, and the drawer has paper behind the cash that left it.
+        var slip = new CashReceipt(result.Number, ctx.Branch.Name, ctx.User!.Name, result.CreatedAtUtc, result.Refund,
+            Lines.Where(l => l.IsSelected).Select(l => new ReceiptLine(l.Name, l.Sku, l.Quantity!.Value, l.UnitPrice, l.Quantity!.Value * l.UnitPrice)).ToList(), false)
+            { IsReturn = true, ReturnOf = Sale!.Number, Method = refund };
+        string done = $"سُجّل المرتجع {result.Number} · يُردّ {Fmt.Sdg(result.Refund)} للعميل {(refund == PaymentMethod.Cash ? "نقداً من الدرج" : "عبر بنكك")}";
+        if (Shell.Printer.TryPrint(slip, out var printError)) Shell.ShowToast(done);
+        else Shell.ShowToast($"{done} · لم يُطبع الإيصال: {printError}", warning: true);
         if (!IsDefective) try { await ctx.RefreshCatalogAsync(); } catch (HttpRequestException) { }
         Sale = null; Lines.Clear(); InvoiceNumber = ""; Note = ""; SetCondition(null); Recalc();
     }

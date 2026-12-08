@@ -97,15 +97,20 @@ public sealed class ReceiptPrinter : IReceiptPrinter
         doc.Blocks.Add(Center(p.Branch, 11));
         if (p.Title.Length > 0) doc.Blocks.Add(Center(p.Title, 11, true));
         Rule();
-        if (p.Number.Length <= 16) doc.Blocks.Add(Row("الفاتورة", p.Number));
-        else { doc.Blocks.Add(Row("الفاتورة", "")); doc.Blocks.Add(Center(p.Number, 10)); }
+        if (p.Number.Length <= 16) doc.Blocks.Add(Row(p.NumberLabel, p.Number));
+        else { doc.Blocks.Add(Row(p.NumberLabel, "")); doc.Blocks.Add(Center(p.Number, 10)); }
+        if (p.ReturnOf is not null)
+        {
+            if (p.ReturnOf.Length <= 16) doc.Blocks.Add(Row("الفاتورة الأصلية", p.ReturnOf));
+            else { doc.Blocks.Add(Row("الفاتورة الأصلية", "")); doc.Blocks.Add(Center(p.ReturnOf, 10)); }
+        }
         if (p.Original is not null)
         {
             if (p.Original.Length <= 16) doc.Blocks.Add(Row("المرجع", p.Original));
             else { doc.Blocks.Add(Row("المرجع المؤقت", "")); doc.Blocks.Add(Center(p.Original, 10)); }
         }
         doc.Blocks.Add(Row("التاريخ", p.When));
-        if (!string.IsNullOrEmpty(p.Seller)) doc.Blocks.Add(Row("البائع", p.Seller));
+        if (!string.IsNullOrEmpty(p.Seller)) doc.Blocks.Add(Row(p.SellerLabel, p.Seller));
         Rule();
         foreach (var line in p.Lines)
         {
@@ -113,8 +118,8 @@ public sealed class ReceiptPrinter : IReceiptPrinter
             doc.Blocks.Add(Row(line.QuantityPrice, line.Total));
         }
         Rule();
-        doc.Blocks.Add(Row("الإجمالي", p.Total, bold: true));
-        if (p.Method.Length > 0) doc.Blocks.Add(Row("الدفع", p.Method));
+        doc.Blocks.Add(Row(p.TotalLabel, p.Total, bold: true));
+        if (p.Method.Length > 0) doc.Blocks.Add(Row(p.MethodLabel, p.Method));
         if (p.Split is not null) doc.Blocks.Add(Center(p.Split, 11));
         if (p.Reference is not null) doc.Blocks.Add(Center(p.Reference, 11));
         Rule();

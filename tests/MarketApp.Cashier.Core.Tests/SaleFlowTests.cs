@@ -21,6 +21,7 @@ public sealed class SaleFlowTests : IDisposable
     private static readonly DateTime Start = new(2026, 12, 7, 9, 0, 0, DateTimeKind.Utc);
     private DateTime now = Start;
     private readonly FakeApi api;
+    private readonly FakePrinter printer = new();
 
     public SaleFlowTests() => api = new FakeApi(() => now);
 
@@ -30,7 +31,7 @@ public sealed class SaleFlowTests : IDisposable
     {
         var context = new CashierContext(new DeviceStore(root), new CashierApiClient(new Uri("https://api.test/"), api), () => now,
             () => (long)(now - Start).TotalMilliseconds + 1_000_000);
-        var shell = new ShellViewModel(context, new FakePrinter());
+        var shell = new ShellViewModel(context, printer);
         shell.Lock.UserName = "manager"; shell.Lock.Password = "secret";
         await shell.Lock.SignInAsync();
         Assert.Null(shell.Lock.Error);
@@ -144,6 +145,42 @@ public sealed class SaleFlowTests : IDisposable
         Assert.Equal((1, 0, null), (sent, held, error));
         Assert.Equal(0, shell.PendingSales);
         Assert.Single(api.SyncedSales);
+
+        // F9 shows the posted invoice number, not the provisional L- one.
+        await shell.Sync.ActivateAsync();
+        var row = Assert.Single(shell.Sync.Rows);
+        Assert.Equal("INV-24-00412", row.Reference);
+        Assert.False(row.Waiting);
+    }
+
+    [Fact]
+    public async Task Return_needs_an_explicit_condition_and_prints_a_refund_slip()
+    {
+        var shell = await SignedInShell();
+        shell.Return.InvoiceNumber = FakeApi.SoldNumber;
+        await shell.Return.FindAsync();
+        var line = Assert.Single(shell.Return.Lines);
+        line.IsSelected = true;
+
+        // Nothing preselected: a defective return is charged to the manager, so it must be a deliberate choice.
+        Assert.False(shell.Return.IsSound);
+        Assert.False(shell.Return.IsDefective);
+        Assert.False(shell.Return.CanConfirm);
+        Assert.Contains("سليم أو معيب", shell.Return.Problem);
+
+        shell.Return.IsSound = true;
+        Assert.True(shell.Return.CanConfirm);
+        shell.Return.OpenConfirmCommand.Execute(null);
+        await Assert.IsType<ConfirmDialogViewModel>(shell.Dialog).ConfirmAsync();
+
+        var slip = Assert.Single(printer.Printed);
+        Assert.True(slip.IsReturn);
+        Assert.Equal("RT-BH-00001", slip.Number);
+        Assert.Equal(FakeApi.SoldNumber, slip.ReturnOf);
+        Assert.Equal(3000m, slip.Total);
+        Assert.Equal(PaymentMethod.Cash, slip.Method);
+        Assert.True(api.ReturnRestocked);
+        Assert.False(shell.Return.IsSound);   // the next return starts without a condition again
     }
 
     [Fact]
@@ -178,9 +215,10 @@ public sealed class SaleFlowTests : IDisposable
 
     private sealed class FakePrinter : IReceiptPrinter
     {
+        public List<CashReceipt> Printed { get; } = [];
         public string PrinterName => "test";
         public bool IsReady => true;
-        public bool TryPrint(CashReceipt receipt, out string? error) { error = null; return true; }
+        public bool TryPrint(CashReceipt receipt, out string? error) { error = null; Printed.Add(receipt); return true; }
     }
 
     /// <summary>Just enough of the MarketApp API for the register.</summary>
@@ -190,7 +228,10 @@ public sealed class SaleFlowTests : IDisposable
         private static readonly Guid Branch = Guid.Parse("22222222-2222-2222-2222-222222222222");
         private static readonly Guid Store = Guid.Parse("33333333-3333-3333-3333-333333333333");
         private static readonly Guid User = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        public const string SoldNumber = "BH-20261207-0001";
+        private static readonly Guid SoldLine = Guid.Parse("55555555-5555-5555-5555-555555555555");
         public bool Down { get; set; }
+        public bool? ReturnRestocked { get; private set; }
         public List<JsonElement> PostedSales { get; } = [];
         public List<JsonElement> SyncedSales { get; } = [];
 
@@ -210,12 +251,27 @@ public sealed class SaleFlowTests : IDisposable
                 _ when path.EndsWith("/catalog/stock") => Page(new { productId = Charger, inventoryLocationId = Store, quantity = 10m }),
                 _ when path.EndsWith("/catalog") => Page(new { id = Charger, name = "شاحن USB مزدوج", sku = "CH-USB-2P", minimumSellingPrice = 3000m, priceRevision = 1, photos = Array.Empty<object>() }),
                 _ when path.EndsWith("/registers/heartbeat") => new RegisterHeartbeatResultDto(clock(), 24, clock().AddHours(24)),
-                _ when path.EndsWith("/sales/sync") => Record(SyncedSales, body),
+                _ when path.EndsWith("/sales/sync") => Sale(Record(SyncedSales, body).GetProperty("sale")),
                 _ when path.EndsWith("/sales") && request.Method == HttpMethod.Post => Sale(Record(PostedSales, body)),
+                _ when path.EndsWith("/sales") => Page(Sold()),
+                _ when path.EndsWith("/returns") => Return(body!.Value),
                 "api/auth/logout" => new { },
                 _ => Page()
             };
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(result), Encoding.UTF8, "application/json") };
+        }
+
+        private static SaleDto Sold() =>
+            new(Guid.NewGuid(), SoldNumber, Guid.NewGuid(), Branch, Store, User, DateTime.UtcNow, DateTime.UtcNow, null, 3000m,
+                [new SaleLineDto(SoldLine, Charger, "شاحن USB مزدوج", "CH-USB-2P", 1, 3000m, 3000m)]) { PaymentMethod = PaymentMethod.Cash };
+
+        private ReturnDto Return(JsonElement body)
+        {
+            var line = body.GetProperty("lines")[0];
+            Assert.Equal(SoldLine, line.GetProperty("salesInvoiceLineId").GetGuid());
+            ReturnRestocked = line.GetProperty("restock").GetBoolean();
+            return new ReturnDto(Guid.NewGuid(), "RT-BH-00001", body.GetProperty("clientReturnId").GetGuid(), Guid.NewGuid(), User, clock(),
+                body.GetProperty("reason").GetString()!, 3000m, []) { RefundMethod = PaymentMethod.Cash };
         }
 
         private static JsonElement Record(List<JsonElement> list, JsonElement? body) { list.Add(body!.Value); return body.Value; }

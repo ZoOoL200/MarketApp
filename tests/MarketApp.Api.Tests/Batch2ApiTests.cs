@@ -68,6 +68,18 @@ public sealed partial class SalesApiTests
         Assert.Equal(1, JsonSerializer.Deserialize<SaleDto>(body, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Lines[0].ReturnedQuantity);
     }
     [Fact]
+    public async Task Returns_get_readable_per_branch_numbers_and_the_sales_list_names_the_seller()
+    {
+        var sale = await Post(); Role(AppRoles.BranchManager, _manager);
+        string code; await using (var db = NewDb()) code = (await db.Branches.SingleAsync(b => b.Id == sale.BranchId)).Code;
+        var first = (await (await ReturnSale(sale, ReturnRequest(sale))).Content.ReadFromJsonAsync<ReturnDto>())!;
+        var second = (await (await ReturnSale(sale, ReturnRequest(sale))).Content.ReadFromJsonAsync<ReturnDto>())!;
+        Assert.Equal(($"RT-{code}-00001", $"RT-{code}-00002"), (first.Number, second.Number));
+
+        var page = (await _client.GetFromJsonAsync<PagedResult<SaleDto>>(Base + "/sales?PageNumber=1&PageSize=5"))!;
+        Assert.False(string.IsNullOrWhiteSpace(Assert.Single(page.Items, s => s.Id == sale.Id).SoldByName));
+    }
+    [Fact]
     public async Task Return_limits_payload_reuse_and_multi_line_failure_leave_no_partial_changes()
     {
         var sale = await Post(); Role(AppRoles.BranchManager, _manager);

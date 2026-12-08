@@ -47,6 +47,20 @@ public sealed partial class SyncViewModel(ShellViewModel shell) : ScreenViewMode
         catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>Replaces a provisional receipt number in today's journal with the posted invoice number.</summary>
+    public void Rename(string provisional, string final)
+    {
+        try
+        {
+            var items = Load();
+            if (!items.Any(o => o.Reference == provisional)) return;
+            File.WriteAllBytes(JournalFile, JsonSerializer.SerializeToUtf8Bytes(
+                items.Select(o => o.Reference == provisional ? o with { Reference = final, Queued = false } : o).ToList()));
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     private List<Operation> Load()
     {
         try { return JsonSerializer.Deserialize<List<Operation>>(File.ReadAllBytes(JournalFile)) ?? []; }

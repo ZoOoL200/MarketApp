@@ -24,6 +24,8 @@ public sealed partial class ShellViewModel : ObservableObject
         Withdrawals = new WithdrawalsViewModel(this);
         Close = new ClosingViewModel(this);
         Sync = new SyncViewModel(this);
+        // The F9 journal shows the final invoice number once an offline sale is posted, not the provisional L- one.
+        context.SalePosted += Sync.Rename;
         All = [Sale, Return, Invoices, Inventory, Receiving, Expenses, Withdrawals, Close, Sync];
         current = Sale;
         Sale.IsCurrent = true;
