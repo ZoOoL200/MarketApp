@@ -55,7 +55,7 @@ public sealed partial class PortalWebTests
         using var stub = new ApiStub { Respond = r => r.RequestUri!.AbsolutePath == "/api/purchase-invoices" ? Paged(
             new { id = Guid.NewGuid(), number = "PI-24-0027", supplierId = Cairo, supplierName = "القاهرة للإكسسوارات", inventoryLocationId = Central, inventoryLocationName = "المخزن المركزي",
                 invoiceDate = DateOnly.FromDateTime(now), status = "PartiallyReceived", createdAtUtc = now.AddDays(-4), receivedAtUtc = now.AddDays(-1), totalAmount = 11080m, currency = "EGP", currencyPerUsd = 50m,
-                lines = new object[] { new { id = Guid.NewGuid(), lineNumber = 1, productId = Charger, productName = "شاحن USB مزدوج", quantity = 40m, receivedQuantity = 32m, outstandingQuantity = 8m, unitCost = 277m, lineAmount = 11080m } } })
+                lines = new object[] { new { id = Guid.NewGuid(), lineNumber = 1, productId = Charger, productName = "شاحن USB مزدوج", quantity = 40m, receivedQuantity = 32m, outstandingQuantity = 8m, unitCost = 277m, lineAmount = 11080m, unitCostUsd = 5.54m, lineAmountUsd = 221.6m } }, totalUsd = 221.6m })
             : PurchasesApi(r) };
         var html = await RenderScope<PurchaseInvoices>(stub, Owner);
         Assert.Contains("استلام ناقص · بانتظار المورّد", html);
