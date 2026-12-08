@@ -5,47 +5,97 @@
 @using MarketApp.Application.DTOs.Pricing
 @attribute [Authorize(Roles="FinanceManager")]
 <PageTitle>سعر الصرف | ود الاستاذ</PageTitle>
-<div class="monitor-heading"><div><p class="market-eyebrow">المالية · USD / SDG</p><h1>سعر الصرف المعتمد</h1><p class="market-muted">عدد الجنيهات السودانية المقابلة لدولار أمريكي واحد. السجل متاح لمن يحمل دور مسؤول المالية.</p></div></div>
-<PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
-@if(current is not null&&!current.ProductPricingConnected)
-{
-    <section class="purchase-panel" role="status"><strong>مرحلة تجهيز التسعير بالدولار</strong><p>اعتماد السعر هنا يحفظ سجل الصرف فقط. لم يُربط بعد بأسعار المنتجات. افتح صفحة الأسعار بالدولار وراجع المعاينة ثم فعّل الربط؛ قبل التفعيل تستمر الأسعار الحالية.</p></section>
-}
-@if(current?.ProductPricingConnected==true)
-{
-    <section class="purchase-panel" role="status"><strong>سعر الصرف مرتبط بأسعار الأساس والبيع</strong><p>اعتماد سعر جديد يحدّث أسعار جميع الفروع بالجنيه. يبدأ العمل بالسعر الجديد عند اعتماده، حتى لو تغيّر خلال اليوم. تبقى فواتير ما قبل الاعتماد ومبالغها كما سُجّلت.</p><a href="/usd-pricing">مراجعة الأسعار بالدولار</a></section>
-}
-else{<p><a href="/usd-pricing">معاينة وتفعيل الأسعار بالدولار</a></p>}
-@if(current?.Rate is ExchangeRateDto rate)
-{
-    <div class="portal-metrics"><div>جنيه لكل دولار<strong>@rate.SdgPerUsd.ToString("N2")</strong></div><div>الإصدار<strong>@rate.Version</strong></div><div>آخر اعتماد UTC<strong>@Date(rate.ApprovedAtUtc)</strong></div></div>
-    <p class="market-muted">@rate.Reason</p>
-    @if(rate.ApprovedAtUtc.Date<DateTime.UtcNow.Date){<p class="market-muted">سعر اليوم مستمر من آخر اعتماد. لا تحتاج إلى إعادة اعتماده ما لم يتغير.</p>}
-}
-else if(current is not null){<section class="purchase-panel"><h2>لم يُعتمد سعر بعد</h2><p>لا يوجد سعر افتراضي أو سعر يتم جلبه تلقائياً من الإنترنت.</p></section>}
-<fieldset class="purchase-panel" disabled="@(Busy||pending is not null||current is null)">
-    <legend>اعتماد سعر جديد</legend><p>كل اعتماد محفوظ باسم صاحبه وتاريخه وسببه. لتصحيح خطأ، اعتمد سعراً جديداً؛ السجل السابق يبقى كما هو.</p>
-    <div class="portal-form-grid"><label>1 دولار = كم جنيه سوداني؟<DecimalInput TValue="decimal" @bind-Value="newRate" min="0.000001" max="1000000000" step="0.000001"/></label><label>سبب الاعتماد / مرجع السعر<input @bind="reason" maxlength="1000"/></label></div>
-    @if(newRate>0){<p>ستعتمد: <strong dir="ltr">1 USD = @newRate.ToString("N2") SDG</strong></p>}
-    <ConfirmButton Disabled="@(Busy||pending is not null||current is null)" Title="تأكيد سعر الصرف" Message="@Confirmation" AcceptLabel="اعتماد السعر" OnConfirmed="Approve">اعتماد السعر</ConfirmButton>
-    <button class="market-button market-button-secondary" disabled="@(Busy||pending is not null)" @onclick="Refresh">تحديث السجل</button>
-</fieldset>
-@if(pending is not null)
-{
-    <section class="purchase-panel" role="alert"><h2>لم تتأكد نتيجة الاعتماد</h2><p>أعد إرسال نفس الطلب لتجنب التكرار. لا تنشئ اعتماداً جديداً قبل التأكد من النتيجة.</p><button class="market-button" disabled="@Busy" @onclick="Retry">إعادة إرسال نفس الاعتماد</button></section>
-}
-<details class="ux-expand"><summary><MarketIcon Name="calculator" /> حاسبة تحويل العملات</summary><div class="purchase-panel"><p>للمراجعة فقط؛ لا تحفظ سعر منتج ولا تغيّر فاتورة.</p><label>مبلغ بالدولار<DecimalInput TValue="decimal" min="0" max="1000000000" step="0.000001" @bind-Value="exampleUsd"/></label>
-@if(current?.Rate is not null&&exampleUsd>=0&&exampleUsd<=1000000000m){<p><strong>@decimal.Round(exampleUsd*current.Rate.SdgPerUsd,4,MidpointRounding.AwayFromZero).ToString("N2") جنيه سوداني</strong></p>}
-</div></details>
-<section class="purchase-panel"><h2>سجل الاعتمادات</h2><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الإصدار</th><th>الجنيه لكل دولار</th><th>وقت الاعتماد UTC</th><th>السبب</th><th>اعتمد بواسطة</th></tr></thead><tbody>
-@foreach(var item in history){<tr><td>@item.Version</td><td dir="ltr">@item.SdgPerUsd.ToString("N2")</td><td>@Date(item.ApprovedAtUtc)</td><td>@item.Reason</td><td>@item.ApprovedByName</td></tr>}
-@if(history.Count==0){<tr><td colspan="5">لا توجد اعتمادات مسجلة.</td></tr>}
-</tbody></table></div><PortalPager Page="@(page)" Total="@total" Busy="@(Busy||pending is not null)" Changed="ChangePage"/></section>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>سعر الصرف</h1>
+            <p>سعر واحد لكل الفروع. يُستخدم لحساب التكلفة بالجنيه وأسعار البيع، وتحويل المبيعات إلى الدولار في التقارير.</p>
+        </div>
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@(Busy||pending is not null)" @onclick="Refresh"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+        </div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (Success is not null)
+    {
+        <div class="wa-alert wa-alert-ok" role="status"><span class="wa-icon" aria-hidden="true">check_circle</span><span>@Success</span></div>
+    }
+    @if (current is not null && !current.ProductPricingConnected)
+    {
+        <div class="wa-alert wa-alert-info" role="status"><span class="wa-icon" aria-hidden="true">info</span><span>اعتماد السعر هنا يحفظ سجل الصرف فقط، ولم يُربط بعد بأسعار المنتجات. <a href="/usd-pricing">راجع التحويل وفعّل الأسعار بالدولار</a>.</span></div>
+    }
+    @if (pending is not null)
+    {
+        <div class="wa-alert wa-alert-warn" role="alert"><span class="wa-icon" aria-hidden="true">warning</span><span>لم تتأكد نتيجة الاعتماد. أعد إرسال الطلب نفسه ولا تنشئ اعتماداً جديداً.</span><button type="button" class="wa-btn wa-btn-secondary wa-btn-sm" disabled="@Busy" @onclick="Retry">التحقق وإعادة الإرسال</button></div>
+    }
+
+    <div class="wa-ap-grid">
+        <section class="wa-card" aria-labelledby="rate-now">
+            <div class="wa-card-body wa-stack">
+                <span id="rate-now" class="wa-kpi-label">السعر الحالي</span>
+                @if (current?.Rate is ExchangeRateDto rate)
+                {
+                    <div class="wa-rate-big"><bdi>$1 = @WaFormat.Amount(rate.SdgPerUsd)</bdi> <small>ج.س</small></div>
+                    <p class="wa-muted wa-note">منذ @WaFormat.When(rate.ApprovedAtUtc) · @rate.ApprovedByName@(string.IsNullOrWhiteSpace(rate.Reason) ? "" : " · " + rate.Reason)</p>
+                }
+                else if (current is not null)
+                {
+                    <p class="wa-muted">لم يُعتمد سعر بعد. لا يوجد سعر افتراضي ولا يُجلب السعر من الإنترنت.</p>
+                }
+                <hr class="wa-divider" />
+                <fieldset class="wa-stack" disabled="@(Busy||pending is not null||current is null)">
+                    <label class="wa-field">سعر جديد (ج.س لكل دولار)
+                        <DecimalInput TValue="decimal" class="wa-input wa-input-lg" @bind-Value="newRate" min="0.000001" max="1000000000" step="0.000001" />
+                        @if (newRate > 0 && current?.Rate is { } old && old.SdgPerUsd > 0)
+                        {
+                            <span class="wa-field-hint">التغيير عن السعر الحالي: <bdi dir="ltr">@Change(newRate, old.SdgPerUsd)</bdi></span>
+                        }
+                    </label>
+                    <label class="wa-field">سبب الاعتماد أو مرجع السعر
+                        <input class="wa-input" @bind="reason" maxlength="1000" />
+                    </label>
+                    <ConfirmButton Class="wa-btn wa-btn-primary wa-btn-lg wa-btn-block" Disabled="@(Busy||pending is not null||current is null||newRate<=0||reason.Trim().Length<3)" Title="تأكيد سعر الصرف" Message="@Confirmation" AcceptLabel="اعتماد السعر" OnConfirmed="Approve">تحديث السعر</ConfirmButton>
+                    <p class="wa-muted wa-note">@(current?.ProductPricingConnected == true ? "سعر الصرف مرتبط بأسعار الأساس والبيع: اعتماد سعر جديد يحدّث أسعار جميع الفروع بالجنيه فوراً. الفواتير السابقة تبقى بمبالغها." : "كل اعتماد محفوظ باسم صاحبه وتاريخه وسببه. لتصحيح خطأ اعتمد سعراً جديداً.")</p>
+                </fieldset>
+            </div>
+        </section>
+
+        <section class="wa-card" aria-labelledby="rate-log">
+            <div class="wa-card-head"><h2 id="rate-log">السجل</h2></div>
+            @if (history.Count == 0)
+            {
+                <div class="wa-card-body"><p class="wa-muted">لا توجد اعتمادات مسجلة.</p></div>
+            }
+            @for (var i = 0; i < history.Count; i++)
+            {
+                var item = history[i];
+                var older = i + 1 < history.Count ? history[i + 1] : null;
+                <div class="wa-row">
+                    <span class="wa-row-main"><span class="wa-row-title"><bdi>$1 = @WaFormat.Sdg(item.SdgPerUsd)</bdi></span><span class="wa-row-sub">@item.Reason</span></span>
+                    <span class="wa-num wa-muted"><bdi dir="ltr">@(older is not null && older.SdgPerUsd > 0 ? Change(item.SdgPerUsd, older.SdgPerUsd) : "")</bdi></span>
+                    <span class="wa-row-end wa-row-sub">@WaFormat.Date(DateOnly.FromDateTime(WaFormat.Local(item.ApprovedAtUtc))) · @item.ApprovedByName</span>
+                </div>
+            }
+            @if (total > 25)
+            {
+                <div class="wa-card-body"><PortalPager Page="@(page)" Total="@total" Busy="@(Busy||pending is not null)" Changed="ChangePage" /></div>
+            }
+        </section>
+    </div>
+</div>
+
 @code {
     CurrentExchangeRateDto? current;
     List<ExchangeRateDto> history=[];
     ApproveExchangeRateDto? pending;
-    decimal newRate,exampleUsd=1;
+    decimal newRate;
+    // «+2.1%» against the previous rate, signed like the design.
+    static string Change(decimal value, decimal previous){var pct=(value-previous)/previous*100;return pct==0?"0%":(pct>0?"+":"−")+Math.Abs(pct).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+"%";}
     string reason="";
     int page=1,total;
     const string Path="api/finance/exchange-rates";

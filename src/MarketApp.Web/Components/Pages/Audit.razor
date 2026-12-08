@@ -8,34 +8,133 @@
 @using MarketApp.Application.DTOs.Monitoring
 @attribute [Authorize(Roles="SystemAuditor")]
 <PageTitle>سجل التدقيق | ود الاستاذ</PageTitle>
-<div class="monitor-heading"><div><p class="market-eyebrow">الرقابة والمراجعة</p><h1>سجل التدقيق</h1><p class="market-muted">تاريخ العمليات من تاريخ تفعيل التدقيق. الملاحظات لا تغيّر السجل الأصلي.</p></div><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh"><MarketIcon Name="exchange" /> تحديث</button></div>
 
-@if (selected is null)
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>سجل التدقيق</h1>
+            <p>من فعل ماذا ومتى، والقيمة قبل وبعد · للقراءة فقط، ولا يُحذف أي سجل</p>
+        </div>
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="Export"><span class="wa-icon" aria-hidden="true">download</span>تصدير JSON</button>
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="Refresh"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+        </div>
+    </div>
+
+    @if (selected is null && Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (selected is null && Success is not null)
+    {
+        <div class="wa-alert wa-alert-ok" role="status"><span class="wa-icon" aria-hidden="true">check_circle</span><span>@Success</span></div>
+    }
+    @if (health is { } h && (h.Pending > 0 || h.Retrying > 0))
+    {
+        <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">notifications_paused</span><span>توصيل الإشعارات: @h.Pending قيد الانتظار و@h.Retrying قيد إعادة المحاولة@(h.OldestPendingAtUtc is DateTime oldest ? $" · الأقدم {WaFormat.When(oldest)}" : "").</span></div>
+    }
+
+    <form class="wa-sales-filters" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+        <label class="wa-search wa-grow">
+            <span class="wa-icon" aria-hidden="true">search</span>
+            <span class="wa-sr">اسم المستخدم</span>
+            <input class="wa-input" type="search" placeholder="ابحث باسم المستخدم…" @bind="actor" @bind:event="oninput" @bind:after="QueueSearch" maxlength="150" />
+        </label>
+        <div class="wa-seg" role="group" aria-label="نوع العملية">
+            <button type="button" aria-pressed="@(category == "" ? "true" : "false")" disabled="@Busy" @onclick='() => Pick("")'>الكل</button>
+            @foreach (var c in AuditLabels.Categories)
+            {
+                <button type="button" aria-pressed="@(category == c.Key ? "true" : "false")" disabled="@Busy" @onclick="() => Pick(c.Key)">@c.Label</button>
+            }
+        </div>
+        @if (data is not null){<span class="wa-muted wa-note">@data.TotalCount.ToString("N0") سجل</span>}
+    </form>
+
+    <details class="wa-advanced">
+        <summary>تصفية متقدمة</summary>
+        <div class="wa-filter-grid">
+            <label class="wa-field">من<input class="wa-input" disabled="@Busy" type="date" @bind="from" /></label>
+            <label class="wa-field">إلى (شامل)<input class="wa-input" disabled="@Busy" type="date" @bind="to" /></label>
+            <label class="wa-field">اسم الفرع<input class="wa-input" @bind="branch" @bind:event="oninput" @bind:after="QueueSearch" maxlength="150" /></label>
+            <label class="wa-field">نوع السجل (بالإنجليزية)<input class="wa-input" dir="ltr" @bind="entity" @bind:event="oninput" @bind:after="QueueSearch" placeholder="StockTransfer" maxlength="100" disabled="@(category.Length > 0)" /></label>
+            <label class="wa-field">العملية<select class="wa-input" disabled="@Busy" @bind="action" @bind:after="Search"><option value="">الكل</option><option value="Added">إنشاء</option><option value="Modified">تعديل</option><option value="Deleted">حذف</option><option value="Denied">طلب مرفوض</option><option value="LoginFailed">دخول فاشل</option><option value="LoginSucceeded">دخول ناجح</option></select></label>
+        </div>
+        <button type="button" class="wa-btn wa-btn-primary wa-btn-sm" disabled="@Busy" @onclick="SubmitSearch">عرض النتائج</button>
+    </details>
+
+    @if (data is not null)
+    {
+        @if (data.TotalCount == 0)
+        {
+            <div class="wa-empty"><span class="wa-icon" aria-hidden="true">policy</span><p>لا عمليات مطابقة في هذه الفترة.</p></div>
+        }
+        else
+        {
+            <div class="wa-table-wrap">
+                <table class="wa-table wa-audit-table">
+                    <thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>قبل ← بعد</th></tr></thead>
+                    <tbody>
+                        @foreach (var a in data.Items)
+                        {
+                            var (before, after) = AuditLabels.Change(a.ChangesJson);
+                            <tr class="wa-click-row" tabindex="0" @onclick="() => Select(a.Id)" @onkeydown="e => OpenByKey(e, a.Id)" aria-label="@($"تفاصيل {AuditLabels.Operation(a.EntityType, a.Action)}")">
+                                <td class="wa-nowrap">@WaFormat.When(a.OccurredAtUtc)</td>
+                                <td><bdi class="wa-strong">@DisplayAuditText(a.ActorName)</bdi></td>
+                                <td><div class="wa-row-main"><span class="wa-row-title">@AuditLabels.Operation(a.EntityType, a.Action)</span><span><span class="wa-tag">@AuditLabels.CategoryOf(a.EntityType)</span>@if (a.Severity == "Warning"){<span class="wa-tag wa-tag-warn">حساس</span>}</span></div></td>
+                                <td>@if (before is null && after is null){<span class="wa-muted">—</span>}else{<span class="wa-muted">@(before ?? "—")</span><span class="wa-muted"> ← </span><span class="wa-strong">@(after ?? "—")</span>}</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <PortalPager Page="page" Total="data.TotalCount" Busy="Busy" Changed="Page" />
+        }
+    }
+</div>
+
+@if (selected is not null)
 {
-    <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+    <WorkspaceDialog Side="true" Title="@AuditLabels.Operation(selected.EntityType, selected.Action)" Busy="@Busy" Error="@Error" Success="@Success" OnClose="CloseReview">
+        <div class="audit-detail wa-stack">
+            <dl class="wa-facts">
+                <dt>المستخدم</dt><dd><bdi>@DisplayAuditText(selected.ActorName)</bdi></dd>
+                <dt>الوقت</dt><dd>@WaFormat.When(selected.OccurredAtUtc)</dd>
+                <dt>النوع</dt><dd>@AuditLabels.CategoryOf(selected.EntityType) · <bdi dir="ltr">@selected.EntityType</bdi></dd>
+            </dl>
+            <pre dir="ltr">@DisplayAuditText(Pretty(selected.ChangesJson))</pre>
+            <h3>سجل المراجعة</h3>
+            @foreach (var review in reviews)
+            {
+                <article class="audit-review"><span class="wa-pill @(review.Status == "Open" ? "wa-pill-warn" : "wa-pill-ok")">@(review.Status == "Open" ? "مفتوح" : "مغلق")</span> <small>@WaFormat.When(review.CreatedAtUtc)</small><p>@DisplayAuditText(review.Note)</p></article>
+            }
+            <label class="wa-field">حالة المتابعة<select class="wa-input" @bind="reviewStatus"><option value="Open">مفتوح</option><option value="Closed">مغلق</option></select></label>
+            <label class="wa-field">ملاحظة المراجعة<textarea class="wa-textarea" @bind="note" maxlength="1000" placeholder="اكتب نتيجة المراجعة دون كلمات مرور أو بيانات دخول"></textarea></label>
+            <ConfirmButton Class="wa-btn wa-btn-primary" Disabled="@(Busy||note.Trim().Length<3)" Title="تسجيل المراجعة" Message="ستُحفظ الملاحظة بشكل دائم مع اسم المراجع. لا يغيّر ذلك العملية الأصلية." AcceptLabel="حفظ المراجعة" OnConfirmed="Review">حفظ المراجعة</ConfirmButton>
+        </div>
+    </WorkspaceDialog>
 }
-
-@if(health is not null){<div class="monitor-health" role="status"><span>توصيل الإشعارات</span><strong>@health.Pending قيد الانتظار</strong><span>@health.Retrying قيد إعادة المحاولة</span>@if(health.OldestPendingAtUtc is DateTime oldest){<small>الأقدم: @Date(oldest)</small>}</div>}
-<fieldset class="purchase-panel"><legend>تصفية السجل</legend><div class="portal-form-grid"><label>من (UTC)<input disabled="@Busy" type="date" @bind="from"/></label><label>إلى — شامل (UTC)<input disabled="@Busy" type="date" @bind="to"/></label><label>نوع السجل<input @bind="entity" @bind:event="oninput" @bind:after="QueueSearch" placeholder="مثال: StockTransfer" maxlength="100"/></label><label>العملية<select disabled="@Busy" @bind="action"><option value="">الكل</option><option>Added</option><option>Modified</option><option>Deleted</option><option>Denied</option><option>LoginFailed</option><option>LoginSucceeded</option></select></label><label>اسم المنفّذ (اختياري)<input @bind="actor" @bind:event="oninput" @bind:after="QueueSearch" maxlength="150"/></label><label>اسم الفرع (اختياري)<input @bind="branch" @bind:event="oninput" @bind:after="QueueSearch" maxlength="150"/></label></div><div class="monitor-actions"><button disabled="@Busy" class="market-button" @onclick="SubmitSearch"><MarketIcon Name="search" /> عرض النتائج</button><button disabled="@Busy" class="market-button market-button-secondary" @onclick="Export">تصدير JSON</button></div></fieldset>
-@if(data is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الوقت</th><th>المنفّذ</th><th>السجل</th><th>العملية</th><th>التفاصيل</th></tr></thead><tbody>@foreach(var a in data.Items){<tr><td>@Date(a.OccurredAtUtc)</td><td><bdi>@DisplayAuditText(a.ActorName)</bdi></td><td>@a.EntityType</td><td><span class="monitor-badge">@a.Action</span></td><td><button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>Select(a.Id)"><MarketIcon Name="audit" /> مراجعة</button></td></tr>}</tbody></table>@if(data.TotalCount==0){<p class="workspace-empty">لا توجد أحداث مطابقة.</p>}</div><PortalPager Page="page" Total="data.TotalCount" Busy="Busy" Changed="Page"/>}
-@if(selected is not null){<WorkspaceDialog Side="true" Title="تفاصيل العملية" Busy="@Busy" Error="@Error" Success="@Success" OnClose="CloseReview"><div class="audit-detail"><p>@selected.EntityType · @selected.Action · @Date(selected.OccurredAtUtc)</p><pre dir="ltr">@DisplayAuditText(Pretty(selected.ChangesJson))</pre><h3>سجل المراجعة</h3>@foreach(var review in reviews){<article class="audit-review"><span class="monitor-badge">@(review.Status=="Open"?"مفتوح":"مغلق")</span><small>@Date(review.CreatedAtUtc)</small><p>@DisplayAuditText(review.Note)</p></article>}<label>حالة المتابعة<select @bind="reviewStatus"><option value="Open">مفتوح</option><option value="Closed">مغلق</option></select></label><label>ملاحظة المراجعة<textarea @bind="note" maxlength="1000" placeholder="اكتب نتيجة المراجعة دون كلمات مرور أو بيانات دخول"></textarea></label><ConfirmButton Disabled="@(Busy||note.Trim().Length<3)" Title="تسجيل المراجعة" Message="ستُحفظ الملاحظة بشكل دائم مع اسم المراجع. لا يغيّر ذلك العملية الأصلية." AcceptLabel="حفظ المراجعة" OnConfirmed="Review">حفظ المراجعة</ConfirmButton></div></WorkspaceDialog>}
 @code{
     private Task QueueSearch() => ScheduleSearch(Search);
     private Task SubmitSearch() => SearchNow(Search);
 
  void CloseReview(){selected=null;Error=Success=null;note="";reviews=[];reviewStatus="Open";}
  [SupplyParameterFromQuery]public Guid? EventId{get;set;}
+ string category="";
+ Task OpenByKey(KeyboardEventArgs e,Guid id)=>e.Key is "Enter" or " "?Select(id):Task.CompletedTask;
+ // A category tab sends its record types; the advanced field sends one type typed by the auditor.
+ string? EntityFilter=>category.Length>0?string.Join(",",AuditLabels.Categories.First(c=>c.Key==category).Types):entity.Trim().Length>0?entity.Trim():null;
+ Task Pick(string key){if(category==key)return Task.CompletedTask;category=key;return Search();}
  DateTime from=DateTime.UtcNow.Date.AddDays(-7),to=DateTime.UtcNow.Date;string entity="",action="",actor="",branch="",note="",reviewStatus="Open";int page=1;PagedResult<AuditDto>? data;AuditDto? selected;List<AuditReviewDto> reviews=[];DeliveryHealth? health;
  protected override async Task LoadAsync(){await Read();if(EventId is Guid id)await Detail(id);}
  bool Valid(){if(to<from||(to.Date-from.Date).TotalDays>=366){Error="راجع الفترة (حتى 366 يومًا).";return false;}return true;}
- async Task Read(){if(!Valid())return;var q=$"api/audit?fromUtc={Utc(from)}&toUtc={Utc(to.AddDays(1))}&pageNumber={page}&pageSize=25";if(entity.Length>0)q+="&entityType="+Uri.EscapeDataString(entity);if(action.Length>0)q+="&action="+action;if(actor.Length>0)q+="&actorName="+Uri.EscapeDataString(actor.Trim());if(branch.Length>0)q+="&branchName="+Uri.EscapeDataString(branch.Trim());data=await Api.GetAsync<PagedResult<AuditDto>>(SessionKey,q,Lifetime.Token);health=await Api.GetAsync<DeliveryHealth>(SessionKey,"api/audit/delivery-health",Lifetime.Token);}
+ async Task Read(){if(!Valid())return;var q=$"api/audit?fromUtc={Utc(from)}&toUtc={Utc(to.AddDays(1))}&pageNumber={page}&pageSize=25";if(EntityFilter is { } types)q+="&entityType="+Uri.EscapeDataString(types);if(action.Length>0)q+="&action="+action;if(actor.Length>0)q+="&actorName="+Uri.EscapeDataString(actor.Trim());if(branch.Length>0)q+="&branchName="+Uri.EscapeDataString(branch.Trim());data=await Api.GetAsync<PagedResult<AuditDto>>(SessionKey,q,Lifetime.Token);health=await Api.GetAsync<DeliveryHealth>(SessionKey,"api/audit/delivery-health",Lifetime.Token);}
  static string Utc(DateTime d)=>Uri.EscapeDataString(DateTime.SpecifyKind(d.Date,DateTimeKind.Utc).ToString("O"));
  static readonly System.Text.RegularExpressions.Regex Identifier = new(
      @"(?<![0-9a-f])(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f]{32})(?![0-9a-f])",
      System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
  static string DisplayAuditText(string value)=>Identifier.Replace(value,"مرجع داخلي");
  static string Pretty(string json)=>JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(json),new JsonSerializerOptions{WriteIndented=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping});
- Task Export()=>RunAsync(async()=>{if(!Valid())return;var query=new AuditQuery{FromUtc=DateTime.SpecifyKind(from.Date,DateTimeKind.Utc),ToUtc=DateTime.SpecifyKind(to.Date.AddDays(1),DateTimeKind.Utc),ActorName=actor.Trim(),BranchName=branch.Trim(),EntityType=entity.Length>0?entity:null,Action=action.Length>0?action:null};var json=await Api.PostAsync<JsonElement>(SessionKey,"api/audit/export",query,Lifetime.Token);await JS.InvokeVoidAsync("marketUI.downloadJson",json.GetRawText());Success="تم تجهيز ملف التدقيق وتسجيل عملية التصدير.";});
+ Task Export()=>RunAsync(async()=>{if(!Valid())return;var query=new AuditQuery{FromUtc=DateTime.SpecifyKind(from.Date,DateTimeKind.Utc),ToUtc=DateTime.SpecifyKind(to.Date.AddDays(1),DateTimeKind.Utc),ActorName=actor.Trim(),BranchName=branch.Trim(),EntityType=EntityFilter,Action=action.Length>0?action:null};var json=await Api.PostAsync<JsonElement>(SessionKey,"api/audit/export",query,Lifetime.Token);await JS.InvokeVoidAsync("marketUI.downloadJson",json.GetRawText());Success="تم تجهيز ملف التدقيق وتسجيل عملية التصدير.";});
  Task Refresh()=>RunAsync(Read);Task Search()=>RunAsync(async()=>{page=1;selected=null;await Read();});Task Page(int p)=>RunAsync(async()=>{page=p;await Read();});Task Select(Guid id)=>RunAsync(()=>Detail(id));
  async Task Detail(Guid id){var detail=await Api.GetAsync<AuditDto>(SessionKey,$"api/audit/{id}",Lifetime.Token);reviews=await Api.AllAsync<AuditReviewDto>(SessionKey,$"api/audit/{id}/reviews",Lifetime.Token);selected=detail;note="";}
  Task Review()=>RunAsync(async()=>{if(selected is null)return;await Api.PostAsync<AuditReviewDto>(SessionKey,$"api/audit/{selected.Id}/reviews",new AddAuditReview{Note=note,Status=reviewStatus},Lifetime.Token);await Detail(selected.Id);Success="تم تسجيل المراجعة.";});

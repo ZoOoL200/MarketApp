@@ -21,7 +21,7 @@ public static class AdminNavigation
     private static Link Stock => new("stock", "المخزون", "inventory_2");
     private static Link Transfers => new("stock-transfers", "التوزيع", "local_shipping");
     private static Link PurchaseInvoices => new("purchase-invoices", "فواتير الشراء", "request_quote", "المشتريات");
-    private static Link Suppliers => new("suppliers", "الموردون", "handshake");
+    private static Link Suppliers => new("supplier-accounts", "الموردون", "handshake");
     private static Link Rate => new("exchange-rates", "سعر الصرف", "currency_exchange", "الصرف");
     private static Link Users => new("users", "المستخدمون", "group");
     private static Link Audit => new("audit", "سجل التدقيق", "policy", "السجل");
@@ -107,6 +107,7 @@ public static class AdminNavigation
         "stock-balances" => "inventory_2",
         "stock" => "inventory_2",
         "price-board" => "sell",
+        "supplier-accounts" => "handshake",
         "stock-movements" => "swap_vert",
         "pricing" => "price_change",
         "sales" => "receipt_long",

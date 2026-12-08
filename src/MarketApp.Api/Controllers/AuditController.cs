@@ -16,7 +16,9 @@ public sealed class AuditController(AppDbContext db):ControllerBase
  private IQueryable<AuditEvent> Query(AuditQuery f){
   var start=f.FromUtc??DateTime.UtcNow.AddDays(-7);var end=f.ToUtc??DateTime.UtcNow;
   if(start.Kind!=DateTimeKind.Utc||end.Kind!=DateTimeKind.Utc||start>=end||end-start>TimeSpan.FromDays(366))throw new MarketApp.Application.Common.Exceptions.RequestException(400,"Use UTC dates, an exclusive end, and at most 366 days.");
-  var query=db.AuditEvents.AsNoTracking().Where(x=>x.OccurredAtUtc>=start&&x.OccurredAtUtc<end&&(f.ActorId==null||x.ActorId==f.ActorId)&&(f.BranchId==null||x.BranchId==f.BranchId)&&(f.EntityType==null||x.EntityType==f.EntityType)&&(f.Action==null||x.Action==f.Action));
+  // EntityType may name several record types separated by commas (the screen's categories).
+  var types=f.EntityType?.Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+  var query=db.AuditEvents.AsNoTracking().Where(x=>x.OccurredAtUtc>=start&&x.OccurredAtUtc<end&&(f.ActorId==null||x.ActorId==f.ActorId)&&(f.BranchId==null||x.BranchId==f.BranchId)&&(types==null||types.Length==0||types.Contains(x.EntityType))&&(f.Action==null||x.Action==f.Action));
   if (!string.IsNullOrWhiteSpace(f.ActorName)) {
    var name = f.ActorName.Trim().ToUpperInvariant();
    query = query.Where(x => x.ActorName.ToUpper().Contains(name));
