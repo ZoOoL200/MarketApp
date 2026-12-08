@@ -51,6 +51,7 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
     public IGeneralRepository<StockBalance> StockBalances => Repo<StockBalance>();
     public IGeneralRepository<PurchaseInvoice> PurchaseInvoices => Repo<PurchaseInvoice>();
     public IGeneralRepository<StockMovement> StockMovements => Repo<StockMovement>();
+    public IGeneralRepository<PurchaseReceipt> PurchaseReceipts => Repo<PurchaseReceipt>();
     public IGeneralRepository<StockTransfer> StockTransfers => Repo<StockTransfer>();
     public IGeneralRepository<BranchProductPrice> BranchProductPrices => Repo<BranchProductPrice>();
     public IGeneralRepository<BranchProductPriceHistory> BranchProductPriceHistories => Repo<BranchProductPriceHistory>();

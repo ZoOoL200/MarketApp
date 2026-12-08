@@ -54,7 +54,9 @@ public sealed class PurchaseSettlementService(AppDbContext db)
         var invoice = await db.PurchaseInvoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == invoiceId, ct)
             ?? throw new RequestException(404, "الفاتورة غير موجودة.");
         // Before receipt the invoice is still a draft that purchasing can fix; the document is for received invoices.
-        if (invoice.Status != PurchaseInvoiceStatus.Received) throw new ConflictException("التصحيح بمستند للفواتير المستلمة فقط.");
+        // A partly received invoice is settled first (rest received or shortage closed) so the corrected quantity is final.
+        if (invoice.Status != PurchaseInvoiceStatus.Received) throw new ConflictException(invoice.Status == PurchaseInvoiceStatus.PartiallyReceived
+            ? "أكمل استلام الفاتورة أو أغلق نقصها قبل التصحيح." : "التصحيح بمستند للفواتير المستلمة فقط.");
         var effective = await EffectiveAsync(invoiceId, ct);
         var byId = invoice.Lines.ToDictionary(l => l.Id);
         var count = await db.PurchaseCorrections.CountAsync(c => c.PurchaseInvoiceId == invoiceId, ct);
@@ -68,13 +70,14 @@ public sealed class PurchaseSettlementService(AppDbContext db)
             var balance = await db.StockBalances.SingleOrDefaultAsync(b => b.ProductId == product && b.InventoryLocationId == invoice.InventoryLocationId, ct);
             balances[product] = balance;
             var productLines = invoice.Lines.Where(l => l.ProductId == product).OrderBy(l => l.LineNumber).ToList();
-            var invoiced = productLines.Sum(l => l.Quantity);
+            // Only what was received entered stock and is owed (a closed shortage never arrived).
+            var invoiced = productLines.Sum(l => l.ReceivedQuantity);
             var affected = Math.Min(invoiced, Math.Max(balance?.Quantity ?? 0, 0)); var left = affected;
             // Rounded to the quantity precision; the last line takes the remainder so the shares add up exactly.
             for (var i = 0; i < productLines.Count; i++)
             {
                 var share = i == productLines.Count - 1 ? left
-                    : Math.Min(left, decimal.Round(productLines[i].Quantity * affected / invoiced, 3, MidpointRounding.AwayFromZero));
+                    : Math.Min(left, invoiced == 0 ? 0 : decimal.Round(productLines[i].ReceivedQuantity * affected / invoiced, 3, MidpointRounding.AwayFromZero));
                 inStockByLine[productLines[i].Id] = share; left -= share;
             }
         }
@@ -87,11 +90,11 @@ public sealed class PurchaseSettlementService(AppDbContext db)
             if (newUsd <= 0) throw Invalid("السعر الجديد صغير جداً بعد التحويل إلى الدولار.");
             var inStock = inStockByLine[line.Id];
             var delta = newUsd - oldUsd;
-            var item = new PurchaseCorrectionLine { PurchaseCorrectionId = correction.Id, PurchaseInvoiceLineId = line.Id, Quantity = line.Quantity,
+            var item = new PurchaseCorrectionLine { PurchaseCorrectionId = correction.Id, PurchaseInvoiceLineId = line.Id, Quantity = line.ReceivedQuantity,
                 OldUnitPrice = oldPrice, NewUnitPrice = request.NewUnitPrice, OldUnitCostUsd = oldUsd, NewUnitCostUsd = newUsd,
-                QuantityStillInStock = inStock, StockValueChangeUsd = delta * inStock, OwnerAdjustmentUsd = delta * (line.Quantity - inStock) };
+                QuantityStillInStock = inStock, StockValueChangeUsd = delta * inStock, OwnerAdjustmentUsd = delta * (line.ReceivedQuantity - inStock) };
             correction.Lines.Add(item);
-            correction.TotalChange += (request.NewUnitPrice - oldPrice) * line.Quantity;
+            correction.TotalChange += (request.NewUnitPrice - oldPrice) * line.ReceivedQuantity;
             correction.OwnerAdjustmentUsd += item.OwnerAdjustmentUsd;
         }
         foreach (var group in correction.Lines.GroupBy(l => byId[l.PurchaseInvoiceLineId].ProductId))
@@ -166,10 +169,11 @@ public sealed class PurchaseSettlementService(AppDbContext db)
     public async Task<SupplierBalanceDto> BalanceAsync(Guid supplierId, CancellationToken ct)
     {
         var supplier = await db.Suppliers.AsNoTracking().SingleOrDefaultAsync(s => s.Id == supplierId, ct) ?? throw new RequestException(404, "المورد غير موجود.");
-        // Only received invoices are owed (BR-PUR-09); drafts and posted-but-not-received invoices are not.
+        // Only what was received is owed (BR-PUR-09; Ahmed 2026-12-08: a pending shortage is not owed until it arrives).
         var invoices = await db.PurchaseInvoiceLines.AsNoTracking()
-            .Where(l => l.PurchaseInvoice.SupplierId == supplierId && l.PurchaseInvoice.Status == PurchaseInvoiceStatus.Received)
-            .Select(l => new { l.PurchaseInvoice.Currency, Amount = l.Quantity * l.UnitPrice }).ToListAsync(ct);
+            .Where(l => l.PurchaseInvoice.SupplierId == supplierId && l.ReceivedQuantity > 0 &&
+                (l.PurchaseInvoice.Status == PurchaseInvoiceStatus.Received || l.PurchaseInvoice.Status == PurchaseInvoiceStatus.PartiallyReceived))
+            .Select(l => new { l.PurchaseInvoice.Currency, Amount = l.ReceivedQuantity * l.UnitPrice }).ToListAsync(ct);
         var corrections = await db.PurchaseCorrections.AsNoTracking().Where(c => c.PurchaseInvoice.SupplierId == supplierId)
             .Select(c => new { c.PurchaseInvoice.Currency, c.TotalChange }).ToListAsync(ct);
         var payments = await db.SupplierPayments.AsNoTracking().Where(p => p.SupplierId == supplierId && p.VoidedAtUtc == null)

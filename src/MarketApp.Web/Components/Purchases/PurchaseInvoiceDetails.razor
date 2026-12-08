@@ -39,7 +39,12 @@
         @if(HasRole("WarehouseOperator")){
             <label><input type="checkbox" @bind="confirmed" disabled="@Busy" /> استلمت الكميات كاملة وطابقتها مع الفاتورة</label>
             <button class="market-button" disabled="@(Busy || !confirmed)" @onclick="Receive">تأكيد الاستلام وإضافة المخزون</button>
+            <a href="/purchase-receiving">وصلت كمية ناقصة؟ عُدّها في شاشة استلام المشتريات</a>
         }</section>
+    }
+    @if(invoice.Status == "PartiallyReceived")
+    {
+        <section class="purchase-panel"><p>استُلم جزء من الفاتورة وبقي ناقص @(invoice.Lines.Sum(l => l.OutstandingQuantity).ToString("N0")) وحدة بانتظار المورّد. يُستلم في شاشة استلام المشتريات، أو تغلقه المالية من قائمة فواتير الشراء بعد تأكيد المورّد.</p></section>
     }
     @if(HasRole("Stakeholder") || HasRole("WarehouseOperator"))
     {

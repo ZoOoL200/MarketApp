@@ -44,6 +44,8 @@ public partial class AppDbContext
     public DbSet<MarketApp.Domain.Entity.Sales.CashierRegister> CashierRegisters => Set<MarketApp.Domain.Entity.Sales.CashierRegister>();
     public DbSet<MarketApp.Domain.Entity.Inventory.GoodsRequest> GoodsRequests => Set<MarketApp.Domain.Entity.Inventory.GoodsRequest>();
     public DbSet<MarketApp.Domain.Entity.Inventory.GoodsRequestLine> GoodsRequestLines => Set<MarketApp.Domain.Entity.Inventory.GoodsRequestLine>();
+    public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseReceipt> PurchaseReceipts => Set<MarketApp.Domain.Entity.Purchasing.PurchaseReceipt>();
+    public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseReceiptLine> PurchaseReceiptLines => Set<MarketApp.Domain.Entity.Purchasing.PurchaseReceiptLine>();
     public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseCorrection> PurchaseCorrections => Set<MarketApp.Domain.Entity.Purchasing.PurchaseCorrection>();
     public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseCorrectionLine> PurchaseCorrectionLines => Set<MarketApp.Domain.Entity.Purchasing.PurchaseCorrectionLine>();
     public DbSet<MarketApp.Domain.Entity.Purchasing.SupplierPayment> SupplierPayments => Set<MarketApp.Domain.Entity.Purchasing.SupplierPayment>();

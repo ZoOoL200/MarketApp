@@ -23,6 +23,23 @@ public sealed class PurchaseSettlementController(PurchaseSettlementService servi
         return replayed ? Ok(value) : StatusCode(201, value);
     }
 
+    // Ahmed 2026-12-08: the supplier confirmed it will not send the rest of a short delivery, so finance closes it and the
+    // invoice counts only what arrived. Lives with the corrections because it is the same finance decision on a received invoice.
+    [HttpPost("api/purchase-invoices/{invoiceId:guid}/close-shortage"), Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
+    [ProducesResponseType(typeof(PurchaseInvoiceDto), 200)]
+    public async Task<IActionResult> CloseShortage(Guid invoiceId, ClosePurchaseShortageDto request,
+        [FromServices] MarketApp.Application.Interfaces.Services.IPurchaseInvoiceService purchases, CancellationToken ct)
+    {
+        var result = await purchases.CloseShortageAsync(invoiceId, Actor, request, ct);
+        return result.Status switch
+        {
+            MarketApp.Application.Common.Results.PurchaseInvoiceResultStatus.Success => Ok(result.Invoice),
+            MarketApp.Application.Common.Results.PurchaseInvoiceResultStatus.NotFound => Problem(statusCode: 404, detail: result.Error),
+            MarketApp.Application.Common.Results.PurchaseInvoiceResultStatus.InvalidRequest => Problem(statusCode: 400, detail: result.Error),
+            _ => Problem(statusCode: 409, detail: result.Error)
+        };
+    }
+
     [HttpGet("api/purchase-invoices/{invoiceId:guid}/corrections"), Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.FinanceManager)]
     [ProducesResponseType(typeof(IReadOnlyList<PurchaseCorrectionDto>), 200)]
     public async Task<IActionResult> Corrections(Guid invoiceId, CancellationToken ct) => Ok(await service.CorrectionsAsync(invoiceId, ct));

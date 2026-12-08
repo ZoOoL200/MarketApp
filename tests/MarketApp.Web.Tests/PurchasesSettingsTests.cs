@@ -49,6 +49,27 @@ public sealed partial class PortalWebTests
     }
 
     [Fact]
+    public async Task Short_purchase_shows_what_arrived_and_finance_can_close_the_shortage()
+    {
+        var now = DateTime.UtcNow;
+        using var stub = new ApiStub { Respond = r => r.RequestUri!.AbsolutePath == "/api/purchase-invoices" ? Paged(
+            new { id = Guid.NewGuid(), number = "PI-24-0027", supplierId = Cairo, supplierName = "القاهرة للإكسسوارات", inventoryLocationId = Central, inventoryLocationName = "المخزن المركزي",
+                invoiceDate = DateOnly.FromDateTime(now), status = "PartiallyReceived", createdAtUtc = now.AddDays(-4), receivedAtUtc = now.AddDays(-1), totalAmount = 11080m, currency = "EGP", currencyPerUsd = 50m,
+                lines = new object[] { new { id = Guid.NewGuid(), lineNumber = 1, productId = Charger, productName = "شاحن USB مزدوج", quantity = 40m, receivedQuantity = 32m, outstandingQuantity = 8m, unitCost = 277m, lineAmount = 11080m } } })
+            : PurchasesApi(r) };
+        var html = await RenderScope<PurchaseInvoices>(stub, Owner);
+        Assert.Contains("استلام ناقص · بانتظار المورّد", html);
+        Assert.Contains("استُلم 32 · ناقص 8", html);
+        Assert.Contains("رصيد المورّد يحسب المستلم فقط", html);
+        Assert.Contains("إغلاق النقص بعد تأكيد المورّد", html);
+        Write(await RenderScope<MainLayout>(stub, Owner, new() { { "Body", (RenderFragment)(b => { b.OpenComponent<PurchaseInvoices>(0); b.CloseComponent(); }) } }, uri: "/purchase-invoices"), "purchase-invoices-short");
+        // Purchasing sees the shortage but only finance closes it.
+        html = await RenderScope<PurchaseInvoices>(stub, ["PurchasingManager"]);
+        Assert.Contains("استلام ناقص · بانتظار المورّد", html);
+        Assert.DoesNotContain("إغلاق النقص بعد تأكيد المورّد", html);
+    }
+
+    [Fact]
     public async Task Purchase_invoices_show_status_and_amounts_in_the_invoice_currency()
     {
         using var stub = new ApiStub { Respond = PurchasesApi };

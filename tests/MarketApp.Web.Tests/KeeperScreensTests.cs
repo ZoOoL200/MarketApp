@@ -22,17 +22,23 @@ public sealed partial class PortalWebTests
                 new { id = Guid.NewGuid(), number = "REQ-0018", branchId = Souq, branchName = "السوق العربي", status = "Open", createdByUserId = Manager, createdAtUtc = now.AddHours(-2),
                     lines = new[] { new { productId = Charger, productName = "شاحن USB مزدوج", quantity = 12m } } }
             },
-            "/api/purchase-invoices" when query.Contains("Status=Posted") => Paged(
+            "/api/purchase-invoices" when query.Contains("Status=Receivable") => Paged(
                 new { id = Guid.NewGuid(), number = "PI-24-0030", supplierId = Cairo, supplierName = "شركة النيل للإكسسوارات", inventoryLocationId = Central, inventoryLocationName = "المخزن المركزي",
                     invoiceDate = today, status = "Posted", createdAtUtc = now,
                     lines = new object[]
                     {
-                        new { id = Guid.NewGuid(), lineNumber = 1, productId = Charger, productName = "شاحن USB مزدوج", productSku = "CH-USB-2P", quantity = 100m },
-                        new { id = Guid.NewGuid(), lineNumber = 2, productId = Camera, productName = "كاميرا داش أمامية", productSku = "CM-DSH-01", quantity = 60m }
+                        new { id = Guid.NewGuid(), lineNumber = 1, productId = Charger, productName = "شاحن USB مزدوج", productSku = "CH-USB-2P", quantity = 100m, outstandingQuantity = 100m },
+                        new { id = Guid.NewGuid(), lineNumber = 2, productId = Camera, productName = "كاميرا داش أمامية", productSku = "CM-DSH-01", quantity = 60m, outstandingQuantity = 60m }
+                    } },
+                new { id = Guid.NewGuid(), number = "PI-24-0027", supplierId = Cairo, supplierName = "شركة النيل للإكسسوارات", inventoryLocationId = Central, inventoryLocationName = "المخزن المركزي",
+                    invoiceDate = today.AddDays(-4), status = "PartiallyReceived", createdAtUtc = now.AddDays(-4), receivedAtUtc = now.AddDays(-2),
+                    lines = new object[]
+                    {
+                        new { id = Guid.NewGuid(), lineNumber = 1, productId = Camera, productName = "كاميرا داش أمامية", productSku = "CM-DSH-01", quantity = 40m, receivedQuantity = 32m, outstandingQuantity = 8m }
                     } }),
             "/api/purchase-invoices" => Paged(
                 new { id = Guid.NewGuid(), number = "PI-24-0029", supplierId = Shenzhen, supplierName = "مؤسسة الريان", inventoryLocationId = Central, invoiceDate = today.AddDays(-10), status = "Received",
-                    createdAtUtc = now.AddDays(-10), receivedAtUtc = now.AddDays(-9), lines = new object[] { new { id = Guid.NewGuid(), lineNumber = 1, productId = Charger, quantity = 12m } } }),
+                    createdAtUtc = now.AddDays(-10), receivedAtUtc = now.AddDays(-9), lines = new object[] { new { id = Guid.NewGuid(), lineNumber = 1, productId = Charger, quantity = 12m, receivedQuantity = 12m } } }),
             "/api/stock/matrix" => new
             {
                 locations = new object[] { new { id = Central, name = "المخزن المركزي" }, new { id = BahriShop, name = "رف البيع", branchId = Bahri, branchName = "بحري" } },
@@ -75,8 +81,20 @@ public sealed partial class PortalWebTests
         Assert.Contains("PI-24-0029", html);
         Assert.Contains("لم يُعدّ", html);
         Assert.Contains("املأ الفارغ بالمطلوب", html);
-        Assert.Contains("اكتب الكمية المستلمة لكل صنف", html);
+        Assert.Contains("اكتب الكمية التي وصلت لكل صنف", html);
+        Assert.Contains("PI-24-0027", html);                 // short delivery still waiting for the supplier
+        Assert.Contains("ناقص · بانتظار المورّد", html);
+        Assert.Contains("8 وحدة متبقية", html);
         Assert.DoesNotContain("$", html);
         Write(await RenderScope<MainLayout>(stub, KeeperRoles, new() { { "Body", (RenderFragment)(b => { b.OpenComponent<PurchaseReceiving>(0); b.CloseComponent(); }) } }, uri: "/purchase-receiving"), "purchase-receiving");
+
+        // A short invoice asks only for what is still missing.
+        using var partial = new ApiStub { Respond = r => r.RequestUri!.Query.Contains("Status=Receivable")
+            ? Paged(((System.Collections.IEnumerable)((dynamic)KeeperApi(r)).items).Cast<object>().Skip(1).ToArray()) : KeeperApi(r) };
+        html = await RenderScope<PurchaseReceiving>(partial, KeeperRoles);
+        Assert.Contains("المتبقي", html);
+        Assert.Contains("استُلم 32 من 40", html);
+        Assert.Contains("عُدّ ما أرسله المورّد من الناقص فقط", html);
+        Write(await RenderScope<MainLayout>(partial, KeeperRoles, new() { { "Body", (RenderFragment)(b => { b.OpenComponent<PurchaseReceiving>(0); b.CloseComponent(); }) } }, uri: "/purchase-receiving"), "purchase-receiving-partial");
     }
 }

@@ -23,6 +23,11 @@ public class PurchaseInvoiceLineConfiguration
             table.HasCheckConstraint(
                 "CK_PurchaseInvoiceLines_UnitPrice",
                 "\"UnitPrice\" >= 0 AND \"UnitCostUsd\" >= 0");
+
+            table.HasCheckConstraint(
+                "CK_PurchaseInvoiceLines_Received",
+                "\"ReceivedQuantity\" >= 0 AND \"ShortageClosedQuantity\" >= 0 AND " +
+                "\"ReceivedQuantity\" + \"ShortageClosedQuantity\" <= \"Quantity\"");
         });
 
         builder.HasKey(l => l.Id);
@@ -32,6 +37,9 @@ public class PurchaseInvoiceLineConfiguration
             .IsRequired();
 
         builder.Property(l => l.UnitPrice).HasPrecision(18, 4);
+        builder.Property(l => l.ReceivedQuantity).HasPrecision(18, 3);
+        builder.Property(l => l.ShortageClosedQuantity).HasPrecision(18, 3);
+        builder.Ignore(l => l.OutstandingQuantity);
 
         builder.Property(l => l.UnitCostUsd).HasPrecision(18, 6);
 

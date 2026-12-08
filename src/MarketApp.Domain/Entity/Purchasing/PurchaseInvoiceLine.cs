@@ -24,4 +24,9 @@ public class PurchaseInvoiceLine
 
     // UnitPrice converted with the invoice rate; this is what enters inventory cost (BR-FIN-01).
     public decimal UnitCostUsd { get; set; }
+    // Ahmed 2026-12-08: a receipt records what actually arrived. The rest stays outstanding until the supplier
+    // sends it (received later on this invoice at the same unit price) or finance closes it after the supplier confirms.
+    public decimal ReceivedQuantity { get; set; }
+    public decimal ShortageClosedQuantity { get; set; }
+    public decimal OutstandingQuantity => Quantity - ReceivedQuantity - ShortageClosedQuantity;
 }
