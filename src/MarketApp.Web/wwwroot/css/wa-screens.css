@@ -166,3 +166,5 @@ a.wa-row:hover { background: var(--wa-table-head); }
 .wa-lines-4 .wa-input-sm { width: 100%; }
 .wa-lines-receive > div { grid-template-columns: minmax(0, 1fr) 80px 110px 96px; align-items: center; }
 .wa-self-start { align-self: flex-start; width: auto; }
+.wa-table-wrap.wa-flat { border: 0; border-radius: 0; }
+.wa-table .wa-total-row td { background: var(--wa-table-head); font-weight: 700; }

@@ -1,0 +1,101 @@
+@page "/closings"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Sales
+@using MarketApp.Domain.Enums
+@attribute [Authorize(Roles = "FinanceManager")]
+<PageTitle>الإقفالات | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>الإقفالات والتوريد</h1>
+            <p>يرسل المدير الإقفال بما يورّده نقداً وبنكك، وتؤكده المالية من صندوق الموافقات أو تعيده للعدّ.</p>
+        </div>
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="Refresh"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+        </div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+
+    <div class="wa-seg" role="group" aria-label="الحالة">
+        @foreach (var (key, label) in Tabs)
+        {
+            <button type="button" aria-pressed="@(status == key ? "true" : "false")" disabled="@Busy" @onclick="() => Pick(key)">@label</button>
+        }
+    </div>
+
+    @if (data is null)
+    {
+        <div class="wa-card"><div class="wa-card-body wa-muted">جارٍ التحميل…</div></div>
+    }
+    else
+    {
+        <div class="wa-table-wrap">
+            <table class="wa-table">
+                <thead><tr><th>الإقفال</th><th class="wa-amount">يورَّد</th><th class="wa-amount">نقداً معدود</th><th class="wa-amount">الفرق</th><th>الحالة</th><th aria-label="إجراء"></th></tr></thead>
+                <tbody>
+                    @foreach (var c in data.Items)
+                    {
+                        var (label, tone) = StatusOf(c.Status);
+                        <tr>
+                            <td><div class="wa-strong">فرع @BranchName(c.BranchId) · @WaFormat.Date(DateOnly.FromDateTime(WaFormat.Local(c.Amounts.LastRecordAtUtc ?? c.SubmittedAtUtc)))</div><div class="wa-row-sub"><bdi class="wa-code">@c.Number</bdi></div></td>
+                            <td class="wa-amount wa-strong">@WaFormat.Sdg(c.Amounts.TotalDue)<div class="wa-row-sub">بنكك @WaFormat.Amount(c.Amounts.ExpectedBankak)</div></td>
+                            <td class="wa-amount">@WaFormat.Amount(c.CountedCash)</td>
+                            <td class="wa-amount @(c.CashDifference < 0 ? "wa-err-text" : c.CashDifference > 0 ? "wa-info-text" : "wa-muted")">@(c.CashDifference == 0 ? "مطابق" : (c.CashDifference < 0 ? "عجز " : "زيادة ") + WaFormat.Amount(Math.Abs(c.CashDifference)))</td>
+                            <td><span class="wa-pill wa-pill-@tone">@label</span></td>
+                            <td>@if (c.Status == DailyClosingStatus.Submitted){<a class="wa-btn wa-btn-secondary wa-btn-sm" href="/approvals">مراجعة</a>}</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (data.Items.Count == 0)
+            {
+                <div class="wa-empty">لا إقفالات@(status == "" ? "" : " بهذه الحالة").</div>
+            }
+        </div>
+        @if (data.TotalCount > PageSize)
+        {
+            <PortalPager Page="@pageNumber" Total="@data.TotalCount" Busy="@Busy" Changed="ChangePage" />
+        }
+        <p class="wa-muted wa-note">«يورَّد» = النقد المتوقع بعد المصروفات والمسحوبات + بنكك. العجز يُخصم من ثلث المدير عند التأكيد، والزيادة تبقى أمانة في الدرج.</p>
+    }
+</div>
+
+@code {
+    const int PageSize = 25;
+    static readonly (string Key, string Label)[] Tabs = [("", "الكل"), ("Submitted", "بانتظار التأكيد"), ("Confirmed", "مؤكدة"), ("Returned", "أُعيدت للعدّ")];
+
+    PagedResult<DailyClosingDto>? data;
+    List<BranchDto> branches = [];
+    string status = "";
+    int pageNumber = 1;
+
+    static (string, string) StatusOf(DailyClosingStatus s) => s switch
+    {
+        DailyClosingStatus.Submitted => ("بانتظار التأكيد", "warn"),
+        DailyClosingStatus.Confirmed => ("مؤكد", "ok"),
+        _ => ("أُعيد للعدّ", "err")
+    };
+
+    string BranchName(Guid id) => branches.FirstOrDefault(b => b.Id == id)?.Name ?? "";
+
+    protected override async Task LoadAsync()
+    {
+        branches = await Api.AllAsync<BranchDto>(SessionKey, "api/branches", Lifetime.Token);
+        await Read();
+    }
+
+    async Task Read() =>
+        data = await Api.GetAsync<PagedResult<DailyClosingDto>>(SessionKey, $"api/daily-closings?PageNumber={pageNumber}&PageSize={PageSize}" + (status == "" ? "" : "&Status=" + status), Lifetime.Token);
+
+    Task Refresh() => RunAsync(Read);
+    Task Pick(string key) => RunAsync(async () => { status = key; pageNumber = 1; await Read(); });
+    Task ChangePage(int p) => RunAsync(async () => { pageNumber = p; await Read(); });
+}

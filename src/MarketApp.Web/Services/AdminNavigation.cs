@@ -61,7 +61,7 @@ public static class AdminNavigation
                 new("فرعي", [Dash, new("my-requests", "طلباتي", "assignment", "طلباتي"), new("branch-stock", "مخزون الفرع", "inventory_2", "المخزون"), new("sales", "فواتير الفرع", "receipt_long", "الفواتير")])]);
         if (user.IsInRole(AppRoles.FinanceManager))
             return new("accountant", "المحاسب", [
-                new("المالية", [Dash, new("finance-reports", "الإقفالات والتوريد", "account_balance_wallet", "الإقفالات"), new("branch-expenses", "المصروفات", "payments"), Sales]),
+                new("المالية", [Dash, new("closings", "الإقفالات والتوريد", "account_balance_wallet", "الإقفالات"), new("branch-expenses", "المصروفات", "payments"), Sales]),
                 new("الإعدادات", [Rate])]);
         if (user.IsInRole(AppRoles.WarehouseOperator))
             return new("keeper", "أمين المخزن", [
@@ -109,6 +109,7 @@ public static class AdminNavigation
         "price-board" => "sell",
         "supplier-accounts" => "handshake",
         "my-requests" => "assignment",
+        "closings" => "account_balance_wallet",
         "purchase-receiving" => "move_to_inbox",
         "branch-stock" => "inventory_2",
         "stock-movements" => "swap_vert",

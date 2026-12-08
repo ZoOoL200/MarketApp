@@ -76,7 +76,7 @@
                                 var line = count.Line;
                                 var diff = count.Difference;
                                 <div>
-                                    <span class="wa-row-main"><span>@(line.ProductName ?? "صنف")</span>@if (line.ProductSku is { } sku){<small class="wa-row-sub wa-code">@sku</small>}</span>
+                                    <span class="wa-row-main"><span>@(line.ProductName ?? "صنف")</span>@if (line.ProductSku is { } sku){<small class="wa-row-sub"><bdi class="wa-code">@sku</bdi></small>}</span>
                                     <span class="wa-num">@WaFormat.Quantity(line.Quantity)</span>
                                     @if (pending)
                                     {

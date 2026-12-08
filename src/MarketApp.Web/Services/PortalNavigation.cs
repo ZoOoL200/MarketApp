@@ -12,6 +12,7 @@ new("supplier-accounts","الموردون","رصيد كل مورّد بعملت�
 new("my-requests","طلباتي","طلبات السحب والبضاعة والإقفالات المرسلة للمالك","BranchManager"),
 new("branch-stock","مخزون الفرع","كميات الفرع والحد الأدنى والقادم في الطريق","BranchManager"),
 new("purchase-receiving","استلام المشتريات","عدّ كميات فواتير الشراء وتأكيد استلامها","WarehouseOperator"),
+new("closings","الإقفالات والتوريد","إقفالات الفروع وما يورَّد وحالة تأكيدها","FinanceManager"),
 new("products","بطاقات الأصناف","الصور والتصنيفات وحالة المنتجات","Stakeholder,PurchasingManager,WarehouseOperator,BranchManager"),
 new("categories","التصنيفات","تنظيم المنتجات","Stakeholder,PurchasingManager"),
 new("suppliers","بيانات الموردين","بيانات الموردين والاتصال","Stakeholder,PurchasingManager"),

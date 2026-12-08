@@ -65,7 +65,7 @@
                         {
                             var (label, tone) = State(r.Quantity);
                             <tr>
-                                <td><div class="wa-strong">@r.Name</div><div class="wa-row-sub wa-code">@r.Sku</div></td>
+                                <td><div class="wa-strong">@r.Name</div><div class="wa-row-sub"><bdi class="wa-code">@r.Sku</bdi></div></td>
                                 <td class="wa-amount wa-strong">@WaFormat.Quantity(r.Quantity)</td>
                                 <td class="wa-amount">@(r.Minimum is { } m ? WaFormat.Sdg(m) : "—")</td>
                                 <td class="wa-amount">@(r.Incoming > 0 ? "+ " + WaFormat.Quantity(r.Incoming) : "—")</td>
