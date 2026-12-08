@@ -228,7 +228,7 @@ html[data-theme="dark"] .wa-avatar-lg { background: var(--wa-brand-selected); co
 .wa-page-head > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .wa-page-head h1 { margin: 0; font-family: var(--wa-font-heading); font-size: 24px; line-height: 1.4; font-weight: 700; }
 .wa-page-head p { margin: 0; font-size: 14px; color: var(--wa-text-2); }
-.wa-page-head .wa-actions { margin-inline-start: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.wa-page-head .wa-actions { margin-inline-start: auto; display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ---------- Buttons ---------- */
 .wa-btn {

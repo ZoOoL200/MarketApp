@@ -18,6 +18,7 @@ public static class WaFormat
 
     public static string Sdg(decimal value) => Amount(value) + " ج.س";
     public static string Usd(decimal value) => "$" + value.ToString("N2", Invariant);
+    public static string UsdSigned(decimal value) => value < 0 ? "− " + Usd(-value) : Usd(value);
 
     public static string Quantity(decimal value) =>
         decimal.Round(value, 0) == value ? value.ToString("N0", Invariant) : value.ToString("0.###", Invariant);

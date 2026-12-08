@@ -350,6 +350,41 @@ public sealed partial class SalesApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Stock_matrix_lists_each_product_per_location_and_flags_low_branch_stock()
+    {
+        Role(AppRoles.Stakeholder, _owner);
+        var matrix = await _client.GetFromJsonAsync<MarketApp.Application.DTOs.Stock.StockMatrixDto>("/api/stock/matrix");
+        var row = Assert.Single(matrix!.Rows.Items);
+        Assert.Equal(10, row.Quantities[_location]);
+        Assert.Equal(10, row.Total);
+        Assert.Equal((0, 0), (matrix.LowCount, matrix.OutCount));
+        await using (var db = NewDb()) { (await db.StockBalances.SingleAsync()).Quantity = 4; await db.SaveChangesAsync(); }
+        matrix = await _client.GetFromJsonAsync<MarketApp.Application.DTOs.Stock.StockMatrixDto>("/api/stock/matrix?filter=low");
+        Assert.Equal(1, matrix!.LowCount);
+        Assert.Single(matrix.Rows.Items);
+        matrix = await _client.GetFromJsonAsync<MarketApp.Application.DTOs.Stock.StockMatrixDto>("/api/stock/matrix?filter=out");
+        Assert.Empty(matrix!.Rows.Items);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/stock/matrix?filter=other")).StatusCode);
+        Role(AppRoles.Seller, _seller);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/stock/matrix")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Price_board_shows_branch_price_cost_and_stock_for_finance_only()
+    {
+        Role(AppRoles.FinanceManager, _owner);
+        var rows = await _client.GetFromJsonAsync<List<MarketApp.Application.DTOs.Pricing.PriceBoardRow>>($"/api/finance/usd-pricing/board/{_branch}");
+        var row = Assert.Single(rows!);
+        Assert.Equal((100m, 150m, 80m, false, 10m), (row.BaselineSdg!.Value, row.MinimumSdg!.Value, row.CostUsd!.Value, row.CostFromCentral, row.BranchStock));
+        rows = await _client.GetFromJsonAsync<List<MarketApp.Application.DTOs.Pricing.PriceBoardRow>>($"/api/finance/usd-pricing/board/{_otherBranch}");
+        row = Assert.Single(rows!);
+        Assert.Null(row.PriceId);
+        Assert.Equal((0m, 10m), (row.BranchStock, row.TotalStock));
+        Role(AppRoles.BranchManager, _manager);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/finance/usd-pricing/board/{_branch}")).StatusCode);
+    }
+
+    [Fact]
     public async Task History_filters_by_payment_method()
     {
         var cash = await Post();

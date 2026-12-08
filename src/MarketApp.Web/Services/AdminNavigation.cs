@@ -17,8 +17,8 @@ public static class AdminNavigation
     private static Link Branches => new("branches", "الفروع", "storefront", "الفروع");
     private static Link BranchMonitor => new("branch-monitor", "متابعة الفروع", "storefront", "الفروع");
     private static Link Sales => new("sales", "المبيعات", "receipt_long", "الفواتير");
-    private static Link Products => new("products", "المنتجات والأسعار", "sell", "المنتجات");
-    private static Link Stock => new("stock-balances", "المخزون", "inventory_2");
+    private static Link Products => new("price-board", "المنتجات والأسعار", "sell", "المنتجات");
+    private static Link Stock => new("stock", "المخزون", "inventory_2");
     private static Link Transfers => new("stock-transfers", "التوزيع", "local_shipping");
     private static Link PurchaseInvoices => new("purchase-invoices", "فواتير الشراء", "request_quote", "المشتريات");
     private static Link Suppliers => new("suppliers", "الموردون", "handshake");
@@ -105,6 +105,8 @@ public static class AdminNavigation
         "transfer-reviews" => "fact_check",
         "stock-transfers" => "local_shipping",
         "stock-balances" => "inventory_2",
+        "stock" => "inventory_2",
+        "price-board" => "sell",
         "stock-movements" => "swap_vert",
         "pricing" => "price_change",
         "sales" => "receipt_long",

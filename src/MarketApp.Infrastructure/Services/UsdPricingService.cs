@@ -111,6 +111,38 @@ public sealed class UsdPricingService(AppDbContext db)
         await db.SaveChangesAsync(ct);
     }
 
+    // Quantity-weighted average of the USD costs of the locations that hold the product.
+    private static decimal? WeightedCost(IEnumerable<(decimal Quantity, decimal? Cost)> rows)
+    {
+        var held = rows.Where(r => r.Quantity > 0 && r.Cost is not null).ToList();
+        var qty = held.Sum(r => r.Quantity);
+        return qty == 0 ? null : held.Sum(r => r.Quantity * r.Cost!.Value) / qty;
+    }
+
+    public async Task<IReadOnlyList<PriceBoardRow>> BoardAsync(Guid branchId, string? search, CancellationToken ct)
+    {
+        if (!await db.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw new RequestException(404, "الفرع غير موجود.");
+        var products = db.Products.AsNoTracking().Where(p => p.IsActive);
+        var term = search?.Trim();
+        if (!string.IsNullOrEmpty(term)) products = products.Where(p => p.Name.Contains(term) || p.Sku.Contains(term));
+        var list = await products.OrderBy(p => p.Name).ThenBy(p => p.Id).Select(p => new { p.Id, p.Name, p.Sku }).ToListAsync(ct);
+        var ids = list.Select(p => p.Id).ToArray();
+        var prices = await db.BranchProductPrices.AsNoTracking().Where(x => x.BranchId == branchId && ids.Contains(x.ProductId)).ToDictionaryAsync(x => x.ProductId, ct);
+        var balances = await db.StockBalances.AsNoTracking().Where(b => ids.Contains(b.ProductId) && b.InventoryLocation.IsActive)
+            .Select(b => new { b.ProductId, b.InventoryLocation.BranchId, b.Quantity, b.AverageUnitCostUsd }).ToListAsync(ct);
+        return list.Select(p =>
+        {
+            prices.TryGetValue(p.Id, out var price);
+            var mine = balances.Where(b => b.ProductId == p.Id && b.BranchId == branchId).ToList();
+            var central = balances.Where(b => b.ProductId == p.Id && b.BranchId == null).ToList();
+            var own = WeightedCost(mine.Select(b => (b.Quantity, b.AverageUnitCostUsd)));
+            var cost = own ?? WeightedCost(central.Select(b => (b.Quantity, b.AverageUnitCostUsd)));
+            return new PriceBoardRow(p.Id, p.Name, p.Sku, price?.Id, price?.Revision ?? 0, price?.BaselineUnitPrice, price?.MinimumSellingPrice,
+                price?.BaselineUsd, price?.MinimumSellingUsd, price?.UpdatedAtUtc, cost, own is null && cost is not null,
+                mine.Sum(b => b.Quantity), balances.Where(b => b.ProductId == p.Id).Sum(b => b.Quantity));
+        }).ToList();
+    }
+
     public async Task<UsdPriceRow> EditAsync(Guid id, Guid actor, EditUsdPriceDto request, CancellationToken ct)
     {
         ValidateInput(request);

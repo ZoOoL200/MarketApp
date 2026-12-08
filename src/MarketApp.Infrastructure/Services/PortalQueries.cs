@@ -69,6 +69,29 @@ public sealed class PortalQueries(AppDbContext db):IPortalQueries
         if(p.InventoryLocationId.HasValue)q=q.Where(b=>b.InventoryLocationId==p.InventoryLocationId);
         return Page(q.OrderBy(b=>b.Product.Name).ThenBy(b=>b.Id).Select(b=>new StockBalanceDto(b.Id,b.ProductId,b.Product.Name,b.Product.Sku,b.InventoryLocationId,b.InventoryLocation.Name,b.InventoryLocation.Code,b.Quantity)),p.PageNumber,p.PageSize,ct);
     }
+    public async Task<StockMatrixDto> StockMatrixAsync(ClaimsPrincipal u,StockMatrixQuery p,CancellationToken ct)
+    {
+        var locations=await Locations(u, stockOnly: true).Where(l=>l.IsActive && (l.Branch==null || l.Branch.IsActive))
+            .OrderBy(l=>l.BranchId!=null).ThenBy(l=>l.Branch!.Name).ThenBy(l=>l.Name)
+            .Select(l=>new StockMatrixLocation(l.Id,l.Name,l.BranchId,l.Branch==null?null:l.Branch.Name)).ToListAsync(ct);
+        var ids=locations.Select(l=>l.Id).ToArray();
+        var products=db.Products.AsNoTracking().Where(x=>x.IsActive);
+        var term=p.Search?.Trim();
+        if(!string.IsNullOrEmpty(term))products=products.Where(x=>x.Name.Contains(term)||x.Sku.Contains(term));
+        var list=await products.OrderBy(x=>x.Name).ThenBy(x=>x.Id).Select(x=>new{x.Id,x.Name,x.Sku}).ToListAsync(ct);
+        var productIds=list.Select(x=>x.Id).ToArray();
+        var balances=(await db.StockBalances.AsNoTracking().Where(b=>ids.Contains(b.InventoryLocationId)&&productIds.Contains(b.ProductId))
+            .Select(b=>new{b.ProductId,b.InventoryLocationId,b.Quantity}).ToListAsync(ct))
+            .GroupBy(b=>b.ProductId).ToDictionary(g=>g.Key,g=>g.ToDictionary(b=>b.InventoryLocationId,b=>b.Quantity));
+        var branchLocations=locations.Where(l=>l.BranchId!=null).Select(l=>l.Id).ToArray();
+        var rows=list.Select(x=>{var q=balances.GetValueOrDefault(x.Id)??[];return new StockMatrixRow(x.Id,x.Name,x.Sku,q,q.Values.Sum());}).ToList();
+        bool Out(StockMatrixRow r)=>branchLocations.Any(id=>r.Quantities.GetValueOrDefault(id)<=0);
+        bool Low(StockMatrixRow r)=>branchLocations.Any(id=>r.Quantities.GetValueOrDefault(id) is > 0 and <= StockMatrixDto.LowStock);
+        var low=rows.Count(Low);var none=rows.Count(Out);
+        IEnumerable<StockMatrixRow> chosen=p.Filter switch{"low"=>rows.Where(Low),"out"=>rows.Where(Out),_=>rows};var filtered=chosen.ToList();
+        var page=filtered.Skip((p.PageNumber-1)*p.PageSize).Take(p.PageSize).ToList();
+        return new(locations,new PagedResult<StockMatrixRow>(page,filtered.Count,p.PageNumber,p.PageSize),low,none);
+    }
     public Task<PagedResult<StockMovementDto>> MovementsAsync(ClaimsPrincipal u,StockQueryDto p,CancellationToken ct)
     {
         var ids=Locations(u, stockOnly: true).Select(l=>l.Id);var q=db.StockMovements.AsNoTracking().Where(b=>ids.Contains(b.InventoryLocationId));
