@@ -1,379 +1,160 @@
 @page "/purchase-invoices"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Purchases
 @attribute [Authorize(Roles = "Stakeholder,PurchasingManager,WarehouseOperator")]
-@implements IDisposable
-
-@using System.Net
-@using System.Text.Json
-@using Microsoft.AspNetCore.Authorization
-@using Microsoft.AspNetCore.Components.Authorization
-@using Microsoft.AspNetCore.Components.Web
-@using MarketApp.Web.Models.Purchases
-@using MarketApp.Web.Services
-@using static MarketApp.Web.Models.Purchases.PurchaseInvoiceDisplay
-
-@inject PurchaseInvoicesApiClient PurchasesApi
-@inject AuthenticationStateProvider AuthenticationState
-@inject NavigationManager Navigation
-
 <PageTitle>فواتير الشراء | ود الاستاذ</PageTitle>
 
-<section dir="rtl">
-    <header class="products-heading">
+<div class="wa-stack">
+    <div class="wa-page-head">
         <div>
-            <p class="market-eyebrow">إدارة المشتريات</p>
             <h1>فواتير الشراء</h1>
-            <p class="market-muted">
-                مراجعة الفواتير وحالتها والمنتجات المسجلة فيها.
-            </p>
+            <p>بالجنيه المصري أو اليوان أو الدولار، بسعر تحويل واحد لكل فاتورة. تدخل المخزن المركزي عند الاستلام.</p>
         </div>
-
-        <div class="suppliers-actions">
-            <button type="button"
-                    class="market-button market-button-secondary"
-                    disabled="@_loading"
-                    @onclick="RefreshAsync">
-                <MarketIcon Name="exchange" /> تحديث
-            </button>
-
-            <AuthorizeView Roles="PurchasingManager"><a href="/purchase-invoices/new"
-               class="market-button">
-                فاتورة جديدة
-            </a></AuthorizeView>
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="Refresh"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+            <AuthorizeView Roles="PurchasingManager"><a class="wa-btn wa-btn-primary" href="/purchase-invoices/new"><span class="wa-icon" aria-hidden="true">add</span>فاتورة جديدة</a></AuthorizeView>
         </div>
-    </header>
+    </div>
 
-    <form class="directory-search"
-          role="search"
-          aria-label="البحث في فواتير الشراء"
-          @onsubmit="SearchAsync"
-          @onsubmit:preventDefault="true">
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
 
-        <div class="directory-search-field">
-            <label for="purchase-search">
-                رقم الفاتورة أو رقم فاتورة المورد أو اسم المورد
-            </label>
-
-            <input id="purchase-search"
-                   type="search"
-                   class="market-input"
-                   maxlength="200"
-                   placeholder="اكتب كلمة البحث..."
-                   autocomplete="off"
-                   dir="auto"
-                   @bind="_searchInput" @bind:after="QueueSearch"
-                   @bind:event="oninput" />
-        </div>
-
-        <div class="suppliers-actions">
-            <button type="submit"
-                    class="market-button"
-                    disabled="@_loading">
-                <MarketIcon Name="search" /> بحث
-            </button>
-
-            <button type="button"
-                    class="market-button market-button-secondary"
-                    disabled="@(_loading || (string.IsNullOrEmpty(_searchInput) && string.IsNullOrEmpty(_appliedSearch)))"
-                    @onclick="ClearSearchAsync">
-                مسح البحث
-            </button>
+    <form class="wa-sales-filters" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+        <label class="wa-search wa-grow">
+            <span class="wa-icon" aria-hidden="true">search</span>
+            <span class="wa-sr">رقم الفاتورة أو المورّد</span>
+            <input class="wa-input" type="search" placeholder="رقم الفاتورة أو المورّد…" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200" />
+        </label>
+        <div class="wa-seg" role="group" aria-label="الحالة">
+            @foreach (var (key, label) in Filters)
+            {
+                <button type="button" aria-pressed="@(status == key ? "true" : "false")" disabled="@Busy" @onclick="() => PickStatus(key)">@label</button>
+            }
         </div>
     </form>
 
-    @if (!string.IsNullOrWhiteSpace(_appliedSearch))
+    @if (invoices is not null)
     {
-        <p class="directory-search-summary">
-            نتائج البحث عن:
-            <strong><bdi>@_appliedSearch</bdi></strong>
-        </p>
-    }
-
-    <div class="suppliers-toolbar">
-        <div class="suppliers-filter">
-            <label for="purchase-status">حالة الفاتورة</label>
-
-            <select id="purchase-status"
-                    class="market-input"
-                    disabled="@_loading"
-                    @bind="_status"
-                    @bind:after="StatusChangedAsync">
-                <option value="">جميع الحالات</option>
-                <option value="Draft">مسودة</option>
-                <option value="Posted">مرحّلة بانتظار الاستلام</option><option value="Received">مستلمة</option>
-            </select>
-        </div>
-
-        @if (_page is not null)
+        @if (invoices.Items.Count == 0)
         {
-            <p class="market-muted">
-                عدد النتائج: @_page.TotalCount
-            </p>
-        }
-    </div>
-
-    @if (_error is not null)
-    {
-        <div class="categories-alert categories-alert-error"
-             role="alert">
-            @_error
-        </div>
-    }
-
-    @if (_loading)
-    {
-        <div class="products-message" role="status">
-            جارٍ تحميل الفواتير...
-        </div>
-    }
-    else if (_page is not null)
-    {
-        @if (_page.Items.Count == 0)
-        {
-            <div class="products-message">
-                <h2>لا توجد فواتير مطابقة</h2>
-                <p class="market-muted">
-                    قد تكون القائمة فارغة، أو لا توجد نتائج تطابق البحث والحالة.
-                </p>
-            </div>
+            <div class="wa-empty"><span class="wa-icon" aria-hidden="true">request_quote</span><p>@(string.IsNullOrWhiteSpace(search) && status == "" ? "لا فواتير شراء بعد." : "لا فواتير تطابق البحث.")</p></div>
         }
         else
         {
-            <div class="purchase-table-wrap"
-                 role="region"
-                 aria-label="قائمة فواتير الشراء"
-                 tabindex="0">
+            <div class="wa-ap-grid">
+                <section class="wa-card wa-ap-list" aria-label="الفواتير">
+                    @foreach (var i in invoices.Items)
+                    {
+                        var (label, tone) = StatusOf(i);
+                        <button type="button" class="wa-ap-row @(selected?.Id == i.Id ? "is-selected" : "")" aria-pressed="@(selected?.Id == i.Id ? "true" : "false")" @onclick="() => selected = i">
+                            <span class="wa-ap-row-main">
+                                <span class="wa-ap-row-title"><bdi class="wa-code">@i.Number</bdi> · @(i.SupplierName ?? "مورّد")</span>
+                                <span class="wa-row-sub">@i.InvoiceDate.ToString("dd/MM") · @WaFormat.Items(i.Lines.Count)@(i.TotalAmount is { } t ? " · " + Money(t, i.Currency) : "")</span>
+                                <span class="wa-ap-row-tags"><span class="wa-pill @(tone == "" ? "" : "wa-pill-" + tone)">@label</span></span>
+                            </span>
+                            @if (i.TotalUsd is { } usd){<span class="wa-ap-row-amount">≈ @WaFormat.Usd(usd)</span>}
+                        </button>
+                    }
+                </section>
 
-                <table class="purchase-table">
-                    <caption>الفواتير مرتبة حسب الأحدث إنشاءً</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">رقم الفاتورة</th>
-                            <th scope="col">التاريخ</th>
-                            <th scope="col">المورد</th>
-                            <th scope="col">موقع الاستلام</th>
-                            <th scope="col">الحالة</th>
-            @if (!_owner)
-            {
-                            <th scope="col">الإجمالي</th>
-            }
-                            <th scope="col">التفاصيل</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var invoice in _page.Items)
-                        {
-                            <tr @key="invoice.Id">
-                                <td class="purchase-number">
-                                    <bdi>@invoice.Number</bdi>
-                                </td>
-                                <td>
-                                    <bdi>@Date(invoice.InvoiceDate)</bdi>
-                                </td>
-                                <td>
-                                    <bdi>@Text(invoice.SupplierName)</bdi>
-                                </td>
-                                <td>
-                                    <bdi>@Text(invoice.InventoryLocationName)</bdi>
-                                </td>
-                                <td>
-                                    <span class="purchase-status @StatusClass(invoice.Status)">
-                                        @StatusText(invoice.Status)
-                                        @if(invoice.Status=="Draft"){<span> · @(invoice.FinanceApproved switch {true=>"معتمدة للترحيل",false=>"أعادتها المالية",_=>"بانتظار المالية"})</span>}
-                                    </span>
-                                </td>
-            @if (!_owner)
-            {
-                                <td class="purchase-numeric">
-                                    <bdi>@(_owner ? "—" : invoice.Lines.Count > 0 && invoice.Lines.All(l=>l.EnteredUsd.HasValue) ? Amount(invoice.Lines.Sum(l=>l.Quantity*l.EnteredUsd!.Value))+" USD" : invoice.TotalAmount?.ToString("N2")+" ج.س")</bdi>
-                                </td>
-            }
-                                <td>
-                                    <a class="market-button market-button-secondary"
-                                       href="@($"/purchase-invoices/{invoice.Id}")">
-                                        عرض
-                                    </a>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                @if (selected is { } s)
+                {
+                    var (label, tone) = StatusOf(s);
+                    <section class="wa-card wa-ap-detail" aria-labelledby="pi-title">
+                        <div class="wa-ap-detail-head">
+                            <h2 id="pi-title"><bdi class="wa-code">@s.Number</bdi></h2>
+                            <span class="wa-pill @(tone == "" ? "" : "wa-pill-" + tone)">@label</span>
+                        </div>
+                        <div class="wa-ap-detail-body wa-stack">
+                            <dl class="wa-facts">
+                                <dt>المورّد</dt><dd class="wa-strong">@(s.SupplierName ?? "—")</dd>
+                                @if (!string.IsNullOrWhiteSpace(s.SupplierInvoiceNumber)){<dt>رقم فاتورة المورّد</dt><dd><bdi>@s.SupplierInvoiceNumber</bdi></dd>}
+                                <dt>العملة</dt><dd class="wa-strong">@CurrencyName(s.Currency)</dd>
+                                @if (s.CurrencyPerUsd is { } r && s.Currency != "USD"){<dt>سعر التحويل</dt><dd class="wa-strong"><bdi>$1 = @Money(r, s.Currency)</bdi></dd>}
+                                <dt>التاريخ</dt><dd>@WaFormat.Date(s.InvoiceDate)</dd>
+                                <dt>المخزن</dt><dd>@(s.InventoryLocationName ?? "—")</dd>
+                                @if (s.ReceivedAtUtc is { } received){<dt>استُلمت</dt><dd>@WaFormat.When(received)</dd>}
+                            </dl>
+                            <div class="wa-lines wa-lines-4">
+                                <div class="wa-lines-head"><span>الصنف</span><span>الكمية</span><span>سعر الوحدة</span><span>بالدولار</span></div>
+                                @foreach (var line in s.Lines.OrderBy(l => l.LineNumber))
+                                {
+                                    <div>
+                                        <span>@(line.ProductName ?? "صنف")</span>
+                                        <span class="wa-num">@WaFormat.Quantity(line.Quantity)</span>
+                                        <span class="wa-num">@(line.UnitCost is { } u ? Money(u, s.Currency) : "—")</span>
+                                        <span class="wa-num">@(line.LineAmountUsd is { } lu ? WaFormat.Usd(lu) : "—")</span>
+                                    </div>
+                                }
+                                @if (s.TotalAmount is { } total)
+                                {
+                                    <div class="wa-lines-total"><span>الإجمالي</span><span>@Money(total, s.Currency)@(s.TotalUsd is { } tu && s.Currency != "USD" ? " · ≈ " + WaFormat.Usd(tu) : "")</span></div>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(s.FinanceReviewReason)){<p class="wa-ap-note">ملاحظة المالية: @s.FinanceReviewReason</p>}
+                            @if (!string.IsNullOrWhiteSpace(s.Notes)){<p class="wa-muted">@s.Notes</p>}
+                        </div>
+                        <div class="wa-ap-actions">
+                            <a class="wa-btn wa-btn-primary" href="@($"/purchase-invoices/{s.Id}")">فتح الفاتورة والإجراءات</a>
+                            <AuthorizeView Roles="FinanceManager"><a class="wa-btn wa-btn-secondary" href="@($"/purchase-costs/{s.Id}")">مراجعة التكلفة</a></AuthorizeView>
+                        </div>
+                    </section>
+                }
             </div>
-        }
-
-        @if (_page.TotalPages > 1)
-        {
-            <nav class="suppliers-pagination"
-                 aria-label="صفحات فواتير الشراء">
-
-                <button type="button"
-                        class="market-button market-button-secondary"
-                        disabled="@(_loading || _pageNumber <= 1)"
-                        @onclick="PreviousAsync">
-                    السابق
-                </button>
-
-                <span>
-                    الصفحة @_pageNumber من @_page.TotalPages
-                </span>
-
-                <button type="button"
-                        class="market-button market-button-secondary"
-                        disabled="@(_loading || _pageNumber >= _page.TotalPages)"
-                        @onclick="NextAsync">
-                    التالي
-                </button>
-            </nav>
+            @if (invoices.TotalCount > PageSize)
+            {
+                <PortalPager Page="@pageNumber" Total="@invoices.TotalCount" Busy="@Busy" Changed="ChangePage" />
+            }
         }
     }
-</section>
+</div>
 
 @code {
-    private bool _owner;
-    private const int PageSize = 12;
+    private const int PageSize = 25;
+    private static readonly (string Key, string Label)[] Filters = [("", "الكل"), ("Draft", "مسودات"), ("Posted", "بانتظار الاستلام"), ("Received", "مستلمة")];
+    private PagedResult<PurchaseInvoiceDto>? invoices;
+    private PurchaseInvoiceDto? selected;
+    private string search = "", status = "";
+    private int pageNumber = 1;
 
-    private readonly CancellationTokenSource _lifetime = new();
+    public static string CurrencyName(string code) => code switch { "USD" => "دولار", "EGP" => "جنيه مصري", "CNY" => "يوان", _ => code };
 
-    private PurchaseInvoicePage? _page;
-    private string? _sessionKey;
-    private string? _error;
-
-    private readonly LiveSearch _liveSearch = new();
-    private Task QueueSearch() => _liveSearch.QueueAsync(SearchAsync, () => _loading, _lifetime.Token);
-
-    private string _searchInput = string.Empty;
-    private string _appliedSearch = string.Empty;
-    private string _status = string.Empty;
-
-    private int _pageNumber = 1;
-    private bool _loading;
-
-    protected override async Task OnInitializedAsync()
+    // Amounts in the invoice currency: «¥ 3,820» · «11,080 ج.م» · «$174.00».
+    public static string Money(decimal value, string currency) => currency switch
     {
-        var state = await AuthenticationState.GetAuthenticationStateAsync();
-        _owner = !state.User.IsInRole("PurchasingManager") && !state.User.IsInRole("FinanceManager");
+        "USD" => WaFormat.Usd(value),
+        "EGP" => WaFormat.Amount(value) + " ج.م",
+        "CNY" => "¥ " + WaFormat.Amount(value),
+        _ => WaFormat.Amount(value) + " " + currency
+    };
 
-        _sessionKey = state.User
-            .FindFirst(WebSessionStore.ClaimType)?.Value;
+    public static (string Label, string Tone) StatusOf(PurchaseInvoiceDto i) => i.Status switch
+    {
+        "Draft" when i.FinanceApproved == true => ("معتمدة، بانتظار الترحيل", "info"),
+        "Draft" when i.FinanceApproved == false => ("أعادتها المالية", "err"),
+        "Draft" => ("بانتظار اعتماد المالية", "warn"),
+        "Posted" => ("بانتظار الاستلام في المخزن", "info"),
+        "Received" => ("استُلمت", "ok"),
+        _ => (i.Status, "")
+    };
 
-        await LoadAsync(1);
+    protected override Task LoadAsync() => Read();
+
+    private async Task Read()
+    {
+        var query = $"api/purchase-invoices?PageNumber={pageNumber}&PageSize={PageSize}&Search={Uri.EscapeDataString(search)}" + (status == "" ? "" : $"&Status={status}");
+        invoices = await Api.GetAsync<PagedResult<PurchaseInvoiceDto>>(SessionKey, query, Lifetime.Token);
+        selected = invoices.Items.FirstOrDefault(i => i.Id == selected?.Id) ?? invoices.Items.FirstOrDefault();
     }
 
-    private Task RefreshAsync() => LoadAsync(_pageNumber);
-
-    private Task PreviousAsync() =>
-        LoadAsync(Math.Max(1, _pageNumber - 1));
-
-    private Task NextAsync() =>
-        LoadAsync(_pageNumber + 1);
-
-    private Task StatusChangedAsync() => LoadAsync(1);
-
-    private async Task SearchAsync()
-    {
-        if (_loading)
-        {
-            return;
-        }
-        _liveSearch.Cancel();
-
-        var search = _searchInput.Trim();
-
-        if (search.Length > 200)
-        {
-            _error = "الحد الأقصى للبحث 200 حرف.";
-            return;
-        }
-
-        _appliedSearch = search;
-
-        await LoadAsync(1);
-    }
-
-    private async Task ClearSearchAsync()
-    {
-        if (_loading)
-        {
-            return;
-        }
-        _liveSearch.Cancel();
-
-        _searchInput = string.Empty;
-        _appliedSearch = string.Empty;
-
-        await LoadAsync(1);
-    }
-
-    private async Task LoadAsync(int pageNumber)
-    {
-        if (_loading)
-        {
-            return;
-        }
-
-        _loading = true;
-        _error = null;
-        _page = null;
-        _pageNumber = pageNumber;
-
-        try
-        {
-            var page = await PurchasesApi.GetPageAsync(
-                _sessionKey,
-                pageNumber,
-                PageSize,
-                _appliedSearch,
-                _status,
-                _lifetime.Token);
-
-            var lastPage = Math.Max(1, page.TotalPages);
-
-            if (pageNumber > lastPage)
-            {
-                page = await PurchasesApi.GetPageAsync(
-                    _sessionKey,
-                    lastPage,
-                    PageSize,
-                    _appliedSearch,
-                    _status,
-                    _lifetime.Token);
-            }
-
-            _page = page;
-            _pageNumber = page.PageNumber;
-        }
-        catch (HttpRequestException ex)
-            when (ex.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            Navigation.NavigateTo(
-                "/account/login?returnUrl=%2Fpurchase-invoices",
-                forceLoad: true);
-        }
-        catch (OperationCanceledException)
-            when (_lifetime.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex) when (
-            ex is HttpRequestException
-            or JsonException
-            or OperationCanceledException)
-        {
-            _error = ex is HttpRequestException
-            {
-                StatusCode: HttpStatusCode.Forbidden
-            }
-                ? "ليس لديك صلاحية لعرض فواتير الشراء."
-                : "تعذر تحميل الفواتير. تحقق من الاتصال ثم اضغط تحديث.";
-        }
-        finally
-        {
-            _loading = false;
-        }
-    }
-
-    public void Dispose()
-    {
-        _lifetime.Cancel();
-        _lifetime.Dispose();
-    }
+    private Task Refresh() => RunAsync(Read);
+    private Task QueueSearch() => ScheduleSearch(Search);
+    private Task SubmitSearch() => SearchNow(Search);
+    private Task Search() => RunAsync(async () => { pageNumber = 1; await Read(); });
+    private Task ChangePage(int p) => RunAsync(async () => { pageNumber = p; await Read(); });
+    private Task PickStatus(string s) { if (status == s) return Task.CompletedTask; status = s; return Search(); }
 }

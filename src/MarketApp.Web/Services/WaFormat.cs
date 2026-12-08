@@ -67,5 +67,5 @@ public static class WaFormat
         DayOfWeek.Wednesday => "الأربعاء", DayOfWeek.Thursday => "الخميس", DayOfWeek.Friday => "الجمعة", _ => "السبت"
     };
 
-    public static string Items(int n) => n switch { 1 => "صنف واحد", 2 => "صنفان", >= 3 and <= 10 => $"{n} أصناف", _ => $"{n} صنفاً" };
+    public static string Items(int n) => n switch { 0 => "بلا أصناف", 1 => "صنف واحد", 2 => "صنفان", >= 3 and <= 10 => $"{n} أصناف", _ => $"{n} صنفاً" };
 }

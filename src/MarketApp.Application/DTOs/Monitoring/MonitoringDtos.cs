@@ -9,7 +9,7 @@ public sealed class AuditQuery{
  [StringLength(150)]public string? ActorName{get;set;}
  [StringLength(150)]public string? BranchName{get;set;}
  public DateTime? FromUtc{get;set;}public DateTime? ToUtc{get;set;}public Guid? ActorId{get;set;}public Guid? BranchId{get;set;}
- [StringLength(100)]public string? EntityType{get;set;}[StringLength(40)]public string? Action{get;set;}
+ [StringLength(1000)]public string? EntityType{get;set;}[StringLength(40)]public string? Action{get;set;}
  [Range(1,1000000)]public int PageNumber{get;set;}=1;[Range(1,100)]public int PageSize{get;set;}=25;
 }
 public sealed class AddAuditReview{

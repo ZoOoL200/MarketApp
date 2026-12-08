@@ -28,6 +28,21 @@ public sealed partial class SalesApiTests
   export.EnsureSuccessStatusCode();
   Assert.Equal(match.Id,Assert.Single((await export.Content.ReadFromJsonAsync<List<AuditDto>>())!).Id);
  }
+ [Fact]
+ public async Task Audit_filters_by_a_comma_list_of_entity_types_in_list_and_export()
+ {
+  await using var db=NewDb();
+  var rate=new AuditEvent{ActorName="فئة الأسعار",EntityType="ExchangeRate",Action="Added"};
+  var price=new AuditEvent{ActorName="فئة الأسعار",EntityType="BranchProductPrice",Action="Modified"};
+  db.AuditEvents.AddRange(rate,price,new AuditEvent{ActorName="فئة الأسعار",EntityType="StockTransfer",Action="Added"});
+  await db.SaveChangesAsync();
+  Role(AppRoles.SystemAuditor,_owner);
+  var list=await _client.GetFromJsonAsync<PagedResult<AuditDto>>("/api/audit?actorName="+Uri.EscapeDataString("فئة الأسعار")+"&entityType="+Uri.EscapeDataString("ExchangeRate, BranchProductPrice"));
+  Assert.Equal(new[]{rate.Id,price.Id}.Order(),list!.Items.Select(x=>x.Id).Order());
+  var export=await _client.PostAsJsonAsync("/api/audit/export",new AuditQuery{ActorName="فئة الأسعار",EntityType="ExchangeRate,BranchProductPrice"});
+  export.EnsureSuccessStatusCode();
+  Assert.Equal(2,(await export.Content.ReadFromJsonAsync<List<AuditDto>>())!.Count);
+ }
  [Fact]public async Task Audit_and_outbox_roll_back_with_business_transaction(){
   await using var db=NewDb();var count=await db.AuditEvents.CountAsync();var pending=await db.NotificationOutbox.CountAsync();
   await using(var tx=await db.Database.BeginTransactionAsync()){var price=await db.BranchProductPrices.SingleAsync();price.MinimumSellingPrice=190;await db.SaveChangesAsync();Assert.True(await db.AuditEvents.CountAsync()>count);Assert.True(await db.NotificationOutbox.CountAsync()>pending);await tx.RollbackAsync();}

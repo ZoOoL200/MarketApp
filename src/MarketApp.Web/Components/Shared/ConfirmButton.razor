@@ -1,8 +1,8 @@
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
-<button type="button" class="market-button" disabled="@(Disabled||pending)" @onclick="Confirm">@ChildContent</button>
+<button type="button" class="market-button @Class" disabled="@(Disabled||pending)" @onclick="Confirm">@ChildContent</button>
 @code{
  [Parameter]public string Title{get;set;}="تأكيد العملية";[Parameter]public string Message{get;set;}="";[Parameter]public string AcceptLabel{get;set;}="تأكيد";
- [Parameter]public bool Disabled{get;set;}[Parameter]public EventCallback OnConfirmed{get;set;}[Parameter]public RenderFragment? ChildContent{get;set;}
+ [Parameter]public bool Disabled{get;set;}[Parameter]public string? Class{get;set;}[Parameter]public EventCallback OnConfirmed{get;set;}[Parameter]public RenderFragment? ChildContent{get;set;}
  bool pending;async Task Confirm(){if(pending)return;pending=true;try{if(await JS.InvokeAsync<bool>("marketUI.confirm",Title,Message,AcceptLabel))await OnConfirmed.InvokeAsync();}finally{pending=false;}}
 }
