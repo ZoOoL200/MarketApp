@@ -9,6 +9,11 @@ public sealed class StakeholderExpenseConfiguration : IEntityTypeConfiguration<S
     {
         b.HasKey(x => x.Id);
         b.Property(x => x.Amount).HasPrecision(18, 4);
+        b.Property(x => x.Currency).HasMaxLength(3).IsRequired().HasDefaultValue("SDG");
+        b.Property(x => x.OriginalAmount).HasPrecision(18, 4);
+        b.Property(x => x.CurrencyPerUsd).HasPrecision(18, 6);
+        b.Property(x => x.SdgPerUsd).HasPrecision(18, 6);
+        b.Property(x => x.AmountUsd).HasPrecision(18, 6);
         b.Property(x => x.Version).IsRowVersion();
         b.Property(x => x.Category).HasMaxLength(20).IsRequired();
         b.Property(x => x.Description).HasMaxLength(1000).IsRequired();
