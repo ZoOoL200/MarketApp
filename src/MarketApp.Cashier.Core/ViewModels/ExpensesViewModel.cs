@@ -33,7 +33,7 @@ public sealed partial class ExpensesViewModel(ShellViewModel shell) : ScreenView
     public string? Problem =>
         Fmt.Parse(AmountText) is not decimal a || a <= 0 ? "اكتب مبلغ المصروف"
         : expectedCash is decimal c && a > c ? "المبلغ أكبر من النقد المتوقع في الدرج"
-        : Note.Trim().Length < 3 ? "اكتب وصف المصروف"
+        : Note.Trim().Length < 3 ? "اكتب وصف المصروف (3 أحرف على الأقل)"
         : null;
     public bool CanSave => Problem is null && !IsBusy;
     private void Recalc() { OnPropertyChanged(nameof(Problem)); OnPropertyChanged(nameof(CanSave)); }

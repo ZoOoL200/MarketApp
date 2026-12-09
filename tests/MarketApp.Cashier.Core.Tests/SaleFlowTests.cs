@@ -152,6 +152,23 @@ public sealed class SaleFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task A_connect_timeout_while_still_online_saves_the_sale_on_the_PC()
+    {
+        var shell = await SignedInShell();
+        AddCharger(shell, "3,000");
+        shell.Sale.OpenPaymentCommand.Execute(null);
+        var pay = (PaymentViewModel)shell.Dialog!;
+
+        api.Silent = true;                                      // the register has not noticed yet
+        await pay.ConfirmAsync();
+
+        var receipt = Assert.IsType<ReceiptDialogViewModel>(shell.Dialog);
+        Assert.True(receipt.Queued);
+        Assert.Equal(1, shell.PendingSales);
+        Assert.Null(pay.Error);
+    }
+
+    [Fact]
     public async Task Selling_stops_after_the_offline_window()
     {
         var shell = await SignedInShell();
@@ -216,6 +233,8 @@ public sealed class SaleFlowTests : IDisposable
         private static readonly Guid Store = Guid.Parse("33333333-3333-3333-3333-333333333333");
         private static readonly Guid User = Guid.Parse("44444444-4444-4444-4444-444444444444");
         public bool Down { get; set; }
+        /// <summary>The server stops answering: the connect timeout fires as a cancellation.</summary>
+        public bool Silent { get; set; }
         public List<JsonElement> PostedSales { get; } = [];
         public List<JsonElement> SyncedSales { get; } = [];
 
@@ -224,6 +243,7 @@ public sealed class SaleFlowTests : IDisposable
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             if (Down) throw new HttpRequestException("network down");
+            if (Silent) throw new TaskCanceledException("connect timeout");
             string path = request.RequestUri!.AbsolutePath.TrimStart('/');
             JsonElement? body = request.Content is null ? null : JsonDocument.Parse(await request.Content.ReadAsStringAsync(ct)).RootElement.Clone();
             object? result = path switch

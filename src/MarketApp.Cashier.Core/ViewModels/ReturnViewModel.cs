@@ -43,6 +43,7 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
     {
         if (defective == value) return;
         defective = value;
+        if (value is not null) Error = null;
         OnPropertyChanged(nameof(IsDefective)); OnPropertyChanged(nameof(IsSound)); OnPropertyChanged(nameof(HasCondition));
         Recalc();
     }
@@ -133,7 +134,7 @@ public sealed partial class ReturnViewModel(ShellViewModel shell) : ScreenViewMo
         Shell.ShowToast(Shell.Printer.TryPrint(receipt, out var printError) ? done : $"{done}. لم يُطبع الإيصال: {printError}",
             warning: printError is not null);
         if (!IsDefective) try { await ctx.RefreshCatalogAsync(); } catch (HttpRequestException) { }
-        Sale = null; Lines.Clear(); InvoiceNumber = ""; Note = ""; SetCondition(null); Recalc();
+        Sale = null; Lines.Clear(); InvoiceNumber = ""; Note = ""; SetCondition(null); Recalc(); Error = null;
     }
 }
 
