@@ -39,7 +39,7 @@ public sealed partial class ClosingViewModel(ShellViewModel shell) : ScreenViewM
     public string CashSales => Fmt.Sdg((Preview?.CashSales ?? 0) - (Preview?.CashRefunds ?? 0));
     public string BankakSales => Fmt.Sdg((Preview?.BankakSales ?? 0) - (Preview?.BankakRefunds ?? 0));
     public bool HasRefunds => (Preview?.CashRefunds ?? 0) + (Preview?.BankakRefunds ?? 0) > 0;
-    public string Refunds => $"بعد خصم المرتجعات: نقداً {Fmt.Money(Preview?.CashRefunds ?? 0)} · بنكك {Fmt.Money(Preview?.BankakRefunds ?? 0)}";
+    public string Refunds => $"خُصمت منها مرتجعات: نقداً {Fmt.Money(Preview?.CashRefunds ?? 0)} · بنكك {Fmt.Money(Preview?.BankakRefunds ?? 0)}";
     public string Expenses => "- " + Fmt.Sdg(Preview?.DrawerExpenses ?? 0);
     public string Withdrawals => "- " + Fmt.Sdg(Preview?.DrawerWithdrawals ?? 0);
     public string TotalDue => Fmt.Sdg(Preview?.TotalDue ?? 0);

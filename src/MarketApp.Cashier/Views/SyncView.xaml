@@ -35,7 +35,7 @@
                         </Border>
                         <TextBlock Text="{Binding Title}" Style="{StaticResource Cell}"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="1" Text="{Binding Reference}" Style="{StaticResource Code}" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Reference}" ToolTip="{Binding Reference}" Style="{StaticResource Code}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
                       <TextBlock Grid.Column="2" Text="{Binding Time}" Style="{StaticResource Cell}"/>
                       <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="{Binding AmountText}" Style="{StaticResource CellStrong}" Margin="0,0,10,0"/>

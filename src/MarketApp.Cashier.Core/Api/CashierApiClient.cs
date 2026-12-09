@@ -23,7 +23,7 @@ public sealed class CashierApiClient(Uri address, HttpMessageHandler? handler = 
 
     public async Task LoginAsync(string userName, string password, CancellationToken ct = default)
     {
-        using var response = await http.PostAsJsonAsync("api/auth/login", new { userName, password }, ct);
+        using var response = await Send(() => http.PostAsJsonAsync("api/auth/login", new { userName, password }, ct), ct);
         SetSession(await ReadAsync<AuthResponseDto>(response, ct));
     }
 
@@ -34,6 +34,19 @@ public sealed class CashierApiClient(Uri address, HttpMessageHandler? handler = 
         renewAt = DateTime.UtcNow.AddSeconds(Math.Max(0, token.ExpiresIn - 30));
     }
 
+    /// <summary>
+    /// A connect timeout surfaces as a cancellation; report it as "no answer" (HttpRequestException without a status)
+    /// so callers fall back to offline the same way as for a refused connection.
+    /// </summary>
+    private static async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> call, CancellationToken ct)
+    {
+        try { return await call(); }
+        catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException("تعذر الاتصال بالخادم", e);
+        }
+    }
+
     private async Task RefreshAsync(CancellationToken ct)
     {
         if (session is null || DateTime.UtcNow < renewAt) return;
@@ -41,7 +54,7 @@ public sealed class CashierApiClient(Uri address, HttpMessageHandler? handler = 
         try
         {
             if (session is null || DateTime.UtcNow < renewAt) return;
-            using var response = await http.PostAsJsonAsync("api/auth/refresh", new { session.RefreshToken }, ct);
+            using var response = await Send(() => http.PostAsJsonAsync("api/auth/refresh", new { session.RefreshToken }, ct), ct);
             SetSession(await ReadAsync<AuthResponseDto>(response, ct));
         }
         finally { refreshing.Release(); }
@@ -64,7 +77,7 @@ public sealed class CashierApiClient(Uri address, HttpMessageHandler? handler = 
     public async Task<T> GetAsync<T>(string path, CancellationToken ct = default)
     {
         await RefreshAsync(ct);
-        using var response = await http.GetAsync(path, ct);
+        using var response = await Send(() => http.GetAsync(path, ct), ct);
         return await ReadAsync<T>(response, ct);
     }
 
@@ -83,7 +96,7 @@ public sealed class CashierApiClient(Uri address, HttpMessageHandler? handler = 
     public async Task<T> PostAsync<T>(string path, object data, CancellationToken ct = default)
     {
         await RefreshAsync(ct);
-        using var response = await http.PostAsJsonAsync(path, data, ct);
+        using var response = await Send(() => http.PostAsJsonAsync(path, data, ct), ct);
         return await ReadAsync<T>(response, ct);
     }
 
@@ -91,7 +104,7 @@ public sealed class CashierApiClient(Uri address, HttpMessageHandler? handler = 
     public async Task<(HttpStatusCode Status, T Body)> PostWithStatusAsync<T>(string path, object data, CancellationToken ct = default)
     {
         await RefreshAsync(ct);
-        using var response = await http.PostAsJsonAsync(path, data, ct);
+        using var response = await Send(() => http.PostAsJsonAsync(path, data, ct), ct);
         return (response.StatusCode, await ReadAsync<T>(response, ct));
     }
 

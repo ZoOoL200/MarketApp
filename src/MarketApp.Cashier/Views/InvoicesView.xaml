@@ -46,7 +46,7 @@
                   <Grid Height="72">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="110"/><ColumnDefinition Width="120"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Number}" FontFamily="{StaticResource Mono}" FontSize="16" HorizontalAlignment="Left" FlowDirection="LeftToRight"/>
+                      <TextBlock Text="{Binding Number}" ToolTip="{Binding Number}" FontFamily="{StaticResource Mono}" FontSize="16" HorizontalAlignment="Left" FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis" Margin="0,0,0,0" Padding="0,0,12,0"/>
                       <TextBlock Text="{Binding ItemsText}" Style="{StaticResource Muted}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
