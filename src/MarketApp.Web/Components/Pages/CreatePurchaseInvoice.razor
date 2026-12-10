@@ -25,6 +25,7 @@
 @inject ProductsApiClient ProductsApi
 @inject AuthenticationStateProvider AuthenticationState
 @inject NavigationManager Navigation
+@inject PortalApiClient PortalApi
 
 <PageTitle>فاتورة شراء جديدة | ود الاستاذ</PageTitle>
 
@@ -34,7 +35,7 @@
             <p class="market-eyebrow">إدارة المشتريات</p>
             <h1>فاتورة شراء جديدة</h1>
             <p class="market-muted">
-                أدخل تكلفة شراء الوحدة بالدولار الأمريكي (USD) مباشرة. لا تحوّل المبلغ إلى الجنيه بنفسك. بعد الحفظ تراجع المالية الفاتورة. يمكنك ترحيلها بعد الموافقة، ويزيد الرصيد عند استلام المخزن فقط.
+                أدخل تكلفة شراء الوحدة بعملة فاتورة المورد (USD أو EGP أو CNY). لغير الدولار أدخل سعر العملة مقابل الدولار لهذه الفاتورة، ويحوّل النظام التكلفة إلى الدولار ويحفظ المبلغ الأصلي. بعد الحفظ تراجع المالية الفاتورة. يمكنك ترحيلها بعد الموافقة، ويزيد الرصيد عند استلام المخزن فقط.
             </p>
         </div>
 
@@ -254,6 +255,26 @@
                         </div>
 
                         <div class="market-field">
+                            <label for="purchase-currency">عملة الفاتورة *</label>
+                            <InputSelect id="purchase-currency" class="market-input" TValue="string" @bind-Value="_model.Currency" @bind-Value:after="CurrencyChanged">
+                                @foreach (var currencyCode in _currencies)
+                                {
+                                    <option value="@currencyCode">@currencyCode</option>
+                                }
+                            </InputSelect>
+                        </div>
+
+                        @if (_model.Currency != "USD")
+                        {
+                            <div class="market-field">
+                                <label for="purchase-rate">@($"سعر {_model.Currency} مقابل 1 دولار *")</label>
+                                <InputNumber id="purchase-rate" class="market-input" TValue="decimal?" step="any" dir="ltr" @bind-Value="_model.CurrencyPerUsd" />
+                                @if (_rateHint is not null) { <p class="market-muted">@_rateHint</p> }
+                                <ValidationMessage For="@(() => _model.CurrencyPerUsd)" />
+                            </div>
+                        }
+
+                        <div class="market-field">
                             <label for="supplier-invoice-number">
                                 رقم فاتورة المورد
                             </label>
@@ -291,8 +312,8 @@
                             <tr>
                                 <th scope="col">المنتج</th>
                                 <th scope="col">الكمية</th>
-                                <th scope="col">تكلفة شراء الوحدة (USD)</th>
-                                <th scope="col">الإجمالي (USD)</th>
+                                <th scope="col">تكلفة شراء الوحدة (@_model.Currency)</th>
+                                <th scope="col">الإجمالي (@_model.Currency)</th>
                                 <th scope="col">إزالة</th>
                             </tr>
                         </thead>
@@ -356,7 +377,7 @@
                         <tfoot>
                             <tr>
                                 <th scope="row" colspan="3">
-                                    الإجمالي التقديري (USD)
+                                    الإجمالي التقديري (@_model.Currency)@if (_model.Currency != "USD" && _model.TotalUsd is decimal usd) { <span> ≈ @Amount(usd) USD</span> }
                                 </th>
                                 <td colspan="2" class="purchase-grand-total">
                                     <strong>
@@ -397,6 +418,29 @@
 @code {
     private readonly CancellationTokenSource _lifetime = new();
     private readonly PurchaseDraftModel _model = new();
+    private IReadOnlyList<string> _currencies = ["USD"];
+    private string? _rateHint;
+
+    // The last rate used for this currency is offered, never applied silently.
+    private async Task CurrencyChanged()
+    {
+        _rateHint = null;
+        _model.CurrencyPerUsd = null;
+        if (_model.Currency == "USD") return;
+        try
+        {
+            var hint = await PortalApi.GetAsync<MarketApp.Application.DTOs.Purchases.PurchaseRateSuggestion>(
+                _sessionKey, $"api/purchase-invoices/rate-suggestion?currency={_model.Currency}", _lifetime.Token);
+            if (hint.CurrencyPerUsd is decimal last)
+            {
+                _model.CurrencyPerUsd = last;
+                _rateHint = $"آخر سعر مستخدم: {last} من الفاتورة {hint.FromInvoiceNumber}. عدّله إن تغيّر.";
+            }
+        }
+        catch (PortalApiException)
+        {
+        }
+    }
 
     private EditContext _editContext = default!;
     private ValidationMessageStore _messages = default!;
@@ -488,6 +532,17 @@
                 {
                     break;
                 }
+            }
+
+            try
+            {
+                var currencies = await PortalApi.GetAsync<List<MarketApp.Application.DTOs.Purchases.PurchaseCurrencyDto>>(
+                    _sessionKey, "api/purchase-currencies", _lifetime.Token);
+                _currencies = currencies.Where(c => c.IsActive).Select(c => c.Code).Prepend("USD").Distinct().ToList();
+            }
+            catch (PortalApiException)
+            {
+                _currencies = ["USD"];
             }
 
             _suppliers = suppliers.DistinctBy(s => s.Id).ToList();
@@ -710,7 +765,9 @@
             _model.Lines.Select(line => new CreatePurchaseLineRequest(
                 line.ProductId,
                 line.Quantity!.Value,
-                line.UnitCost!.Value)).ToList());
+                line.UnitCost!.Value)).ToList(),
+            _model.Currency,
+            _model.Currency == "USD" ? null : _model.CurrencyPerUsd);
 
         _saving = true;
 
