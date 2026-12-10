@@ -65,6 +65,9 @@ public sealed partial class SalesApiTests
         _client.DefaultRequestHeaders.Authorization = null;
         Role($"{AppRoles.Stakeholder},{AppRoles.FinanceManager},{AppRoles.SystemAdmin}", owner.Id);
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/users")).StatusCode);
+        // UAT BUG-03: the owner's SystemAdmin grant also covers user writes, not only reads.
+        var temporary = await _client.PostAsync($"/api/users/{_seller}/temporary-password", null);
+        Assert.Equal(HttpStatusCode.OK, temporary.StatusCode);
 
         await LoginAsTestAdministratorAsync();
         var removed = await _client.PutAsJsonAsync(url, new SetSystemAdminDto { Enabled = false });

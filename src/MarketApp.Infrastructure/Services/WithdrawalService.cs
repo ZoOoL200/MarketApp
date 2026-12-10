@@ -112,6 +112,11 @@ public sealed class WithdrawalService(AppDbContext db, ManagerLedgerService ledg
         var count = await rows.CountAsync(ct);
         var items = await rows.OrderByDescending(w => w.RequestedAtUtc).ThenByDescending(w => w.Id)
             .Skip((q.PageNumber - 1) * q.PageSize).Take(q.PageSize).ToListAsync(ct);
-        return new(items.Select(ToDto).ToList(), count, q.PageNumber, q.PageSize);
+        // Pending requests carry the manager's balance so the approver sees an advance before deciding.
+        var available = new Dictionary<Guid, decimal>();
+        foreach (var branch in items.Where(w => w.Status == WithdrawalStatus.Pending).Select(w => w.BranchId).Distinct())
+            available[branch] = await ledger.AvailableAsync(branch, ct);
+        return new(items.Select(w => available.TryGetValue(w.BranchId, out var a) ? ToDto(w) with { AvailableBeforeSdg = a } : ToDto(w)).ToList(),
+            count, q.PageNumber, q.PageSize);
     }
 }
