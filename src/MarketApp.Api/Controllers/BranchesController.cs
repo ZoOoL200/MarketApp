@@ -12,7 +12,7 @@ namespace MarketApp.Api.Controllers;
 [Route("api/branches")]
 [Authorize(
     Policy = "AuthenticatedUser",
-    Roles = AppRoles.SystemAdmin + "," + AppRoles.Stakeholder + "," + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator + "," + AppRoles.BranchManager + "," + AppRoles.Seller)]
+    Roles = AppRoles.SystemAdmin + "," + AppRoles.Stakeholder + "," + AppRoles.PurchasingManager + "," + AppRoles.WarehouseOperator + "," + AppRoles.FinanceManager + "," + AppRoles.BranchManager + "," + AppRoles.Seller)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class BranchesController : ControllerBase
 {

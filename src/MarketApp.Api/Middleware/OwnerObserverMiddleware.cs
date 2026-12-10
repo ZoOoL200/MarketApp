@@ -19,7 +19,8 @@ public sealed class OwnerObserverMiddleware(RequestDelegate next)
             var personalRequest = controller == typeof(AuthController) || controller == typeof(NotificationsController);
             if (!personalRequest && context.Request.Path.StartsWithSegments("/api"))
             {
-                var roles = OwnerAccess.OperationalRoles.Where(context.User.IsInRole).ToArray();
+                // SystemAdmin is granted to the owner separately (Ahmed 2026-12-08) and lets the owner manage users.
+                var roles = OwnerAccess.OperationalRoles.Append(AppRoles.SystemAdmin).Where(context.User.IsInRole).ToArray();
                 var grants = context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>()
                     .Where(a => !string.IsNullOrWhiteSpace(a.Roles))
                     .Select(a => a.Roles!.Split(',', StringSplitOptions.TrimEntries)).ToList();

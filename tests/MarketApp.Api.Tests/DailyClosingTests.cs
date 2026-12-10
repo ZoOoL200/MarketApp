@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using MarketApp.Application.Common;
 using MarketApp.Application.Common.Security;
+using MarketApp.Application.DTOs.Branches;
 using MarketApp.Application.DTOs.Finance;
 using MarketApp.Application.DTOs.Sales;
 using MarketApp.Domain.Enums;
@@ -260,6 +261,13 @@ public sealed partial class SalesApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync($"/api/withdrawals/{withdrawal.Id}/approve", new DecideWithdrawalDto())).StatusCode);
 
         Role(AppRoles.FinanceManager, _owner);
+        // UAT BUG-04: the approval list shows the manager's balance, so the inbox can offer the advance.
+        var awaiting = (await _client.GetFromJsonAsync<PagedResult<WithdrawalDto>>($"/api/withdrawals?Status={(int)WithdrawalStatus.Pending}"))!;
+        Assert.Equal(0m, Assert.Single(awaiting.Items).AvailableBeforeSdg);
+        // UAT BUG-02: a finance-only account reads every branch (approvals, closings, branch monitor).
+        var branches = await _client.GetAsync("/api/branches");
+        Assert.Equal(HttpStatusCode.OK, branches.StatusCode);
+        Assert.NotEmpty((await branches.Content.ReadFromJsonAsync<PagedResult<BranchDto>>())!.Items);
         // Balance is 0, so this is an advance (BR-EXP-06): refused until the owner says so.
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsJsonAsync($"/api/withdrawals/{withdrawal.Id}/approve", new DecideWithdrawalDto())).StatusCode);
         var approved = await _client.PostAsJsonAsync($"/api/withdrawals/{withdrawal.Id}/approve", new DecideWithdrawalDto { AllowAdvance = true });
