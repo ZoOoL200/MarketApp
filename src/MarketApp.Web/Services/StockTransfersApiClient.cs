@@ -94,7 +94,8 @@ public sealed class StockTransfersApiClient(
         Guid transferId,
         StockTransferAction action,
         CancellationToken cancellationToken = default,
-        string? returnReason = null)
+        string? returnReason = null,
+        MarketApp.Application.DTOs.StockTransfers.ReceiveStockTransferDto? receipt = null)
     {
         var actionPath = action switch
         {
@@ -120,6 +121,9 @@ public sealed class StockTransfersApiClient(
 
             content = JsonContent.Create(new ReturnTransferRequest(reason));
         }
+
+        if (action == StockTransferAction.Receive && receipt is not null)
+            content = JsonContent.Create(receipt);
 
         using var response = await SendAsync(
             HttpMethod.Post,

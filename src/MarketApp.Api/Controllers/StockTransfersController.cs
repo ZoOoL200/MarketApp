@@ -100,9 +100,12 @@ public class StockTransfersController : ControllerBase
         }
 
         var transfer = result.Transfer!;
-        if (request.Prices is not null && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor))
+        var prices = request.Prices;
+        if (prices is null && User.IsInRole(AppRoles.FinanceManager))
+            prices = await approvals.BoardPricesAsync(transfer.Id, cancellationToken);
+        if (prices is not null && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor))
             // If approval cannot apply (e.g. same-branch transfer), the draft stays as it is and shows what it waits for.
-            await approvals.ApproveAsync(transfer.Id, actor, request.Prices, cancellationToken);
+            await approvals.ApproveAsync(transfer.Id, actor, prices, cancellationToken);
 
         return CreatedAtAction(
             nameof(GetById),

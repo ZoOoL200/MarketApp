@@ -15,5 +15,6 @@ public sealed class ReceiveStockTransferLineDto
     [Range(typeof(decimal), "0", "1000000000")] public decimal DamagedQuantity { get; set; }
 }
 public sealed record TransferReviewPrice(Guid ProductId, decimal BaseUsd, decimal MinimumUsd, decimal SuggestedUsd);
-public sealed record TransferReviewLine(Guid ProductId, string Name, decimal Quantity, decimal? LastCostUsd = null);
+// CurrentBaseUsd/CurrentMinimumUsd: the destination branch price already set on the price board (prefill).
+public sealed record TransferReviewLine(Guid ProductId, string Name, decimal Quantity, decimal? LastCostUsd = null, decimal? CurrentBaseUsd = null, decimal? CurrentMinimumUsd = null);
 public sealed record TransferReviewRow(Guid Id, string Number, string Source, string Destination, string? FinalDestination, bool NeedsPrices, IReadOnlyList<TransferReviewLine> Lines);

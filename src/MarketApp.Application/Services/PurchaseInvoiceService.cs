@@ -94,7 +94,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
         await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var now = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(now);
+        // UAT BUG-05: "today" is the Sudan business day, so an invoice dated today is accepted after local midnight.
+        var today = SaleReceiptNumber.BusinessDay(now);
         if (request.InvoiceDate > today)
             return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً.");
         var id = Guid.NewGuid();

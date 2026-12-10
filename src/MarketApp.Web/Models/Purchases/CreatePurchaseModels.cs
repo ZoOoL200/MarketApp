@@ -14,7 +14,8 @@ public sealed record CreatePurchaseRequest(
     string? SupplierInvoiceNumber,
     string? Notes,
     IReadOnlyList<CreatePurchaseLineRequest> Lines,
-    string InputCurrency = "USD");
+    string InputCurrency = "USD",
+    decimal? CurrencyPerUsd = null);
 
 public sealed class PurchaseDraftModel : IValidatableObject
 {
@@ -26,6 +27,17 @@ public sealed class PurchaseDraftModel : IValidatableObject
 
     [Required(ErrorMessage = "اختر تاريخ الفاتورة.")]
     public DateOnly? InvoiceDate { get; set; }
+
+    // BR-FIN-02: the supplier's invoice currency with one rate per invoice (units per 1 USD).
+    public string Currency { get; set; } = "USD";
+
+    [Range(typeof(decimal), "0.000001", "1000000", ErrorMessage = "سعر العملة مقابل الدولار يجب أن يكون موجباً.")]
+    public decimal? CurrencyPerUsd { get; set; }
+
+    public decimal? TotalUsd =>
+        TotalAmount is decimal total
+            ? Currency == "USD" ? total : CurrencyPerUsd is decimal rate && rate > 0 ? decimal.Round(total / rate, 2) : null
+            : null;
 
     [StringLength(
         100,
@@ -61,6 +73,20 @@ public sealed class PurchaseDraftModel : IValidatableObject
             yield return new ValidationResult(
                 "اختر موقع استلام صحيحاً.",
                 [nameof(InventoryLocationId)]);
+        }
+
+        if (Currency != "USD" && CurrencyPerUsd is null)
+        {
+            yield return new ValidationResult(
+                "أدخل سعر عملة الفاتورة مقابل الدولار.",
+                [nameof(CurrencyPerUsd)]);
+        }
+
+        if (CurrencyPerUsd is decimal perUsd && decimal.Round(perUsd, 6) != perUsd)
+        {
+            yield return new ValidationResult(
+                "سعر العملة يدعم ست خانات عشرية كحد أقصى.",
+                [nameof(CurrencyPerUsd)]);
         }
 
         if (InvoiceDate == DateOnly.MinValue
