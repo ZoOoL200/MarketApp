@@ -63,6 +63,7 @@ public partial class AppDbContext
     public DbSet<ApplicationUserBranch> UserBranchAssignments => Set<ApplicationUserBranch>();
     public DbSet<AuthSession> AuthSessions=> Set<AuthSession>();
     public DbSet<MarketApp.Domain.Entity.Finance.MonthClose> MonthCloses => Set<MarketApp.Domain.Entity.Finance.MonthClose>();
+    public DbSet<MarketApp.Domain.Entity.Finance.MonthCloseShare> MonthCloseShares => Set<MarketApp.Domain.Entity.Finance.MonthCloseShare>();
     public DbSet<RefreshToken> RefreshTokens=> Set<RefreshToken>();
 
 
@@ -82,6 +83,16 @@ public partial class AppDbContext
             b.HasIndex(x => new { x.Year, x.Month }).IsUnique();
             b.Property(x => x.Note).HasMaxLength(500);
             b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ClosedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<MarketApp.Domain.Entity.Finance.MonthCloseShare>(b =>
+        {
+            b.HasIndex(x => new { x.MonthCloseId, x.BranchId }).IsUnique();
+            b.Property(x => x.BranchNetSdg).HasPrecision(18, 4);
+            b.Property(x => x.ManagerShareSdg).HasPrecision(18, 4);
+            b.Property(x => x.OwnerShareSdg).HasPrecision(18, 4);
+            b.Property(x => x.Note).HasMaxLength(300);
+            b.HasOne<MarketApp.Domain.Entity.Finance.MonthClose>().WithMany().HasForeignKey(x => x.MonthCloseId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<MarketApp.Domain.Entity.Main.Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<MarketApp.Domain.Entity.Sales.RegisterPolicy>().Property(x => x.Id).ValueGeneratedNever();
         modelBuilder.ApplyConfigurationsFromAssembly(

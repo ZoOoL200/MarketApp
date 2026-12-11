@@ -16,6 +16,12 @@ public class CreatePurchaseInvoiceDto : IValidatableObject
 
     public Guid SupplierId { get; set; }
 
+    // True (default): the supplier was paid in full. False: PaidAmount (invoice currency, may be 0) was paid now;
+    // the rest stays on the supplier balance and is settled later with supplier payments.
+    public bool PaidInFull { get; set; } = true;
+    [Range(typeof(decimal), "0", "1000000000000")]
+    public decimal? PaidAmount { get; set; }
+
     public Guid InventoryLocationId { get; set; }
 
     public DateOnly InvoiceDate { get; set; }

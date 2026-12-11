@@ -98,6 +98,68 @@ public sealed class ManagerLedgerService(AppDbContext db) : MarketApp.Applicatio
         var entry=Append(a,r.ClientOperationId,hash,"Settlement",p.ChangeSdg,actor,r.Reason,null,null);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return ToDto(entry);
     }
+    // Approved 2026-12-11: month close fixes every branch's 1/3 (manager) and 2/3 (owner) for that month, and settles the
+    // manager's ledger through the month end. Safe to repeat: a month whose shares exist is returned as it is.
+    public async Task<List<MonthShareDto>> CloseMonthSharesAsync(Guid monthCloseId,Guid actor,CancellationToken ct)
+    {
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var m=await db.MonthCloses.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==monthCloseId,ct)??throw new RequestException(404,"إقفال الشهر غير موجود.");
+        var names=await db.Branches.AsNoTracking().ToDictionaryAsync(b=>b.Id,b=>b.Name,ct);
+        var existing=await db.MonthCloseShares.AsNoTracking().Where(x=>x.MonthCloseId==m.Id).ToListAsync(ct);
+        if(existing.Count>0)return existing.Select(x=>Share(x,names)).OrderBy(x=>x.BranchName).ToList();
+        var start=MarketApp.Application.Services.MonthLock.MonthStartUtc(m.Year,m.Month);var end=DateTime.SpecifyKind(m.PeriodEndUtc,DateTimeKind.Utc);
+        var reason=$"إقفال شهر {m.Month:D2}/{m.Year}";var rows=new List<MarketApp.Domain.Entity.Finance.MonthCloseShare>();
+        foreach(var branchId in names.Keys)
+        {
+            var a=await db.BranchFinanceAccounts.SingleOrDefaultAsync(x=>x.BranchId==branchId,ct);
+            var accountStart=a is null?(DateTime?)null:DateTime.SpecifyKind(a.StartUtc,DateTimeKind.Utc);
+            var origin=a is {HasSettlement:true}&&accountStart<start?accountStart.Value:BusinessReportService.LedgerOrigin;
+            var before=origin<start?await NetAsync(branchId,origin,start,ct):0m;var month=await NetAsync(branchId,start,end,ct);
+            var managerShare=BusinessReportService.Share(Round(before+month))-BusinessReportService.Share(Round(before));
+            var row=new MarketApp.Domain.Entity.Finance.MonthCloseShare{MonthCloseId=m.Id,BranchId=branchId,BranchNetSdg=Round(month),ManagerShareSdg=managerShare,OwnerShareSdg=Round(month)-managerShare};
+            var managers=await ManagersAsync(branchId,ct);
+            Guid? manager=a is not null?a.ManagerUserId:managers.Count==1?managers[0].Id:null;
+            row.ManagerUserId=manager;
+            if(manager is null)row.Note=managers.Count==0?"لا يوجد مدير نشط للفرع؛ لم يُرحَّل الثلث.":"أكثر من مدير للفرع؛ اعتمد الثلث يدوياً.";
+            else if(!managers.Any(x=>x.Id==manager))row.Note="صاحب الحساب لم يعد مديراً نشطاً؛ يلزم تسليم مالي.";
+            else if(a is {HasSettlement:true}&&a.ThroughUtc>=end)row.Note="سبق اعتماد الثلث يدوياً حتى ما بعد نهاية الشهر.";
+            else if(month!=0||a is null||!a.HasSettlement||a.ThroughUtc<end)
+            {
+                var request=new SettlementRequest{ManagerUserId=manager.Value,StartUtc=a is {HasSettlement:true}?accountStart!.Value:origin,ThroughUtc=end,
+                    ExpectedVersion=a?.Version??0,Reason=reason,ClientOperationId=MonthOperation(m.Id,branchId)};
+                var p=await Calculate(branchId,request,a,ct);
+                if(a is null){a=new(){BranchId=branchId,ManagerUserId=manager.Value,StartUtc=request.StartUtc};db.BranchFinanceAccounts.Add(a);}
+                if(!a.HasSettlement){a.StartUtc=request.StartUtc;a.HasSettlement=true;}
+                a.ThroughUtc=end;a.CumulativeNetSdg=p.CumulativeNetSdg;a.EntitlementSdg=p.ManagerEntitlementSdg;a.AvailableSdg=p.AvailableAfterSdg;
+                row.LedgerEntryId=Append(a,request.ClientOperationId,Hash(new{kind="MonthClose",branchId,m.Id}),"Settlement",p.ChangeSdg,actor,reason,null,null).Id;
+            }
+            rows.Add(row);
+        }
+        db.MonthCloseShares.AddRange(rows);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+        return rows.Select(x=>Share(x,names)).OrderBy(x=>x.BranchName).ToList();
+    }
+    private static MonthShareDto Share(MarketApp.Domain.Entity.Finance.MonthCloseShare x,IReadOnlyDictionary<Guid,string> names)=>
+        new(x.BranchId,names.GetValueOrDefault(x.BranchId,""),x.ManagerUserId,x.BranchNetSdg,x.ManagerShareSdg,x.OwnerShareSdg,x.Note);
+    public async Task<List<MonthShareDto>> MonthSharesAsync(Guid monthCloseId,CancellationToken ct)
+    {
+        var names=await db.Branches.AsNoTracking().ToDictionaryAsync(b=>b.Id,b=>b.Name,ct);
+        return (await db.MonthCloseShares.AsNoTracking().Where(x=>x.MonthCloseId==monthCloseId).ToListAsync(ct)).Select(x=>Share(x,names)).OrderBy(x=>x.BranchName).ToList();
+    }
+    private static Guid MonthOperation(Guid monthCloseId,Guid branchId)
+    {
+        var bytes=SHA256.HashData(Encoding.UTF8.GetBytes($"month-close:{monthCloseId:N}:{branchId:N}"));return new Guid(bytes.AsSpan(0,16));
+    }
+    private async Task<decimal> NetAsync(Guid branchId,DateTime from,DateTime to,CancellationToken ct)
+    {
+        decimal sales=0,returns=0,expenses=0;
+        await foreach(var l in db.SalesInvoiceLines.AsNoTracking().Where(x=>x.SalesInvoice.BranchId==branchId&&x.SalesInvoice.SoldAtUtc>=from&&x.SalesInvoice.SoldAtUtc<to)
+            .Select(x=>new{x.Quantity,x.SellingUnitPrice,x.BaselineUnitPriceSnapshot}).AsAsyncEnumerable().WithCancellation(ct))sales+=l.Quantity*(l.SellingUnitPrice-l.BaselineUnitPriceSnapshot);
+        await foreach(var l in db.SalesReturnLines.AsNoTracking().Where(x=>x.SalesReturn.BranchId==branchId&&x.SalesReturn.CreatedAtUtc>=from&&x.SalesReturn.CreatedAtUtc<to)
+            .Select(x=>new{x.Quantity,x.SalesInvoiceLine.SellingUnitPrice,x.SalesInvoiceLine.BaselineUnitPriceSnapshot}).AsAsyncEnumerable().WithCancellation(ct))returns+=l.Quantity*(l.SellingUnitPrice-l.BaselineUnitPriceSnapshot);
+        await foreach(var amount in db.BranchExpenses.AsNoTracking().Where(x=>x.BranchId==branchId&&x.VoidedAtUtc==null&&x.OccurredAtUtc>=from&&x.OccurredAtUtc<to)
+            .Select(x=>x.Amount).AsAsyncEnumerable().WithCancellation(ct))expenses+=amount;
+        return sales-returns-expenses;
+    }
     public async Task<ManagerEntryDto> PayAsync(Guid branchId,Guid actor,ManagerPaymentRequest r,CancellationToken ct)
     {
         Reason(r.Reason);Check(!string.IsNullOrWhiteSpace(r.Reference)&&r.Reference.Trim().Length is >=3 and <=150,"مرجع الاستلام مطلوب (3–150 حرفاً).");

@@ -297,6 +297,50 @@ namespace MarketApp.Infrastructure.Migrations
                     b.ToTable("MonthCloses");
                 });
 
+            modelBuilder.Entity("MarketApp.Domain.Entity.Finance.MonthCloseShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("BranchNetSdg")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid?>("LedgerEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ManagerShareSdg")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid?>("ManagerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MonthCloseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<decimal>("OwnerShareSdg")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("MonthCloseId", "BranchId")
+                        .IsUnique();
+
+                    b.ToTable("MonthCloseShares");
+                });
+
             modelBuilder.Entity("MarketApp.Domain.Entity.Finance.WithdrawalRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1827,6 +1871,15 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<bool>("PaidInFull")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<decimal>("PaidUpfrontAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<DateTime?>("PostedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1858,6 +1911,9 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpfrontPaymentId")
+                        .HasColumnType("uuid");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
@@ -3483,6 +3539,21 @@ namespace MarketApp.Infrastructure.Migrations
                     b.HasOne("MarketApp.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Finance.MonthCloseShare", b =>
+                {
+                    b.HasOne("MarketApp.Domain.Entity.Main.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketApp.Domain.Entity.Finance.MonthClose", null)
+                        .WithMany()
+                        .HasForeignKey("MonthCloseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

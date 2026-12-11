@@ -8,6 +8,9 @@ public sealed class ProductReportQuery
     public Guid? BranchId { get; set; }
     public Guid? CategoryId { get; set; }
     public Guid? ProductId { get; set; }
+    // R-04 (approved 2026-12-11): filter and group by seller and payment method.
+    public Guid? SellerId { get; set; }
+    public string? Payment { get; set; }
     [StringLength(100)] public string? Search { get; set; }
     public string GroupBy { get; set; } = "Product";
     public string Period { get; set; } = "Month";
@@ -16,7 +19,10 @@ public sealed class ProductReportQuery
 }
 public record ReportChoice(Guid Id, string Name);
 public record ReportProductChoice(Guid Id, string Name, string Sku);
-public record ProductReportOptions(bool CanViewFinancials, IReadOnlyList<ReportChoice> Branches, IReadOnlyList<ReportChoice> Categories);
+public record ProductReportOptions(bool CanViewFinancials, IReadOnlyList<ReportChoice> Branches, IReadOnlyList<ReportChoice> Categories)
+{
+    public IReadOnlyList<ReportChoice> Sellers { get; init; } = [];
+}
 public record ProductReportTotals(decimal SoldQuantity, decimal ReturnedQuantity, decimal RestockedQuantity,
     decimal SalesRevenueSdg, decimal RefundsSdg, decimal NetRevenueSdg, decimal NetBaselineSdg, decimal BranchGrossProfitSdg);
 public record ProductReportFinancials(decimal? NetPurchaseCostSdg, decimal? OwnerBaseMarginSdg, int MissingCostEntries);

@@ -46,4 +46,6 @@ public record PurchaseInvoiceDto(
     public string? ShortageCloseReason { get; init; }
 
     public string? InventoryLocationName { get; init; }
+    public bool PaidInFull { get; init; } = true;
+    public decimal PaidUpfrontAmount { get; init; }
 }
