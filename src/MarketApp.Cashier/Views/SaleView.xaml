@@ -127,7 +127,7 @@
                                   <ColumnDefinition Width="40"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBox Style="{StaticResource Quantity}" Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}" MinHeight="0" Padding="10,0"
-                                         PreviewKeyDown="LineBoxKeyDown" GotKeyboardFocus="SelectAll"/>
+                                         PreviewKeyDown="QuantityKeyDown" GotKeyboardFocus="SelectAll"/>
                                 <Button Grid.Column="1" Style="{StaticResource Ghost}" MinHeight="0" Padding="0" Command="{Binding IncreaseCommand}" Focusable="False" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource BorderBrush}">
                                   <TextBlock Style="{StaticResource Icon}" Text="&#xe145;"/>
                                 </Button>

@@ -269,6 +269,26 @@ public sealed partial class SalesApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(Base + "/catalog")).StatusCode);
     }
     [Fact]
+    public async Task Seller_sees_quantities_in_transit_to_the_branch_only()
+    {
+        await using (var db = NewDb())
+        {
+            var source = new InventoryLocation { BranchId = _otherBranch, Name = "Central", Code = "C1" };
+            db.InventoryLocations.Add(source);
+            var shipped = new StockTransfer { Number = "TR-IN", SourceLocationId = source.Id, DestinationLocationId = _location, Status = MarketApp.Domain.Enums.StockTransferStatus.InTransit };
+            shipped.Lines.Add(new() { LineNumber = 1, ProductId = _product, Quantity = 4 });
+            var draft = new StockTransfer { Number = "TR-DRAFT", SourceLocationId = source.Id, DestinationLocationId = _location, Status = MarketApp.Domain.Enums.StockTransferStatus.Draft };
+            draft.Lines.Add(new() { LineNumber = 1, ProductId = _product, Quantity = 9 });
+            db.StockTransfers.AddRange(shipped, draft);
+            await db.SaveChangesAsync();
+        }
+        var incoming = await _client.GetFromJsonAsync<List<CatalogIncomingDto>>(Base + $"/catalog/incoming?locationId={_location}");
+        var line = Assert.Single(incoming!);
+        Assert.Equal((_product, 4m), (line.ProductId, line.Quantity));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/branches/{_otherBranch}/catalog/incoming")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/stock-transfers")).StatusCode);
+    }
+    [Fact]
     public async Task Seller_catalog_and_stock_do_not_expose_baselines()
     {
         var body = await _client.GetStringAsync(Base + "/catalog?search=SKU-1");

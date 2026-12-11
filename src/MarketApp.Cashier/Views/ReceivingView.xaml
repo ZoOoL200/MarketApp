@@ -7,11 +7,12 @@
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <!-- shipments -->
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
       <ItemsControl ItemsSource="{Binding Shipments}" Focusable="False">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Button Margin="0,0,12,0" Padding="18,14" HorizontalContentAlignment="Stretch" Focusable="False"
+            <Button Width="300" Margin="0,0,12,0" Padding="18,14" HorizontalContentAlignment="Stretch" Focusable="False"
                     Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
               <Button.Style>
                 <Style TargetType="Button" BasedOn="{StaticResource BaseButton}">
@@ -35,17 +36,18 @@
                       </Style>
                     </ContentControl.Style>
                   </ContentControl>
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource Icon}" Text="&#xe558;" Margin="0,0,8,0" Foreground="{DynamicResource MutedBrush}"/>
-                    <TextBlock Text="{Binding Number}" FontFamily="{StaticResource Mono}" FontSize="16" FlowDirection="LeftToRight"/>
-                  </StackPanel>
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xe558;" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
                 </DockPanel>
+                <!-- Own line, full card width: long numbers (TR-<guid>) are shortened with an ellipsis, full value in the tooltip. -->
+                <TextBlock Text="{Binding Number}" FontFamily="{StaticResource Mono}" FontSize="15" Margin="0,8,0,0" FlowDirection="LeftToRight"
+                           TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{Binding Number}"/>
                 <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
             </Button>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      </ScrollViewer>
 
       <Border Grid.Row="2" Style="{StaticResource Card}">
         <Grid>
@@ -101,7 +103,17 @@
 
     <Border Grid.Column="2" Style="{StaticResource Card}" Padding="24">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top">
+        <Button DockPanel.Dock="Bottom" Style="{StaticResource Hero}" Command="{Binding OpenConfirmCommand}" IsEnabled="{Binding CanConfirm}" VerticalAlignment="Bottom"
+                Visibility="{Binding IsOpen, Converter={StaticResource Visible}}">
+          <DockPanel>
+            <Border DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Background="Transparent" Opacity=".6" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+              <TextBlock Text="F12" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            </Border>
+            <TextBlock Text="تأكيد الاستلام"/>
+          </DockPanel>
+        </Button>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,0,12">
+        <StackPanel>
           <TextBlock Text="ملخص الاستلام" Style="{StaticResource PanelTitle}" Margin="0,0,0,20"/>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="الأصناف" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding ItemCount}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="المرسل" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding SentTotal}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
@@ -123,15 +135,7 @@
             <TextBlock Text="{Binding Problem}" Style="{StaticResource Muted}" TextWrapping="Wrap" MaxWidth="250"/>
           </StackPanel>
         </StackPanel>
-        <Button DockPanel.Dock="Bottom" Style="{StaticResource Hero}" Command="{Binding OpenConfirmCommand}" IsEnabled="{Binding CanConfirm}" VerticalAlignment="Bottom"
-                Visibility="{Binding IsOpen, Converter={StaticResource Visible}}">
-          <DockPanel>
-            <Border DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Background="Transparent" Opacity=".6" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
-              <TextBlock Text="F12" Style="{StaticResource KeyCapText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-            </Border>
-            <TextBlock Text="تأكيد الاستلام"/>
-          </DockPanel>
-        </Button>
+        </ScrollViewer>
       </DockPanel>
     </Border>
   </Grid>

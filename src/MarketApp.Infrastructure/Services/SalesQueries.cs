@@ -50,6 +50,13 @@ public sealed class SalesQueries(AppDbContext db) : ISalesQueries
             .Select(x => new CatalogStockDto(x.ProductId, x.InventoryLocationId, x.Quantity)).ToListAsync(ct);
         return new(items, count, page.PageNumber, page.PageSize);
     }
+    public async Task<IReadOnlyList<CatalogIncomingDto>> IncomingAsync(Guid branchId, Guid? locationId, CancellationToken ct) =>
+        await db.StockTransferLines.AsNoTracking()
+            .Where(l => l.StockTransfer.Status == StockTransferStatus.InTransit && l.StockTransfer.DestinationLocation.BranchId == branchId &&
+                (locationId == null || l.StockTransfer.DestinationLocationId == locationId))
+            .GroupBy(l => new { l.ProductId, l.StockTransfer.DestinationLocationId })
+            .Select(g => new CatalogIncomingDto(g.Key.ProductId, g.Key.DestinationLocationId, g.Sum(l => l.Quantity)))
+            .ToListAsync(ct);
     public async Task<PagedResult<RegisterSaleDto>> RegisterDayAsync(Guid branchId, Guid sellerId, DateOnly? businessDay, PageQuery page, CancellationToken ct)
     {
         var zone = SaleReceiptNumber.BranchZone;

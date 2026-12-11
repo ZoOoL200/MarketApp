@@ -87,7 +87,17 @@ public partial class SaleView : UserControl, IHasMainInput
         return null;
     }
 
-    /// <summary>Enter in a quantity/price box commits it and goes back to search for the next item.</summary>
+    /// <summary>Enter in a quantity box commits it and moves to the same line's price box (quantity, then price).</summary>
+    private void QuantityKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox box || box.DataContext is not SaleLineViewModel line) { LineBoxKeyDown(sender, e); return; }
+        box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        vm?.RefreshSummary();
+        if (FindPriceBox(line) is { } price) { price.Focus(); price.SelectAll(); } else FocusMain();
+        e.Handled = true;
+    }
+
+    /// <summary>Enter in a price box (or Escape in either box) commits it and goes back to search for the next item.</summary>
     private void LineBoxKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key is not (Key.Enter or Key.Escape)) return;

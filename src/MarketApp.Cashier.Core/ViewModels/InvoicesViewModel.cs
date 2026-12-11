@@ -76,7 +76,7 @@ public sealed partial class InvoicesViewModel : ScreenViewModel
     private void Reprint()
     {
         if (Selected is null) return;
-        Shell.ShowToast(Shell.Printer.TryPrint(Selected.Receipt with { IsCopy = true }, out var e) ? $"أُعيدت طباعة {Selected.Number}" : $"لم يُطبع الإيصال: {e}");
+        Shell.ShowToast(Shell.Printer.TryPrint(Selected.Receipt with { IsCopy = true }, out var e) ? $"أُرسلت نسخة {Selected.Number} إلى الطابعة" : $"لم يُطبع الإيصال: {e}");
     }
 
     [RelayCommand]

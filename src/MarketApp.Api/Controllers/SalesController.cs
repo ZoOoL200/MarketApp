@@ -40,6 +40,14 @@ public sealed class SalesController(ISalesService service, ISalesQueries queries
         if (!await access.CanAccessAsync(User, branchId, ct)) return Forbid();
         return Ok(await queries.StockAsync(branchId, locationId, page, ct));
     }
+    // Sellers see what is on its way to their branch (quantities only, no prices) in the cashier stock screen.
+    [HttpGet("catalog/incoming"), Authorize(Policy="AuthenticatedUser", Roles=AppRoles.Seller+","+AppRoles.BranchManager)]
+    [ProducesResponseType(typeof(IReadOnlyList<CatalogIncomingDto>), 200)]
+    public async Task<IActionResult> Incoming(Guid branchId, [FromQuery] Guid? locationId, CancellationToken ct)
+    {
+        if (!await access.CanAccessAsync(User, branchId, ct)) return Forbid();
+        return Ok(await queries.IncomingAsync(branchId, locationId, ct));
+    }
     [HttpPost("sales"), Authorize(Policy="AuthenticatedUser", Roles=AppRoles.Seller+","+AppRoles.BranchManager)]
     [ProducesResponseType(typeof(SaleDto), 201)]
     [ProducesResponseType(typeof(SaleDto), 200)]
