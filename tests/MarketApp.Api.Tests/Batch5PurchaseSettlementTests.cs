@@ -102,7 +102,8 @@ public sealed partial class SalesApiTests
     public async Task Supplier_balance_per_currency_counts_received_invoices_corrections_and_payments()
     {
         await EnsureParityRateForCostFixture();
-        var egp = await ForeignPurchase("EGP", 50m, [3500m, 4000m], [3, 2]); await FinishPurchase(egp.Id);
+        // Bought on credit (nothing paid at purchase), so the whole invoice stays on the supplier balance.
+        var egp = await ForeignPurchase("EGP", 50m, [3500m, 4000m], [3, 2], tweak: r => { r.PaidInFull = false; r.PaidAmount = 0; }); await FinishPurchase(egp.Id);
         Guid supplier; await using (var db = NewDb()) supplier = (await db.PurchaseInvoices.SingleAsync()).SupplierId;
         var url = $"/api/suppliers/{supplier}";
         Role(AppRoles.FinanceManager, _owner);
@@ -132,5 +133,33 @@ public sealed partial class SalesApiTests
         Assert.NotNull(voided.VoidedAtUtc);
         Assert.Equal(20000m, (await _client.GetFromJsonAsync<SupplierBalanceDto>(url + "/balance"))!.Currencies.Single(c => c.Currency == "EGP").Balance);
         Assert.Equal(2, (await _client.GetFromJsonAsync<List<SupplierPaymentDto>>(url + "/payments"))!.Count);
+    }
+
+    // Approved 2026-12-11: «مدفوعة كاملة» is the default and leaves nothing owed; «لم تُدفع كاملة» records what was paid now.
+    [Fact]
+    public async Task Purchase_paid_in_full_or_partly_records_the_upfront_payment_when_posted()
+    {
+        await EnsureParityRateForCostFixture();
+        var full = await ForeignPurchase("EGP", 50m, [3500m, 4000m], [3, 2]); await FinishPurchase(full.Id);
+        Assert.True(full.PaidInFull);
+        Guid supplier; await using (var db = NewDb()) supplier = (await db.PurchaseInvoices.SingleAsync()).SupplierId;
+        Role(AppRoles.FinanceManager, _owner);
+        var balance = (await _client.GetFromJsonAsync<SupplierBalanceDto>($"/api/suppliers/{supplier}/balance"))!.Currencies.Single(c => c.Currency == "EGP");
+        Assert.Equal((18500m, 18500m, 0m), (balance.ReceivedInvoices, balance.Payments, balance.Balance));
+
+        var part = await ForeignPurchase("EGP", 50m, [1000m], [4], tweak: r => { r.PaidInFull = false; r.PaidAmount = 1500m; }); await FinishPurchase(part.Id);
+        Assert.Equal((false, 1500m), (part.PaidInFull, part.PaidUpfrontAmount));
+        Role(AppRoles.FinanceManager, _owner);
+        var partBalance = (await _client.GetFromJsonAsync<SupplierBalanceDto>($"/api/suppliers/{part.SupplierId}/balance"))!.Currencies.Single(c => c.Currency == "EGP");
+        var paid = part.SupplierId == supplier ? 18500m : 0m;
+        Assert.Equal((4000m + paid, 1500m + paid, 2500m), (partBalance.ReceivedInvoices, partBalance.Payments, partBalance.Balance));
+        var payments = (await _client.GetFromJsonAsync<List<SupplierPaymentDto>>($"/api/suppliers/{part.SupplierId}/payments"))!;
+        Assert.Contains(payments, p => p.Amount == 1500m && p.Note.Contains("عند الشراء"));
+
+        // The paid amount must be below the invoice total.
+        Role(AppRoles.PurchasingManager, _owner);
+        Guid central; await using (var db = NewDb()) central = await db.InventoryLocations.Where(l => l.Code == "CW").Select(l => l.Id).SingleAsync();
+        var bad = await PurchaseRequest(central); bad.PaidInFull = false; bad.PaidAmount = bad.Lines.Sum(l => l.Quantity * l.UnitCost);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/purchase-invoices", bad)).StatusCode);
     }
 }

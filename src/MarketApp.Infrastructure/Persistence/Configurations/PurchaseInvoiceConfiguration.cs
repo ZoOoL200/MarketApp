@@ -30,6 +30,8 @@ public class PurchaseInvoiceConfiguration
         builder.HasOne<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>().WithMany()
             .HasForeignKey(i => i.Currency).OnDelete(DeleteBehavior.Restrict);
         builder.Property(i => i.CurrencyPerUsd).HasPrecision(18, 6);
+        builder.Property(i => i.PaidUpfrontAmount).HasPrecision(18, 4);
+        builder.Property(i => i.PaidInFull).HasDefaultValue(true);
 
         builder.ToTable("PurchaseInvoices", t => t.HasCheckConstraint("CK_PurchaseInvoices_ReceivedAt", "(\"Status\" IN (1, 2) AND \"ReceivedAtUtc\" IS NULL AND \"ReceivedByUserId\" IS NULL) OR (\"Status\" IN (3, 4) AND \"ReceivedAtUtc\" IS NOT NULL)"));
         builder.ToTable("PurchaseInvoices", t => t.HasCheckConstraint("CK_PurchaseInvoices_ShortageClosed", "(\"ShortageClosedAtUtc\" IS NULL AND \"ShortageClosedByUserId\" IS NULL AND \"ShortageCloseReason\" IS NULL) OR (\"Status\" = 3 AND \"ShortageClosedAtUtc\" IS NOT NULL AND \"ShortageClosedByUserId\" IS NOT NULL AND \"ShortageCloseReason\" IS NOT NULL)"));

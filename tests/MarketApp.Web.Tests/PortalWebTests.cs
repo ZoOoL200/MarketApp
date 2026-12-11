@@ -17,7 +17,7 @@ public sealed partial class PortalWebTests
 {
     [Theory]
     [InlineData(typeof(Pricing))]
-    [InlineData(typeof(Reports))]
+    [InlineData(typeof(ReportsHub))]
     [InlineData(typeof(Sales))]
     [InlineData(typeof(CreateSale))]
     [InlineData(typeof(StockMovements))]

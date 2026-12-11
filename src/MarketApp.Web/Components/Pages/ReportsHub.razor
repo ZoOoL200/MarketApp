@@ -1,0 +1,73 @@
+@page "/reports"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
+<PageTitle>التقارير | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>التقارير</h1>
+            <p>كل التواريخ بتوقيت السودان. كل تقرير يُصدَّر إلى Excel ويُطبع أو يُحفظ PDF.</p>
+        </div>
+    </div>
+
+    <section class="wa-card" aria-labelledby="today-head">
+        <div class="wa-card-head">
+            <h2 id="today-head">اليوم مقارنة بنفس اليوم من الأسبوع الماضي</h2>
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="LoadTodayAsync"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+        </div>
+        @if (Error is not null) { <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div> }
+        @if (today?.Rows is { } rows)
+        {
+            <div class="wa-table-wrap">
+                <table class="wa-table wa-report-table">
+                    <thead><tr><th>الفرع</th><th class="num">مبيعات اليوم حتى الآن</th><th class="num">نفس اليوم الأسبوع الماضي حتى نفس الساعة</th><th class="num">الفرق</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in rows)
+                        {
+                            <tr><td>@r.BranchName</td><td class="num">@WaFormat.Sdg(r.TodaySdg)</td><td class="num">@WaFormat.Sdg(r.LastWeekSdg)</td><td class="num"><Delta Now="r.TodaySdg" Before="r.LastWeekSdg" /></td></tr>
+                        }
+                    </tbody>
+                    @if (rows.Count > 1)
+                    {
+                        <tfoot><tr><td>الإجمالي</td><td class="num">@WaFormat.Sdg(rows.Sum(r => r.TodaySdg))</td><td class="num">@WaFormat.Sdg(rows.Sum(r => r.LastWeekSdg))</td><td class="num"><Delta Now="rows.Sum(r => r.TodaySdg)" Before="rows.Sum(r => r.LastWeekSdg)" /></td></tr></tfoot>
+                    }
+                </table>
+            </div>
+        }
+    </section>
+
+    <nav class="wa-report-hub" aria-label="التقارير">
+        @foreach (var r in Catalog.Where(r => r.Roles.Any(HasRole)))
+        {
+            <a class="wa-card" href="@r.Url">
+                <span class="wa-icon" aria-hidden="true">@r.Icon</span>
+                <span><strong>@r.Title</strong><small>@r.Hint</small></span>
+            </a>
+        }
+    </nav>
+</div>
+
+@code {
+    private TodayCompareDto? today;
+    private sealed record Entry(string Url, string Title, string Hint, string Icon, string[] Roles);
+    private static readonly string[] Finance = ["FinanceManager"];
+    private static readonly string[] Both = ["FinanceManager", "BranchManager"];
+    private static readonly Entry[] Catalog =
+    [
+        new("/reports/owner-net", "صافي ربح المالك", "هامش المالك + ثلثا صافي الفروع − مصروفات المالك، تقديري أو نهائي بعد إقفال الشهر", "account_balance", Finance),
+        new("/reports/branches", "أداء الفروع", "المبيعات والصافي وحصة المدير لكل فرع، مع مقارنة بالفترة السابقة", "leaderboard", Both),
+        new("/product-reports", "تحليل المبيعات", "حسب المنتج أو التصنيف أو البائع أو طريقة الدفع أو الفترة", "query_stats", Both),
+        new("/reports/stock-value", "قيمة المخزون", "قيمة البضاعة بالدولار وبسعر الصرف اليوم لكل موقع", "inventory_2", Finance),
+        new("/reports/stock-cover", "النواقص وأيام التغطية", "ما ينفد قريباً والكمية المقترحة وما يتوفر في فروع أخرى", "production_quantity_limits", Both),
+        new("/reports/closings", "الإقفالات والنقدية", "إقفالات اليوم والعجز والزيادة والفروع المتأخرة", "point_of_sale", Both),
+        new("/manager-ledger", "كشف حساب المدير", "الحصة والسحوبات والخصومات والرصيد", "receipt_long", Both),
+        new("/branch-monitor", "متابعة الفروع", "النقد في الدرج وآخر مزامنة لكل فرع", "monitoring", Finance),
+    ];
+
+    protected override Task LoadAsync() => LoadCoreAsync();
+    private async Task LoadCoreAsync() => today = await Api.GetAsync<TodayCompareDto>(SessionKey, "api/reports/today", Lifetime.Token);
+    private Task LoadTodayAsync() => RunAsync(LoadCoreAsync);
+}

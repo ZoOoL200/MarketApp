@@ -1,69 +1,186 @@
 @page "/product-reports"
+@page "/sales-reports"
 @rendermode @(new InteractiveServerRenderMode(prerender:false))
 @inherits PortalPageBase
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Finance
 @attribute [Authorize(Roles="FinanceManager,BranchManager")]
-<PageTitle>تقارير المنتجات | ود الاستاذ</PageTitle>
-<div class="monitor-heading"><div><p class="market-eyebrow">المبيعات والأرباح · تحليل النشاط</p><h1>تقارير المنتجات والفترات</h1><p class="market-muted">مبالغ بالجنيه السوداني وفق أسعار وقت البيع. تُخصم المرتجعات في تاريخ تسجيلها.</p></div><a class="market-button market-button-secondary" href="/manager-ledger">مستحقات المدير</a></div>
-<PortalMessages Error="@Error" Busy="@Busy"/>
-<fieldset class="purchase-panel"><legend>نطاق التقرير</legend>
-<div class="portal-form-grid">
-<label>الفرع<select disabled="@Busy" @bind="branch" @bind:after="ScopeChanged"><option value="">@(options?.CanViewFinancials==true?"جميع الفروع":"جميع الفروع المسندة لي")</option>@foreach(var b in options?.Branches??[]){<option value="@b.Id">@b.Name</option>}</select></label>
-<label>التصنيف<select disabled="@Busy" @bind="category" @bind:after="ScopeChanged"><option value="">جميع التصنيفات</option>@foreach(var c in options?.Categories??[]){<option value="@c.Id">@c.Name</option>}</select></label>
-<label>تجميع النتائج<select disabled="@Busy" @bind="group" @bind:after="ClearReport"><option value="Product">حسب المنتج</option><option value="Category">حسب التصنيف</option><option value="Branch">حسب الفرع</option></select></label>
-<label>من — UTC<input disabled="@Busy" type="date" @bind="from" @bind:after="ClearReport"/></label><label>إلى — شامل، UTC<input disabled="@Busy" type="date" @bind="to" @bind:after="ClearReport"/></label>
-<label>تفصيل الفترات<select disabled="@Busy" @bind="period" @bind:after="ClearReport"><option value="Day">يومي</option><option value="Week">أسبوعي — يبدأ الاثنين</option><option value="Month">شهري</option></select></label>
-</div><div class="monitor-actions"><button disabled="@Busy" class="market-button market-button-secondary" @onclick='()=>Preset("week")'>آخر 7 أيام</button><button disabled="@Busy" class="market-button market-button-secondary" @onclick='()=>Preset("month")'>هذا الشهر</button><button disabled="@Busy" class="market-button market-button-secondary" @onclick='()=>Preset("year")'>هذه السنة</button><button disabled="@Busy" class="market-button market-button-secondary" @onclick='()=>Preset("previous")'>السنة السابقة</button></div>
-<p>الفترة المخصصة حتى 366 يوماً. الأسبوع أو الشهر عند حافة الفترة يشمل الأيام المختارة فقط.</p>
-<details><summary>تحديد منتج واحد — @(selected?.Name??"جميع المنتجات")</summary><label>بحث بالاسم أو رمز المنتج<input @bind="productSearch" @bind:event="oninput" @bind:after="QueueSearch" maxlength="100"/></label><button disabled="@Busy" class="market-button market-button-secondary" @onclick="SubmitSearch">بحث المنتجات</button><button disabled="@Busy" class="market-button market-button-secondary" @onclick="ClearProduct">جميع المنتجات</button>
-@if(products is not null){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الرمز</th><th>اختيار</th></tr></thead><tbody>@foreach(var p in products.Items){<tr><td>@p.Name</td><td><bdi>@p.Sku</bdi></td><td><button disabled="@Busy" class="market-button market-button-secondary" @onclick="()=>Select(p)">اختيار</button></td></tr>}</tbody></table></div><PortalPager Page="@productPage" Total="@products.TotalCount" Busy="@Busy" Changed="ProductPage"/>}
-<p class="market-muted">البحث هنا يختار منتجاً ولا يغيّر النطاق حتى تضغط «اختيار». القائمة تشمل المنتجات ذات المبيعات التاريخية في الفروع المتاحة.</p></details>
-<p><strong>المنتج المحدد: @(selected?.Name??"جميع المنتجات")</strong></p><button disabled="@Busy" class="market-button" @onclick="Generate"><MarketIcon Name="chart" /> عرض التقرير</button></fieldset>
-<section class="purchase-panel"><p>هامش الفرع = صافي المبيعات − قيمة الأساس الصافية. صافي الفرع = الهامش − مصروفات الفرع. عند تحديد منتج أو تصنيف لا نوزع مصروفات الفرع على المنتجات افتراضياً.</p><p>الأرباح هنا ليست الرصيد المتاح للمدير. الثلث والخسائر المرحلة والسحوبات تظهر في دفتر المستحقات؛ صرف المستحق لا يمحو أرباح المبيعات التاريخية.</p>@if(options?.CanViewFinancials==true){<p>هامش المالك الأساسي = قيمة الأساس − تكلفة الشراء المسجلة وقت البيع، ولا يتضمن حصة المالك الإضافية من صافي الفرع.</p>}</section>
-@if(report is not null)
-{
-<section class="purchase-panel"><h2><MarketIcon Name="pie" /> نتيجة التقرير</h2><p>من @report.FromUtc.ToString("yyyy-MM-dd") إلى @report.ToUtc.AddTicks(-1).ToString("yyyy-MM-dd") · وقت الاستخراج @Date(report.GeneratedAtUtc)</p><p class="market-muted">الأسماء والتصنيفات حسب بيانات المنتجات الحالية؛ القيم المالية حسب أسعار وقت البيع. تغيير تصنيف منتج يعيد تصنيفه في هذا العرض ولا يغير سعره التاريخي.</p>
-<div class="portal-metrics"><div>الكمية المباعة<strong>@Quantity(report.Totals.SoldQuantity)</strong></div><div>الكمية المرتجعة<strong>@Quantity(report.Totals.ReturnedQuantity)</strong></div><div>صافي المبيعات ج.س<strong>@Money(report.Totals.NetRevenueSdg)</strong></div><div>هامش الفرع قبل المصروفات<strong>@Money(report.Totals.BranchGrossProfitSdg)</strong></div>
-@if(!report.HasProductFilter){<div>مصروفات الفروع ضمن النطاق<strong>@Money(report.BranchExpensesSdg)</strong></div><div>صافي ربح الفروع<strong>@Money(report.BranchNetProfitSdg)</strong></div>}
-@if(report.Financials is not null){<div>تكلفة الشراء الصافية<strong>@Money(report.Financials.NetPurchaseCostSdg)</strong></div><div>هامش المالك الأساسي<strong>@Money(report.Financials.OwnerBaseMarginSdg)</strong></div>}</div>
-@if(report.HasProductFilter){<p>المصروفات وصافي الربح بعد المصروفات غير معروضين لهذا الفلتر؛ أزل فلتر المنتج والتصنيف لعرض صافي الفرع كاملاً.</p>}
-@if(report.Financials?.MissingCostEntries>0){<p class="monitor-error" role="alert">التكلفة غير مكتملة: @report.Financials.MissingCostEntries حركة بدون تكلفة شراء. لا يمكن اعتماد هامش المالك النهائي.</p>}
-<p class="market-muted">الإجماليات تشمل كل النتائج المطابقة في جميع صفحات الجدول. يمكن أن تكون نتائج فترة تحتوي مرتجعات قديمة سالبة.</p>
-<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>@GroupLabel</th><th>مباع</th><th>مرتجع</th><th>صافي المبيعات</th><th>هامش الفرع</th>@if(report.GroupBy=="Branch"&&!report.HasProductFilter){<th>مصروفات الفرع</th><th>صافي ربح الفرع</th>}@if(report.Financials is not null){<th>تكلفة الشراء</th><th>هامش المالك الأساسي</th>}</tr></thead><tbody>
-@foreach(var row in report.Rows){<tr><td>@row.Name@if(row.Sku is not null){<br/><bdi>@row.Sku</bdi>}</td><td>@Quantity(row.Totals.SoldQuantity)</td><td>@Quantity(row.Totals.ReturnedQuantity)</td><td>@Money(row.Totals.NetRevenueSdg)</td><td>@Money(row.Totals.BranchGrossProfitSdg)</td>@if(report.GroupBy=="Branch"&&!report.HasProductFilter){<td>@Money(row.BranchExpensesSdg)</td><td>@Money(row.BranchNetProfitSdg)</td>}@if(report.Financials is not null){<td>@Money(row.Financials?.NetPurchaseCostSdg)</td><td>@Money(row.Financials?.OwnerBaseMarginSdg)@if(row.Financials?.MissingCostEntries>0){<br/><span class="monitor-error">تكلفة ناقصة</span>}</td>}</tr>}
-</tbody></table></div><PortalPager Page="@report.PageNumber" Total="@report.TotalCount" Size="@report.PageSize" Busy="@Busy" Changed="ReportPage"/></section>
-<section class="purchase-panel"><h2>تفصيل الفترات — @PeriodLabel</h2><div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الفترة UTC — نهاية غير مشمولة</th><th>المبيعات</th><th>المرتجعات</th><th>هامش الفرع</th>@if(!report.HasProductFilter){<th>المصروفات</th><th>صافي الفرع</th>}@if(report.Financials is not null){<th>هامش المالك الأساسي</th>}</tr></thead><tbody>
-@foreach(var p in report.Periods.Skip((periodPage-1)*25).Take(25)){<tr><td>@p.FromUtc.ToString("yyyy-MM-dd") ← @p.ToUtc.ToString("yyyy-MM-dd")</td><td>@Money(p.Totals.SalesRevenueSdg)</td><td>@Money(p.Totals.RefundsSdg)</td><td>@Money(p.Totals.BranchGrossProfitSdg)</td>@if(!report.HasProductFilter){<td>@Money(p.BranchExpensesSdg)</td><td>@Money(p.BranchNetProfitSdg)</td>}@if(report.Financials is not null){<td>@Money(p.Financials?.OwnerBaseMarginSdg)</td>}</tr>}
-</tbody></table></div><PortalPager Page="@periodPage" Total="@report.Periods.Count" Busy="@Busy" Changed="PeriodPage"/></section>
-}
-@code {
-    private Task QueueSearch() => ScheduleSearch(SearchProducts);
-    private Task SubmitSearch() => SearchNow(SearchProducts);
+<PageTitle>تحليل المبيعات | ود الاستاذ</PageTitle>
 
-    const string Path="api/product-reports";
-    ProductReportOptions? options;ProductReportDto? report;PagedResult<ReportProductChoice>? products;ReportProductChoice? selected;
-    Guid? branch,category;string group="Product",period="Day",productSearch="";DateTime from=DateTime.UtcNow.Date.AddDays(-6),to=DateTime.UtcNow.Date;
-    int productPage=1,periodPage=1;string? activeQuery;
-    protected override async Task LoadAsync()=>options=await Api.GetAsync<ProductReportOptions>(SessionKey,Path+"/options",Lifetime.Token);
-    void ClearReport(){report=null;activeQuery=null;periodPage=1;}
-    void ScopeChanged(){CancelSearch();ClearReport();selected=null;products=null;productPage=1;}
-    void ClearProduct(){selected=null;ClearReport();}
-    void Select(ReportProductChoice p){selected=p;ClearReport();}
-    void Preset(string which){to=DateTime.UtcNow.Date;from=which switch{"week"=>to.AddDays(-6),"month"=>new(to.Year,to.Month,1),"year"=>new(to.Year,1,1),_=>new(to.Year-1,1,1)};if(which=="previous")to=new(to.Year-1,12,31);period=which=="week"?"Day":which=="month"?"Week":"Month";ClearReport();}
-    static string Money(decimal? n)=>n?.ToString("N2")??"غير متاح";static string Quantity(decimal n)=>n.ToString("0.00");
-    string GroupLabel=>report?.GroupBy switch{"Category"=>"التصنيف","Branch"=>"الفرع",_=>"المنتج"};
-    string PeriodLabel=>report?.Period switch{"Week"=>"أسبوعي","Month"=>"شهري",_=>"يومي"};
-    string ScopeQuery=>(branch.HasValue?$"&branchId={branch}":"")+(category.HasValue?$"&categoryId={category}":"");
-    Task SearchProducts()=>RunAsync(async()=>{productPage=1;await ReadProducts();});
-    async Task ReadProducts()=>products=await Api.GetAsync<PagedResult<ReportProductChoice>>(SessionKey,$"{Path}/products?PageNumber={productPage}&PageSize=25&Search={Uri.EscapeDataString(productSearch)}"+ScopeQuery,Lifetime.Token);
-    Task ProductPage(int page)=>RunAsync(async()=>{productPage=page;await ReadProducts();});
-    Task Generate()=>RunAsync(async()=>{
-        ClearReport();if(from.Year<2000||to.Year>2099||from>to||(to.Date-from.Date).TotalDays>=366){Error="اختر فترة صحيحة حتى 366 يوماً بين عامي 2000 و2099.";return;}
-        string Utc(DateTime d)=>Uri.EscapeDataString(DateTime.SpecifyKind(d.Date,DateTimeKind.Utc).ToString("O"));
-        activeQuery=$"{Path}?fromUtc={Utc(from)}&toUtc={Utc(to.AddDays(1))}&GroupBy={group}&Period={period}&PageSize=25"+ScopeQuery+(selected is not null?$"&productId={selected.Id}":"");
-        report=await Api.GetAsync<ProductReportDto>(SessionKey,activeQuery+"&PageNumber=1",Lifetime.Token);
+<ReportFrame Title="تحليل المبيعات" Subtitle="بالجنيه وفق أسعار وقت البيع. تُخصم المرتجعات في يوم تسجيلها. الأيام بتوقيت السودان."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" ExcelAsync="SheetAsync">
+    <Filters>
+        <PeriodPicker Value="range" ValueChanged="RangeChanged" Disabled="Busy" />
+        <label class="wa-field"><span>الفرع</span>
+            <select class="wa-select" disabled="@Busy" @bind="branch" @bind:after="ScopeChanged"><option value="">@(options?.CanViewFinancials == true ? "كل الفروع" : "فروعي")</option>@foreach (var b in options?.Branches ?? []) { <option value="@b.Id">@b.Name</option> }</select>
+        </label>
+        <label class="wa-field"><span>التصنيف</span>
+            <select class="wa-select" disabled="@Busy" @bind="category" @bind:after="ScopeChanged"><option value="">كل التصنيفات</option>@foreach (var c in options?.Categories ?? []) { <option value="@c.Id">@c.Name</option> }</select>
+        </label>
+        <label class="wa-field"><span>البائع</span>
+            <select class="wa-select" disabled="@Busy" @bind="seller" @bind:after="Reload"><option value="">كل البائعين</option>@foreach (var s in options?.Sellers ?? []) { <option value="@s.Id">@s.Name</option> }</select>
+        </label>
+        <label class="wa-field"><span>طريقة الدفع</span>
+            <select class="wa-select" disabled="@Busy" @bind="payment" @bind:after="Reload"><option value="">الكل</option><option value="Cash">نقد</option><option value="Bankak">بنكك</option><option value="Mixed">مختلط</option></select>
+        </label>
+        <label class="wa-field"><span>عرض حسب</span>
+            <select class="wa-select" disabled="@Busy" @bind="group" @bind:after="Reload"><option value="Product">المنتج</option><option value="Category">التصنيف</option><option value="Branch">الفرع</option><option value="Seller">البائع</option><option value="Payment">طريقة الدفع</option></select>
+        </label>
+        <label class="wa-field"><span>تفصيل الفترات</span>
+            <select class="wa-select" disabled="@Busy" @bind="period" @bind:after="Reload"><option value="Day">يومي</option><option value="Week">أسبوعي</option><option value="Month">شهري</option></select>
+        </label>
+        <div class="wa-field">
+            <span>المنتج</span>
+            @if (selected is not null)
+            {
+                <span><strong>@selected.Name</strong> <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="ClearProduct">كل المنتجات</button></span>
+            }
+            else
+            {
+                <input class="wa-input" placeholder="ابحث بالاسم أو الرمز" maxlength="100" @bind="productSearch" @bind:event="oninput" @bind:after="QueueSearch" />
+            }
+        </div>
+    </Filters>
+    <ChildContent>
+        @if (selected is null && products is { Items.Count: > 0 } && productSearch.Length > 0)
+        {
+            <div class="wa-card wa-no-print">
+                <div class="wa-table-wrap"><table class="wa-table"><tbody>
+                    @foreach (var p in products.Items)
+                    {
+                        <tr><td>@p.Name</td><td><bdi>@p.Sku</bdi></td><td><button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="() => Select(p)">اختيار</button></td></tr>
+                    }
+                </tbody></table></div>
+            </div>
+        }
+        @if (report is not null)
+        {
+            var t = report.Totals;
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">صافي المبيعات</span><span class="wa-kpi-value">@WaFormat.Sdg(t.NetRevenueSdg)</span><span class="wa-kpi-sub">مبيعات @WaFormat.Amount(t.SalesRevenueSdg) − مرتجعات @WaFormat.Amount(t.RefundsSdg)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">الكمية</span><span class="wa-kpi-value">@WaFormat.Quantity(t.SoldQuantity)</span><span class="wa-kpi-sub">مرتجع @WaFormat.Quantity(t.ReturnedQuantity)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">ربح الفرع قبل المصروفات</span><span class="wa-kpi-value">@WaFormat.Sdg(t.BranchGrossProfitSdg)</span></div>
+                @if (report.BranchNetProfitSdg is { } net) { <div class="wa-kpi"><span class="wa-kpi-label">صافي الفرع بعد المصروفات</span><span class="wa-kpi-value">@WaFormat.Sdg(net)</span><span class="wa-kpi-sub">مصروفات @WaFormat.Amount(report.BranchExpensesSdg ?? 0)</span></div> }
+                @if (report.Financials?.OwnerBaseMarginSdg is { } om) { <div class="wa-kpi"><span class="wa-kpi-label">هامش المالك</span><span class="wa-kpi-value">@WaFormat.Sdg(om)</span></div> }
+            </div>
+            @if (report.HasProductFilter)
+            {
+                <p class="wa-report-note">مع فلتر المنتج أو التصنيف أو البائع أو طريقة الدفع لا تُوزَّع مصروفات الفرع، فلا يظهر صافي الفرع.</p>
+            }
+            @if (report.Financials?.MissingCostEntries > 0)
+            {
+                <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>@report.Financials.MissingCostEntries حركة بدون تكلفة شراء؛ هامش المالك ناقص.</span></div>
+            }
+            <section class="wa-card">
+                <div class="wa-card-head"><h2>حسب @GroupLabel (@report.TotalCount)</h2></div>
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>@GroupLabel</th><th class="num">مباع</th><th class="num">مرتجع</th><th class="num">صافي المبيعات</th><th class="num">ربح الفرع</th>@if (ShowNet) { <th class="num">المصروفات</th><th class="num">صافي الفرع</th> }@if (report.Financials is not null) { <th class="num">هامش المالك</th> }</tr></thead>
+                        <tbody>
+                            @foreach (var r in report.Rows)
+                            {
+                                <tr><td>@r.Name @if (r.Sku is not null) { <small class="wa-muted"><bdi>@r.Sku</bdi></small> }</td><td class="num">@WaFormat.Quantity(r.Totals.SoldQuantity)</td><td class="num">@WaFormat.Quantity(r.Totals.ReturnedQuantity)</td><td class="num">@WaFormat.Amount(r.Totals.NetRevenueSdg)</td><td class="num">@WaFormat.Amount(r.Totals.BranchGrossProfitSdg)</td>
+                                    @if (ShowNet) { <td class="num">@WaFormat.Amount(r.BranchExpensesSdg ?? 0)</td><td class="num">@WaFormat.Amount(r.BranchNetProfitSdg ?? 0)</td> }
+                                    @if (report.Financials is not null) { <td class="num">@(r.Financials?.OwnerBaseMarginSdg is { } m ? WaFormat.Amount(m) : "—")</td> }</tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="wa-no-print"><PortalPager Page="@report.PageNumber" Total="@report.TotalCount" Size="@report.PageSize" Busy="@Busy" Changed="ReportPage" /></div>
+            </section>
+            <section class="wa-card">
+                <div class="wa-card-head"><h2>تفصيل @PeriodLabel</h2></div>
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>الفترة</th><th class="num">المبيعات</th><th class="num">المرتجعات</th><th class="num">ربح الفرع</th>@if (!report.HasProductFilter) { <th class="num">المصروفات</th><th class="num">صافي الفرع</th> }@if (report.Financials is not null) { <th class="num">هامش المالك</th> }</tr></thead>
+                        <tbody>
+                            @foreach (var p in report.Periods)
+                            {
+                                <tr><td>@PeriodText(p)</td><td class="num">@WaFormat.Amount(p.Totals.SalesRevenueSdg)</td><td class="num">@WaFormat.Amount(p.Totals.RefundsSdg)</td><td class="num">@WaFormat.Amount(p.Totals.BranchGrossProfitSdg)</td>
+                                    @if (!report.HasProductFilter) { <td class="num">@WaFormat.Amount(p.BranchExpensesSdg ?? 0)</td><td class="num">@WaFormat.Amount(p.BranchNetProfitSdg ?? 0)</td> }
+                                    @if (report.Financials is not null) { <td class="num">@(p.Financials?.OwnerBaseMarginSdg is { } m ? WaFormat.Amount(m) : "—")</td> }</tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private const string Path = "api/product-reports";
+    private ProductReportOptions? options; private ProductReportDto? report; private PagedResult<ReportProductChoice>? products; private ReportProductChoice? selected;
+    private SudanPeriod range = SudanPeriod.Preset("month");
+    private Guid? branch, category, seller; private string? payment;
+    private string group = "Product", period = "Day", productSearch = "";
+
+    private bool ShowNet => report is { GroupBy: "Branch", HasProductFilter: false };
+    private string GroupLabel => report?.GroupBy switch { "Category" => "التصنيف", "Branch" => "الفرع", "Seller" => "البائع", "Payment" => "طريقة الدفع", _ => "المنتج" };
+    private string PeriodLabel => report?.Period switch { "Week" => "أسبوعي", "Month" => "شهري", _ => "يومي" };
+    private static string Name(IReadOnlyList<ReportChoice>? list, Guid? id) => id is { } g ? list?.FirstOrDefault(c => c.Id == g)?.Name ?? "" : "";
+    private IReadOnlyList<string> Lines =>
+    [
+        "الفترة: " + range.Text,
+        branch is null ? "" : "الفرع: " + Name(options?.Branches, branch), category is null ? "" : "التصنيف: " + Name(options?.Categories, category),
+        seller is null ? "" : "البائع: " + Name(options?.Sellers, seller), payment is null ? "" : "الدفع: " + payment switch { "Cash" => "نقد", "Bankak" => "بنكك", _ => "مختلط" },
+        selected is null ? "" : "المنتج: " + selected.Name, "عرض حسب: " + GroupLabel
+    ];
+    private string PeriodText(ProductReportPeriod p)
+    {
+        var from = DateOnly.FromDateTime(WaFormat.Local(p.FromUtc)); var to = DateOnly.FromDateTime(WaFormat.Local(p.ToUtc)).AddDays(-1);
+        return report?.Period == "Month" ? from.ToString("MM/yyyy") : from == to ? $"{WaFormat.DayName(from)} {WaFormat.Date(from)}" : $"{WaFormat.Date(from)} – {WaFormat.Date(to)}";
+    }
+    private string Query(int page, int size) =>
+        $"{Path}?{range.Query}&GroupBy={group}&Period={period}&PageSize={size}&PageNumber={page}"
+        + (branch is { } b ? $"&branchId={b}" : "") + (category is { } c ? $"&categoryId={c}" : "") + (seller is { } s ? $"&sellerId={s}" : "")
+        + (payment is { } pm ? $"&payment={pm}" : "") + (selected is not null ? $"&productId={selected.Id}" : "");
+
+    protected override async Task LoadAsync()
+    {
+        options = await Api.GetAsync<ProductReportOptions>(SessionKey, Path + "/options", Lifetime.Token);
+        await FetchAsync(1);
+    }
+    private async Task FetchAsync(int page) => report = await Api.GetAsync<ProductReportDto>(SessionKey, Query(page, 25), Lifetime.Token);
+    private Task Reload() => RunAsync(() => FetchAsync(1));
+    private Task RangeChanged(SudanPeriod p)
+    {
+        range = p;
+        var days = p.To.DayNumber - p.From.DayNumber + 1;
+        period = days <= 31 ? "Day" : days <= 92 ? "Week" : "Month";
+        return Reload();
+    }
+    private Task ScopeChanged() { CancelSearch(); selected = null; products = null; productSearch = ""; return Reload(); }
+    private Task ClearProduct() { selected = null; productSearch = ""; products = null; return Reload(); }
+    private Task Select(ReportProductChoice p) { selected = p; products = null; return Reload(); }
+    private Task ReportPage(int page) => RunAsync(() => FetchAsync(page));
+    private Task QueueSearch() => ScheduleSearch(SearchProducts);
+    private Task SearchProducts() => RunAsync(async () =>
+    {
+        if (productSearch.Trim().Length == 0) { products = null; return; }
+        products = await Api.GetAsync<PagedResult<ReportProductChoice>>(SessionKey, $"{Path}/products?PageNumber=1&PageSize=10&Search={Uri.EscapeDataString(productSearch.Trim())}"
+            + (branch is { } b ? $"&branchId={b}" : "") + (category is { } c ? $"&categoryId={c}" : ""), Lifetime.Token);
     });
-    Task ReportPage(int page)=>RunAsync(async()=>{if(activeQuery is not null)report=await Api.GetAsync<ProductReportDto>(SessionKey,activeQuery+$"&PageNumber={page}",Lifetime.Token);});
-    Task PeriodPage(int page){periodPage=page;return Task.CompletedTask;}
+
+    private async Task<(IReadOnlyList<ReportColumn>, IEnumerable<object?[]>)> SheetAsync()
+    {
+        var rows = new List<ProductReportRow>();
+        for (var page = 1; ; page++)
+        {
+            var part = await Api.GetAsync<ProductReportDto>(SessionKey, Query(page, 100), Lifetime.Token);
+            rows.AddRange(part.Rows);
+            if (rows.Count >= part.TotalCount || part.Rows.Count == 0 || page >= 50) break;
+        }
+        var fin = report!.Financials is not null; var net = ShowNet;
+        List<ReportColumn> cols = [new(GroupLabel, false), new("الرمز", false), new("مباع"), new("مرتجع"), new("المبيعات"), new("المرتجعات"), new("صافي المبيعات"), new("ربح الفرع")];
+        if (net) { cols.Add(new("المصروفات")); cols.Add(new("صافي الفرع")); }
+        if (fin) cols.Add(new("هامش المالك"));
+        return (cols, rows.Select(r =>
+        {
+            List<object?> c = [r.Name, r.Sku, r.Totals.SoldQuantity, r.Totals.ReturnedQuantity, r.Totals.SalesRevenueSdg, r.Totals.RefundsSdg, r.Totals.NetRevenueSdg, r.Totals.BranchGrossProfitSdg];
+            if (net) { c.Add(r.BranchExpensesSdg); c.Add(r.BranchNetProfitSdg); }
+            if (fin) c.Add(r.Financials?.OwnerBaseMarginSdg);
+            return c.ToArray();
+        }));
+    }
 }

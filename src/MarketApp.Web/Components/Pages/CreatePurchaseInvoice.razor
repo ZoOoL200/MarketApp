@@ -286,6 +286,23 @@
                                        @bind-Value="_model.SupplierInvoiceNumber" />
                         </div>
 
+                        <fieldset class="market-field supplier-form-wide purchase-payment">
+                            <legend>الدفع للمورد</legend>
+                            <label><input type="radio" name="purchase-paid" checked="@_model.PaidInFull" disabled="@_saving" @onchange="() => SetPaid(true)" /> مدفوعة كاملة</label>
+                            <label><input type="radio" name="purchase-paid" checked="@(!_model.PaidInFull)" disabled="@_saving" @onchange="() => SetPaid(false)" /> لم تُدفع كاملة</label>
+                            @if (!_model.PaidInFull)
+                            {
+                                <label for="purchase-paid-amount">المدفوع الآن (@_model.Currency)</label>
+                                <InputNumber id="purchase-paid-amount" class="market-input" TValue="decimal?" step="any" dir="ltr" @bind-Value="_model.PaidAmount" />
+                                <ValidationMessage For="@(() => _model.PaidAmount)" />
+                                <p class="market-muted">الباقي يُسجَّل على حساب المورد ويُسدَّد لاحقاً من صفحة الموردين.</p>
+                            }
+                            else
+                            {
+                                <p class="market-muted">تُسجَّل دفعة بكامل الإجمالي عند الحفظ، فلا يبقى على المورد شيء من هذه الفاتورة.</p>
+                            }
+                        </fieldset>
+
                         <div class="market-field supplier-form-wide">
                             <label for="purchase-notes">ملاحظات</label>
 
@@ -475,6 +492,13 @@
             .FindFirst(WebSessionStore.ClaimType)?.Value;
 
         await LoadOptionsAsync();
+    }
+
+    private void SetPaid(bool full)
+    {
+        _model.PaidInFull = full;
+        if (full) _model.PaidAmount = null;
+        _editContext?.NotifyFieldChanged(_editContext.Field(nameof(PurchaseDraftModel.PaidInFull)));
     }
 
     private void FieldChanged(object? sender, FieldChangedEventArgs args)
@@ -767,7 +791,9 @@
                 line.Quantity!.Value,
                 line.UnitCost!.Value)).ToList(),
             _model.Currency,
-            _model.Currency == "USD" ? null : _model.CurrencyPerUsd);
+            _model.Currency == "USD" ? null : _model.CurrencyPerUsd,
+            _model.PaidInFull,
+            _model.PaidInFull ? null : _model.PaidAmount);
 
         _saving = true;
 

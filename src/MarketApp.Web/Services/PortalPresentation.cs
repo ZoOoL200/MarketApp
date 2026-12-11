@@ -8,9 +8,9 @@ public static class PortalPresentation
     {
         "products" or "categories" or "suppliers" or "purchase-invoices" => "المنتجات والمشتريات",
         "branch-requests" or "transfer-reviews" or "stock-transfers" or "stock-balances" or "stock-movements" or "stock-adjustments" or "inventory-locations" => "المخزون والتوزيع",
-        "sales" or "sales-reports" or "product-reports" or "reports" => "المبيعات والتقارير",
+        "sales" or "product-reports" or "reports" or "reports/owner-net" or "reports/branches" or "reports/stock-value" or "reports/stock-cover" or "reports/closings" => "المبيعات والتقارير",
         "pricing" or "bulk-pricing" or "usd-pricing" or "exchange-rates" => "الأسعار والصرف",
-        "purchase-costs" or "manager-ledger" or "finance-reports" or "branch-expenses" or "stakeholder-expenses" or "accounting" => "المالية والمصروفات",
+        "purchase-costs" or "manager-ledger" or "branch-expenses" or "stakeholder-expenses" or "accounting" => "المالية والمصروفات",
         _ => "الإدارة والحساب"
     };
     public static string IconFor(string url) => url switch
@@ -27,7 +27,6 @@ public static class PortalPresentation
         "sales" => "cart",
         "branch-expenses" => "wallet",
         "stakeholder-expenses" => "bank",
-        "sales-reports" => "chart",
         "product-reports" => "pie",
         "reports" => "trend",
         "stock-adjustments" => "sliders",
@@ -42,7 +41,6 @@ public static class PortalPresentation
         "bulk-pricing" => "tags",
         "usd-pricing" => "dollar",
         "exchange-rates" => "exchange",
-        "finance-reports" => "ledger",
         "account" => "user",
         "admin/stakeholders" => "users",
         _ => "home"
@@ -57,7 +55,7 @@ public static class PortalPresentation
     }
     public static IEnumerable<PortalNavigation.Item> FeaturedFor(ClaimsPrincipal user)
     {
-        string[] order = ["reports", "purchase-invoices", "stock-transfers", "sales", "stock-balances", "products", "admin/stakeholders", "users", "audit", "finance-reports", "notifications", "account"];
+        string[] order = ["reports", "purchase-invoices", "stock-transfers", "sales", "stock-balances", "products", "admin/stakeholders", "users", "audit", "notifications", "account"];
         var allowed = PortalNavigation.For(user).ToDictionary(x => x.Url);
         return order.Where(allowed.ContainsKey).Take(4).Select(x => allowed[x]);
     }

@@ -13,3 +13,19 @@ public sealed class MonthClose
     public DateTime ClosedAtUtc { get; set; }
     public string Note { get; set; } = "";
 }
+
+// Fixed at month close (approved 2026-12-11): each branch's net for the month and its 1/3 (manager) and 2/3 (owner) split.
+// Manager share = change in the manager's cumulative entitlement, so carried losses are honoured (BR-PRF-10).
+public sealed class MonthCloseShare
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid MonthCloseId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid? ManagerUserId { get; set; }
+    public decimal BranchNetSdg { get; set; }
+    public decimal ManagerShareSdg { get; set; }
+    public decimal OwnerShareSdg { get; set; }
+    // The settlement entry posted on the manager's ledger, if one was posted.
+    public Guid? LedgerEntryId { get; set; }
+    public string? Note { get; set; }
+}

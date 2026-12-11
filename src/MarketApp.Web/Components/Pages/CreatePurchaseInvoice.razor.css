@@ -5,3 +5,7 @@ tfoot .purchase-grand-total bdi {
     color: #fff;
     font-variant-numeric: tabular-nums;
 }
+
+.purchase-payment { border: 1px solid var(--market-border, #DDE3DF); border-radius: 10px; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.purchase-payment legend { font-weight: 700; padding: 0 6px; }
+.purchase-payment p { flex-basis: 100%; margin: 0; }

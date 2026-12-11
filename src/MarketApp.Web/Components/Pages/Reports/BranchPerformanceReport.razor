@@ -1,0 +1,90 @@
+@page "/reports/branches"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
+<PageTitle>أداء الفروع | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="أداء الفروع" Subtitle="ربح الفرع = سعر البيع − سعر الأساس، بعد المرتجعات ومصروفات الفرع. حصة المدير ثلث الصافي التراكمي الموجب."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <PeriodPicker Value="period" ValueChanged="Changed" Disabled="Busy" />
+        <label class="wa-field"><span>المقارنة</span>
+            <select class="wa-select" value="@(compare ? "1" : "0")" disabled="@Busy" @onchange="CompareChanged">
+                <option value="1">مع الفترة السابقة بنفس الطول</option>
+                <option value="0">بدون مقارنة</option>
+            </select>
+        </label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            var t = report.Totals;
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">صافي المبيعات</span><span class="wa-kpi-value">@WaFormat.Sdg(t.NetSalesSdg)</span>@if (t.PreviousNetSalesSdg is { } p) { <span class="wa-kpi-sub"><Delta Now="t.NetSalesSdg" Before="p" /> عن السابقة</span> }</div>
+                <div class="wa-kpi"><span class="wa-kpi-label">صافي الفروع</span><span class="wa-kpi-value">@WaFormat.Sdg(t.BranchNetSdg)</span>@if (t.PreviousBranchNetSdg is { } pn) { <span class="wa-kpi-sub"><Delta Now="t.BranchNetSdg" Before="pn" /> عن السابقة</span> }</div>
+                <div class="wa-kpi"><span class="wa-kpi-label">حصة المدير</span><span class="wa-kpi-value">@WaFormat.Sdg(t.ManagerShareSdg)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">عدد الفواتير</span><span class="wa-kpi-value">@t.SalesCount</span></div>
+            </div>
+            <div class="wa-table-wrap">
+                <table class="wa-table wa-report-table">
+                    <thead>
+                        <tr>
+                            <th>الفرع</th><th class="num">الفواتير</th><th class="num">المبيعات</th><th class="num">المرتجعات</th><th class="num">صافي المبيعات</th>
+                            <th class="num">ربح الفرع</th><th class="num">المصروفات</th><th class="num">صافي الفرع</th><th class="num">حصة المدير</th><th class="num">حصة المالك</th>
+                            @if (report.CanViewFinancials) { <th class="num">هامش المالك</th> }
+                            @if (compare) { <th class="num">تغيّر الصافي</th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in report.Rows) { @Row(r, false) }
+                    </tbody>
+                    @if (report.Rows.Count > 1) { <tfoot>@Row(t, true)</tfoot> }
+                </table>
+            </div>
+            @if (!report.CanViewFinancials)
+            {
+                <p class="wa-report-note">المصروفات المعروضة هي التي تسجلها أنت؛ صافي الفرع يشمل كل ما يُخصم منه.</p>
+            }
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private SudanPeriod period = SudanPeriod.Preset("month");
+    private bool compare = true;
+    private BranchPerformanceDto? report;
+    private IReadOnlyList<string> Lines => ["الفترة: " + period.Text, compare ? "مقارنة مع الفترة السابقة" : ""];
+
+    private RenderFragment Row(BranchPerformanceRow r, bool total) => __builder =>
+    {
+        <tr>
+            <td>@(total ? "الإجمالي" : r.BranchName)</td><td class="num">@r.SalesCount</td><td class="num">@WaFormat.Amount(r.SalesSdg)</td><td class="num">@WaFormat.Amount(r.RefundsSdg)</td>
+            <td class="num">@WaFormat.Amount(r.NetSalesSdg)</td><td class="num">@WaFormat.Amount(r.BranchMarginSdg)</td><td class="num">@WaFormat.Amount(r.VisibleExpensesSdg)</td>
+            <td class="num">@WaFormat.Amount(r.BranchNetSdg)</td><td class="num">@WaFormat.Amount(r.ManagerShareSdg)</td><td class="num">@WaFormat.Amount(r.OwnerShareSdg)</td>
+            @if (report!.CanViewFinancials) { <td class="num">@WaFormat.Amount(r.OwnerMarginSdg ?? 0)</td> }
+            @if (compare) { <td class="num">@if (r.PreviousBranchNetSdg is { } p) { <Delta Now="r.BranchNetSdg" Before="p" /> }</td> }
+        </tr>
+    };
+
+    protected override async Task LoadAsync() =>
+        report = await Api.GetAsync<BranchPerformanceDto>(SessionKey, $"api/reports/branches?{period.Query}&compare={(compare ? "true" : "false")}", Lifetime.Token);
+    private Task Changed(SudanPeriod p) { period = p; return RunAsync(LoadAsync); }
+    private Task CompareChanged(ChangeEventArgs e) { compare = e.Value?.ToString() == "1"; return RunAsync(LoadAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet()
+    {
+        var fin = report!.CanViewFinancials;
+        List<ReportColumn> cols = [new("الفرع", false), new("الفواتير"), new("المبيعات"), new("المرتجعات"), new("صافي المبيعات"), new("ربح الفرع"), new("المصروفات"), new("صافي الفرع"), new("حصة المدير"), new("حصة المالك")];
+        if (fin) cols.Add(new("هامش المالك"));
+        if (compare) { cols.Add(new("صافي المبيعات السابق")); cols.Add(new("صافي الفرع السابق")); }
+        object?[] Cells(BranchPerformanceRow r, string name)
+        {
+            List<object?> c = [name, r.SalesCount, r.SalesSdg, r.RefundsSdg, r.NetSalesSdg, r.BranchMarginSdg, r.VisibleExpensesSdg, r.BranchNetSdg, r.ManagerShareSdg, r.OwnerShareSdg];
+            if (fin) c.Add(r.OwnerMarginSdg);
+            if (compare) { c.Add(r.PreviousNetSalesSdg); c.Add(r.PreviousBranchNetSdg); }
+            return [.. c];
+        }
+        return (cols, report.Rows.Select(r => Cells(r, r.BranchName)).Append(Cells(report.Totals, "الإجمالي")));
+    }
+}

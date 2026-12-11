@@ -15,7 +15,9 @@ public sealed record CreatePurchaseRequest(
     string? Notes,
     IReadOnlyList<CreatePurchaseLineRequest> Lines,
     string InputCurrency = "USD",
-    decimal? CurrencyPerUsd = null);
+    decimal? CurrencyPerUsd = null,
+    bool PaidInFull = true,
+    decimal? PaidAmount = null);
 
 public sealed class PurchaseDraftModel : IValidatableObject
 {
@@ -33,6 +35,12 @@ public sealed class PurchaseDraftModel : IValidatableObject
 
     [Range(typeof(decimal), "0.000001", "1000000", ErrorMessage = "سعر العملة مقابل الدولار يجب أن يكون موجباً.")]
     public decimal? CurrencyPerUsd { get; set; }
+
+    // Approved 2026-12-11: «مدفوعة كاملة» by default; otherwise the amount paid now (invoice currency, may be 0).
+    public bool PaidInFull { get; set; } = true;
+
+    [Range(typeof(decimal), "0", "1000000000000", ErrorMessage = "المبلغ المدفوع لا يكون سالباً.")]
+    public decimal? PaidAmount { get; set; }
 
     public decimal? TotalUsd =>
         TotalAmount is decimal total
@@ -87,6 +95,16 @@ public sealed class PurchaseDraftModel : IValidatableObject
             yield return new ValidationResult(
                 "سعر العملة يدعم ست خانات عشرية كحد أقصى.",
                 [nameof(CurrencyPerUsd)]);
+        }
+
+        if (!PaidInFull)
+        {
+            if (PaidAmount is null)
+                yield return new ValidationResult("أدخل المبلغ المدفوع الآن، أو 0 إذا لم يُدفع شيء.", [nameof(PaidAmount)]);
+            else if (decimal.Round(PaidAmount.Value, 4) != PaidAmount.Value)
+                yield return new ValidationResult("المبلغ يدعم أربع خانات عشرية كحد أقصى.", [nameof(PaidAmount)]);
+            else if (TotalAmount is decimal total && PaidAmount >= total)
+                yield return new ValidationResult("المبلغ يساوي الإجمالي أو يزيد عليه؛ اختر «مدفوعة كاملة».", [nameof(PaidAmount)]);
         }
 
         if (InvoiceDate == DateOnly.MinValue

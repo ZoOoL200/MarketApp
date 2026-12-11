@@ -9,6 +9,8 @@ namespace MarketApp.Api.Tests;
 public sealed partial class SalesApiTests
 {
     const string ProductReportsUrl="/api/product-reports";
+    // D3 (2026-12-11): report periods follow Sudan days.
+    static DateTime SudanMidnight(int y,int m,int d)=>TimeZoneInfo.ConvertTimeToUtc(new DateTime(y,m,d),MarketApp.Application.Services.SaleReceiptNumber.BranchZone);
     string ReportQuery(DateTime? from=null,DateTime? to=null,string extra="")=>$"?fromUtc={Uri.EscapeDataString((from??DateTime.UtcNow.Date.AddDays(-2)).ToString("O"))}&toUtc={Uri.EscapeDataString((to??DateTime.UtcNow.Date.AddDays(1)).ToString("O"))}"+extra;
     async Task<ProductReportDto> ProductReport(string extra="",DateTime? from=null,DateTime? to=null)
     {
@@ -104,14 +106,14 @@ public sealed partial class SalesApiTests
     [Theory][InlineData("Day",4)][InlineData("Week",2)][InlineData("Month",1)]
     public async Task Product_report_buckets_clip_range_and_keep_empty_periods(string period,int count)
     {
-        await Post();var from=new DateTime(2026,11,1,0,0,0,DateTimeKind.Utc);var to=from.AddDays(4);
+        await Post();var from=SudanMidnight(2026,11,1);var to=SudanMidnight(2026,11,5);
         await using(var db=NewDb()){(await db.SalesInvoices.SingleAsync()).SoldAtUtc=from;await db.SaveChangesAsync();}
         Role(AppRoles.FinanceManager,_owner);var r=await ProductReport("&Period="+period,from,to);Assert.Equal(count,r.Periods.Count);Assert.Equal(from,r.Periods[0].FromUtc);Assert.Equal(to,r.Periods[^1].ToUtc);Assert.Equal(340,r.Periods.Sum(p=>p.Totals.SalesRevenueSdg));
         var excluded=await ProductReport(from:from.AddDays(-1),to:from);Assert.Equal(0,excluded.Totals.NetRevenueSdg);
     }
     [Fact]public async Task Product_report_supports_leap_year_and_rejects_invalid_ranges_and_grouping()
     {
-        Role(AppRoles.FinanceManager,_owner);var from=new DateTime(2024,1,1,0,0,0,DateTimeKind.Utc);var r=await ProductReport("&Period=Month",from,from.AddYears(1));Assert.Equal(12,r.Periods.Count);Assert.Equal(29,(r.Periods[1].ToUtc-r.Periods[1].FromUtc).TotalDays);
+        Role(AppRoles.FinanceManager,_owner);var from=SudanMidnight(2024,1,1);var r=await ProductReport("&Period=Month",from,SudanMidnight(2025,1,1));Assert.Equal(12,r.Periods.Count);Assert.Equal(29,(r.Periods[1].ToUtc-r.Periods[1].FromUtc).TotalDays);
         foreach(var extra in new[]{"&GroupBy=Invalid","&Period=Year","&PageSize=0","&PageNumber=0","&CategoryId="+Guid.Empty})Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync(ProductReportsUrl+ReportQuery(extra:extra))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync(ProductReportsUrl+ReportQuery(from,from.AddDays(367)))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await _client.GetAsync(ProductReportsUrl+ReportQuery(from,from))).StatusCode);

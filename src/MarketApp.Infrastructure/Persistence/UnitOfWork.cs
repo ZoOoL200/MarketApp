@@ -17,6 +17,7 @@ public class UnitOfWork : IUnitOfWork
     public IGeneralRepository<MarketApp.Domain.Entity.Finance.MonthClose> MonthCloses => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Finance.MonthClose>(_context);
     public IGeneralRepository<ExchangeRateState> ExchangeRateStates => new MarketApp.Infrastructure.Repositories.GeneralRepository<ExchangeRateState>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>(_context);
+    public IGeneralRepository<MarketApp.Domain.Entity.Purchasing.SupplierPayment> SupplierPayments => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Purchasing.SupplierPayment>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing> DailyClosings => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.PendingOfflineSale> PendingOfflineSales => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Sales.PendingOfflineSale>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.HeldCashMovement> HeldCashMovements => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Sales.HeldCashMovement>(_context);

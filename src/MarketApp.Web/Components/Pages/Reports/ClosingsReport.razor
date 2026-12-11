@@ -1,0 +1,89 @@
+@page "/reports/closings"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
+<PageTitle>الإقفالات والنقدية | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="الإقفالات والنقدية" Subtitle="الفرق = النقد المعدود − (النقد المتوقع + العهدة + الأمانة). الإقفالات المعادة للعد لا تدخل في المجاميع."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <PeriodPicker Value="period" ValueChanged="Changed" Disabled="Busy" />
+        <label class="wa-field"><span>الفرع</span>
+            <select class="wa-select" value="@branchId" disabled="@Busy" @onchange="BranchChanged">
+                <option value="">@(HasRole("FinanceManager") ? "كل الفروع" : "فروعي")</option>
+                @foreach (var b in branches) { <option value="@b.Id">@b.Name</option> }
+            </select>
+        </label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            var late = report.Branches.Where(b => b.Overdue).ToList();
+            @if (late.Count > 0)
+            {
+                <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">schedule</span><span>لم يُقفل حتى الآن مبيعات أيام سابقة: @string.Join("، ", late.Select(b => b.BranchName)).</span></div>
+            }
+            <div class="wa-table-wrap">
+                <table class="wa-table wa-report-table">
+                    <thead><tr><th>الفرع</th><th class="num">الإقفالات</th><th class="num">نقد</th><th class="num">بنكك</th><th class="num">عجز</th><th class="num">زيادة</th><th>آخر إقفال</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in report.Branches)
+                        {
+                            <tr><td>@b.BranchName</td><td class="num">@b.Closings</td><td class="num">@WaFormat.Amount(b.CashSalesSdg)</td><td class="num">@WaFormat.Amount(b.BankakSalesSdg)</td>
+                                <td class="num">@(b.ShortageSdg == 0 ? "—" : WaFormat.Amount(b.ShortageSdg))</td><td class="num">@(b.SurplusSdg == 0 ? "—" : WaFormat.Amount(b.SurplusSdg))</td>
+                                <td>@(b.LastClosingAtUtc is { } at ? WaFormat.When(at) : "لا يوجد")@if (b.Overdue) { <span class="wa-status wa-status-warn">متأخر</span> }</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <section class="wa-card">
+                <div class="wa-card-head"><h2>الإقفالات (@report.Rows.Count)</h2></div>
+                @if (report.Rows.Count == 0)
+                {
+                    <div class="wa-empty"><span class="wa-icon" aria-hidden="true">point_of_sale</span><p>لا إقفالات في هذه الفترة.</p></div>
+                }
+                else
+                {
+                    <div class="wa-table-wrap">
+                        <table class="wa-table wa-report-table">
+                            <thead><tr><th>الرقم</th><th>الفرع</th><th>الوقت</th><th>الحالة</th><th class="num">نقد</th><th class="num">بنكك</th><th class="num">مرتجعات</th><th class="num">مصروفات</th><th class="num">سحوبات</th><th class="num">المتوقع</th><th class="num">المعدود</th><th class="num">الفرق</th></tr></thead>
+                            <tbody>
+                                @foreach (var r in report.Rows)
+                                {
+                                    <tr><td>@r.Number</td><td>@r.BranchName</td><td>@WaFormat.Local(r.SubmittedAtUtc).ToString("dd/MM HH:mm")</td><td>@r.Status</td>
+                                        <td class="num">@WaFormat.Amount(r.CashSalesSdg)</td><td class="num">@WaFormat.Amount(r.BankakSalesSdg)</td><td class="num">@WaFormat.Amount(r.RefundsSdg)</td><td class="num">@WaFormat.Amount(r.ExpensesSdg)</td><td class="num">@WaFormat.Amount(r.WithdrawalsSdg)</td>
+                                        <td class="num">@WaFormat.Amount(r.ExpectedCashSdg)</td><td class="num">@WaFormat.Amount(r.CountedCashSdg)</td>
+                                        <td class="num"><span class="@(r.CashDifferenceSdg < 0 ? "wa-delta-down" : r.CashDifferenceSdg > 0 ? "wa-delta-up" : "")">@WaFormat.Amount(r.CashDifferenceSdg)</span></td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private SudanPeriod period = SudanPeriod.Preset("week");
+    private List<BranchDto> branches = [];
+    private Guid? branchId;
+    private ClosingReportDto? report;
+    private IReadOnlyList<string> Lines => ["الفترة: " + period.Text, "الفرع: " + (branchId is { } id ? branches.FirstOrDefault(b => b.Id == id)?.Name : "الكل")];
+
+    protected override async Task LoadAsync()
+    {
+        branches = await Api.AllAsync<BranchDto>(SessionKey, HasRole("FinanceManager") ? "api/finance/branch-choices" : "api/branches", Lifetime.Token);
+        await FetchAsync();
+    }
+    private async Task FetchAsync() =>
+        report = await Api.GetAsync<ClosingReportDto>(SessionKey, "api/reports/closings?" + period.Query + (branchId is { } b ? $"&branchId={b}" : ""), Lifetime.Token);
+    private Task Changed(SudanPeriod p) { period = p; return RunAsync(FetchAsync); }
+    private Task BranchChanged(ChangeEventArgs e) { branchId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null; return RunAsync(FetchAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet() =>
+        ([new("الرقم", false), new("الفرع", false), new("الوقت"), new("الحالة", false), new("نقد"), new("بنكك"), new("مرتجعات"), new("مصروفات"), new("سحوبات"), new("المتوقع"), new("المعدود"), new("الفرق"), new("أمانة")],
+         report!.Rows.Select(r => new object?[] { r.Number, r.BranchName, r.SubmittedAtUtc, r.Status, r.CashSalesSdg, r.BankakSalesSdg, r.RefundsSdg, r.ExpensesSdg, r.WithdrawalsSdg, r.ExpectedCashSdg, r.CountedCashSdg, r.CashDifferenceSdg, r.HeldCashSdg }));
+}

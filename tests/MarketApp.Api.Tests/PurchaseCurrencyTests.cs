@@ -29,13 +29,14 @@ public sealed partial class SalesApiTests
         if(!await db.ExchangeRates.AnyAsync()) await ApproveRate(RateRequest(1m));
     }
     async Task FinishPurchase(Guid id){await ApprovePurchase(id);Role(AppRoles.PurchasingManager,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/purchase-invoices/{id}/post",null)).StatusCode);Role(AppRoles.WarehouseOperator,_owner);Assert.Equal(HttpStatusCode.OK,(await _client.PostAsync($"/api/purchase-invoices/{id}/receive",null)).StatusCode);}
-    async Task<PurchaseInvoiceDto> ForeignPurchase(string currency,decimal? rate,decimal[] unitPrices,int[] quantities,DateOnly? date=null)
+    async Task<PurchaseInvoiceDto> ForeignPurchase(string currency,decimal? rate,decimal[] unitPrices,int[] quantities,DateOnly? date=null,Action<CreatePurchaseInvoiceDto>? tweak=null)
     {
         Guid central;await using(var db=NewDb())central=await db.InventoryLocations.Where(l=>l.Code=="CW").Select(l=>l.Id).SingleOrDefaultAsync();
         if(central==Guid.Empty)central=(await ScopeLocations()).Central;
         var request=await PurchaseRequest(central);request.InputCurrency=currency;request.CurrencyPerUsd=rate;
         if(date is DateOnly d)request.InvoiceDate=d;
         request.Lines=unitPrices.Select((price,i)=>new CreatePurchaseInvoiceLineDto{ProductId=_product,Quantity=quantities[i],UnitCost=price}).ToList();
+        tweak?.Invoke(request);
         Role(AppRoles.PurchasingManager,_owner);var response=await _client.PostAsJsonAsync("/api/purchase-invoices",request);
         Assert.True(response.StatusCode==HttpStatusCode.Created,await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<PurchaseInvoiceDto>())!;

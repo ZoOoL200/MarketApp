@@ -15,6 +15,7 @@
             <div><dt>تاريخ الفاتورة</dt><dd>@invoice.InvoiceDate</dd></div>
             <div><dt>مرجع المورد</dt><dd>@invoice.SupplierInvoiceNumber</dd></div>
             @if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<div><dt>الإجمالي</dt><dd>@(Amount(invoice.TotalAmount)+" "+Currency)@if(Currency!="USD"){<text> · @Amount(invoice.TotalUsd) USD</text>}</dd></div>}
+            @if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<div><dt>الدفع للمورد</dt><dd>@(invoice.PaidInFull ? "مدفوعة كاملة" : "لم تُدفع كاملة — المدفوع عند الشراء " + Amount(invoice.PaidUpfrontAmount) + " " + Currency)</dd></div>}
             <div><dt>الترحيل UTC</dt><dd>@PurchaseInvoiceDisplay.Utc(invoice.PostedAtUtc)</dd></div>
             <div><dt>الاستلام UTC</dt><dd>@PurchaseInvoiceDisplay.Utc(invoice.ReceivedAtUtc)</dd></div>
         </dl><p>@invoice.Notes</p>

@@ -50,6 +50,11 @@ public class PurchaseInvoice
     public DateTime? ShortageClosedAtUtc { get; set; }
     public Guid? ShortageClosedByUserId { get; set; }
     public string? ShortageCloseReason { get; set; }
+    // Approved 2026-12-11: «مدفوعة كاملة» (default) or «لم تُدفع كاملة» with the amount paid at purchase, in the invoice
+    // currency. When the invoice is posted the paid amount becomes a supplier payment; the rest stays on the supplier balance.
+    public bool PaidInFull { get; set; } = true;
+    public decimal PaidUpfrontAmount { get; set; }
+    public Guid? UpfrontPaymentId { get; set; }
     public uint Version { get; set; }
 
     // Navigation property to the collection of PurchaseInvoiceLine entities

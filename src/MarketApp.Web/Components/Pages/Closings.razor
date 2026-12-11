@@ -39,12 +39,28 @@
                 @if (m.CanCloseNext)
                 {
                     <ConfirmButton Class="wa-btn wa-btn-primary" Disabled="@Busy" Title="@($"إقفال شهر {m.NextMonth:D2}/{m.NextYear}؟")"
-                                   Message="بعد الإقفال لا يُقبل مصروف أو إلغاء أو بيع بتاريخ داخل هذا الشهر. لا يمكن التراجع عن الإقفال."
+                                   Message="بعد الإقفال لا يُقبل مصروف أو إلغاء أو بيع بتاريخ داخل هذا الشهر، ويُثبَّت ثلث المدير وثلثا المالك لكل فرع ويُقيَّد الثلث في كشف حساب المدير. لا يمكن التراجع عن الإقفال."
                                    AcceptLabel="إقفال الشهر" OnConfirmed="CloseMonth">@($"إقفال شهر {m.NextMonth:D2}/{m.NextYear}")</ConfirmButton>
                 }
                 else
                 {
                     <p class="wa-muted wa-note">@($"يمكن إقفال شهر {m.NextMonth:D2}/{m.NextYear} ابتداءً من {WaFormat.When(m.NextClosableAtUtc)}.")</p>
+                }
+                @if (shares is { Count: > 0 })
+                {
+                    <h3>تقسيم صافي الفروع لشهر @LastClosed(m)</h3>
+                    <div class="wa-table-wrap">
+                        <table class="wa-table wa-report-table">
+                            <thead><tr><th>الفرع</th><th class="num">صافي الشهر</th><th class="num">ثلث المدير</th><th class="num">ثلثا المالك</th><th>ملاحظة</th></tr></thead>
+                            <tbody>
+                                @foreach (var s in shares)
+                                {
+                                    <tr><td>@s.BranchName</td><td class="num">@WaFormat.Amount(s.BranchNetSdg)</td><td class="num">@WaFormat.Amount(s.ManagerShareSdg)</td><td class="num">@WaFormat.Amount(s.OwnerShareSdg)</td><td>@s.Note</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="wa-muted wa-note">ثلث المدير محسوب على الصافي التراكمي بعد ترحيل الخسائر. انظر <a href="/reports/owner-net">صافي ربح المالك</a>.</p>
                 }
             </div>
         </section>
@@ -100,6 +116,7 @@
 
     PagedResult<DailyClosingDto>? data;
     MonthCloseStatusDto? months;
+    IReadOnlyList<MonthShareDto>? shares;
     List<BranchDto> branches = [];
     string status = "";
     int pageNumber = 1;
@@ -118,16 +135,23 @@
         branches = await Api.AllAsync<BranchDto>(SessionKey, "api/branches", Lifetime.Token);
         await Read();
         months = await Api.GetAsync<MonthCloseStatusDto>(SessionKey, "api/month-closes", Lifetime.Token);
+        await ReadShares();
     }
+
+    async Task ReadShares() =>
+        shares = months?.Closed is { Count: > 0 } closed
+            ? await Api.GetAsync<List<MonthShareDto>>(SessionKey, $"api/month-closes/{closed[^1].Id}/shares", Lifetime.Token)
+            : null;
 
     static string LastClosed(MonthCloseStatusDto m) => m.Closed.Count == 0 ? "" : $"{m.Closed[^1].Month:D2}/{m.Closed[^1].Year}";
 
     Task CloseMonth() => RunAsync(async () =>
     {
         if (months is not { CanCloseNext: true } m) return;
-        await Api.PostAsync<MonthCloseDto>(SessionKey, "api/month-closes", new CloseMonthDto { Year = m.NextYear, Month = m.NextMonth }, Lifetime.Token);
-        Success = $"أُقفل شهر {m.NextMonth:D2}/{m.NextYear}.";
+        var closed = await Api.PostAsync<MonthCloseDto>(SessionKey, "api/month-closes", new CloseMonthDto { Year = m.NextYear, Month = m.NextMonth }, Lifetime.Token);
+        Success = $"أُقفل شهر {m.NextMonth:D2}/{m.NextYear}، وثُبِّت تقسيم الثلث والثلثين.";
         months = await Api.GetAsync<MonthCloseStatusDto>(SessionKey, "api/month-closes", Lifetime.Token);
+        shares = closed?.Shares;
     });
 
     async Task Read() =>

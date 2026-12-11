@@ -99,6 +99,9 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         if (request.InvoiceDate > today)
             return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً.");
         var id = Guid.NewGuid();
+        var total = request.Lines.Sum(l => l.Quantity * l.UnitCost);
+        if (!request.PaidInFull && (request.PaidAmount is not decimal paid || paid < 0 || paid >= total || decimal.Round(paid, 4) != paid))
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "أدخل المبلغ المدفوع الآن: من صفر حتى أقل من إجمالي الفاتورة.");
 
         var invoice = new PurchaseInvoice
         {
@@ -113,6 +116,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             Currency = currency,
             CurrencyPerUsd = currencyPerUsd,
             Status = PurchaseInvoiceStatus.Draft,
+            PaidInFull = request.PaidInFull,
+            PaidUpfrontAmount = request.PaidInFull ? 0 : request.PaidAmount!.Value,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -204,6 +209,21 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         if (error is not null) return error;
         invoice.Status = PurchaseInvoiceStatus.Posted;
         invoice.PostedAtUtc = DateTime.UtcNow;
+        // Approved 2026-12-11: what was paid at purchase is recorded as a supplier payment when the invoice is posted.
+        var paid = invoice.PaidInFull ? invoice.Lines.Sum(l => l.Quantity * l.UnitPrice) : invoice.PaidUpfrontAmount;
+        if (paid > 0 && invoice.UpfrontPaymentId is null)
+        {
+            var payment = new MarketApp.Domain.Entity.Purchasing.SupplierPayment
+            {
+                ClientPaymentId = new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"purchase-upfront:{invoice.Id:N}")).AsSpan(0, 16)),
+                RequestHash = $"purchase-upfront:{invoice.Id:N}", SupplierId = invoice.SupplierId, Currency = invoice.Currency, Amount = paid,
+                PaidOn = invoice.InvoiceDate, Reference = invoice.SupplierInvoiceNumber,
+                Note = invoice.PaidInFull ? $"مدفوعة كاملة عند الشراء — {invoice.Number}" : $"دفعة عند الشراء — {invoice.Number}",
+                CreatedByUserId = invoice.FinanceReviewerId ?? Guid.Empty
+            };
+            await _unitOfWork.SupplierPayments.AddAsync(payment, cancellationToken);
+            invoice.UpfrontPaymentId = payment.Id;
+        }
         invoice.UpdatedAtUtc = invoice.PostedAtUtc.Value;
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -610,7 +630,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             FinanceApproved = invoice.FinanceApproved, FinanceReviewReason = invoice.FinanceReviewReason,
             Currency = invoice.Currency, CurrencyPerUsd = invoice.CurrencyPerUsd,
             ShortageClosedAtUtc = invoice.ShortageClosedAtUtc, ShortageCloseReason = invoice.ShortageCloseReason,
-            TotalUsd = lines.Sum(l => l.LineAmountUsd) };
+            TotalUsd = lines.Sum(l => l.LineAmountUsd), PaidInFull = invoice.PaidInFull, PaidUpfrontAmount = invoice.PaidUpfrontAmount };
     }
 
     private static PurchaseInvoiceResult Failure(
