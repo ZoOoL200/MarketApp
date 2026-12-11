@@ -46,6 +46,10 @@ public class PurchaseInvoice
 
     // Units of the invoice currency that equal 1 USD (1 for USD invoices).
     public decimal CurrencyPerUsd { get; set; } = 1m;
+    // Set when finance closes the lines the supplier will not send; the invoice then counts only what arrived.
+    public DateTime? ShortageClosedAtUtc { get; set; }
+    public Guid? ShortageClosedByUserId { get; set; }
+    public string? ShortageCloseReason { get; set; }
     public uint Version { get; set; }
 
     // Navigation property to the collection of PurchaseInvoiceLine entities

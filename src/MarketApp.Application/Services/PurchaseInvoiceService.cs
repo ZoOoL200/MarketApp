@@ -34,8 +34,11 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             "Draft" => PurchaseInvoiceStatus.Draft,
             "Posted" => PurchaseInvoiceStatus.Posted,
             "Received" => PurchaseInvoiceStatus.Received,
+            "PartiallyReceived" => PurchaseInvoiceStatus.PartiallyReceived,
             _ => null
         };
+        // "Receivable": submitted invoices and those still waiting for a shortage, i.e. what the warehouse can receive.
+        var receivable = query.Status == "Receivable";
 
         var page = await _unitOfWork.PurchaseInvoices.GetPageAsync(
             pageNumber: query.PageNumber,
@@ -45,6 +48,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 .ThenBy(i => i.Id),
             predicate: i =>
                 (!query.CentralOnly || i.InventoryLocation.BranchId == null) && (!status.HasValue || i.Status == status.Value)
+                && (!receivable || i.Status == PurchaseInvoiceStatus.Posted || i.Status == PurchaseInvoiceStatus.PartiallyReceived)
                 &&
                 (search == string.Empty ||
                     i.Number.ToLower().Contains(search) ||
@@ -90,7 +94,8 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
         await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
         var now = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(now);
+        // UAT BUG-05: "today" is the Sudan business day, so an invoice dated today is accepted after local midnight.
+        var today = SaleReceiptNumber.BusinessDay(now);
         if (request.InvoiceDate > today)
             return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "تاريخ الفاتورة لا يمكن أن يكون مستقبلياً.");
         var id = Guid.NewGuid();
@@ -205,11 +210,49 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
     }
 
+    public Task<PurchaseInvoiceResult> ReceiveAsync(Guid id, Guid actorUserId, CancellationToken cancellationToken = default)
+        => ReceiveAsync(id, actorUserId, null, cancellationToken);
+
+    // Ahmed 2026-12-08: the warehouse receives what actually arrived. A short line stays outstanding; the supplier either
+    // sends it later (received on this invoice at the same price) or confirms the shortage and finance closes it.
+    // The supplier is owed only for what was received.
     public async Task<PurchaseInvoiceResult> ReceiveAsync(
-        Guid id, Guid actorUserId,
+        Guid id, Guid actorUserId, ReceivePurchaseInvoiceDto? request,
         CancellationToken cancellationToken = default)
     {
+        if (actorUserId == Guid.Empty) return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "Receiving user is required.");
+        var requested = request?.Lines;
+        if (requested is not null)
+        {
+            if (requested.Any(l => l is null)) return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "Invalid receipt line.");
+            if (requested.Select(l => l.LineId).Distinct().Count() != requested.Count)
+                return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "كل بند يُكتب مرة واحدة في الاستلام.");
+            if (requested.Any(l => l.Quantity < 0 || decimal.Round(l.Quantity, 3) != l.Quantity))
+                return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "الكمية المستلمة يجب أن تكون صفراً أو أكثر وبثلاث خانات عشرية على الأكثر.");
+        }
+        var clientReceiptId = request?.ClientReceiptId;
+        if (clientReceiptId == Guid.Empty) return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "ClientReceiptId must not be empty.");
+        var hash = clientReceiptId is null ? null : Hash(new
+        {
+            id, actorUserId, clientReceiptId,
+            lines = requested?.OrderBy(l => l.LineId).Select(l => new { l.LineId, l.Quantity })
+        });
+
         await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
+        if (clientReceiptId is Guid receiptKey)
+        {
+            var previous = await _unitOfWork.PurchaseReceipts.FindAsync(r => r.ClientReceiptId == receiptKey, cancellationToken: cancellationToken);
+            if (previous is not null)
+            {
+                if (previous.RequestHash != hash)
+                    return Failure(PurchaseInvoiceResultStatus.Conflict, "This client identifier was already used with different data or a different user.");
+                var replayed = await _unitOfWork.PurchaseInvoices.FindAsync(i => i.Id == id, includes: [i => i.Lines], cancellationToken: cancellationToken);
+                return replayed is null
+                    ? Failure(PurchaseInvoiceResultStatus.NotFound, "Purchase invoice was not found.")
+                    : new(PurchaseInvoiceResultStatus.Success, ToDto(replayed));
+            }
+        }
+
         var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(
             predicate: i => i.Id == id,
             includes: [i => i.Lines],
@@ -223,19 +266,21 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 "Purchase invoice was not found.");
         }
 
-        // A repeated receipt must not credit stock twice.
-        if (invoice.Status == PurchaseInvoiceStatus.Received)
+        // A repeated whole-invoice receipt must not credit stock twice.
+        if (invoice.Status == PurchaseInvoiceStatus.Received && requested is null && clientReceiptId is null)
         {
             return new(
                 PurchaseInvoiceResultStatus.Success,
                 ToDto(invoice));
         }
 
-        if (invoice.Status != PurchaseInvoiceStatus.Posted)
+        if (invoice.Status is not (PurchaseInvoiceStatus.Posted or PurchaseInvoiceStatus.PartiallyReceived))
         {
             return Failure(
                 PurchaseInvoiceResultStatus.Conflict,
-                "Only submitted purchase invoices can be received.");
+                invoice.Status == PurchaseInvoiceStatus.Received
+                    ? "استُلمت هذه الفاتورة بالكامل أو أُغلق نقصها."
+                    : "Only submitted purchase invoices can be received.");
         }
 
         if (invoice.Lines.Count == 0)
@@ -255,13 +300,35 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             return referenceError;
         }
 
-        if (actorUserId == Guid.Empty) return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "Receiving user is required.");
+        var byId = invoice.Lines.ToDictionary(l => l.Id);
+        var quantities = new Dictionary<Guid, decimal>();
+        if (requested is null)
+        {
+            foreach (var line in invoice.Lines) quantities[line.Id] = line.OutstandingQuantity;
+        }
+        else
+        {
+            foreach (var item in requested)
+            {
+                if (!byId.TryGetValue(item.LineId, out var line))
+                    return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "البند لا يتبع هذه الفاتورة.");
+                // A surplus is not part of this invoice; the supplier and purchasing settle it separately.
+                if (item.Quantity > line.OutstandingQuantity)
+                    return Failure(PurchaseInvoiceResultStatus.InvalidRequest,
+                        $"البند {line.LineNumber}: المستلم أكثر من المتبقي ({line.OutstandingQuantity:0.###}).");
+                quantities[line.Id] = item.Quantity;
+            }
+        }
+        if (quantities.Values.Sum() <= 0)
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "لم يُستلم أي صنف. إذا لم يصل شيء فلا تسجّل استلاماً.");
+
         var runningQuantities = new Dictionary<Guid, decimal>();
+        var arriving = invoice.Lines.Where(l => quantities.GetValueOrDefault(l.Id) > 0).ToList();
         // Group repeated products so each balance is updated once.
-        foreach (var group in invoice.Lines.GroupBy(l => l.ProductId))
+        foreach (var group in arriving.GroupBy(l => l.ProductId))
         {
             var productId = group.Key;
-            var receivedQuantity = group.Sum(l => l.Quantity);
+            var receivedQuantity = group.Sum(l => quantities[l.Id]);
 
             var balance = await _unitOfWork.StockBalances.FindAsync(
                 predicate: s =>
@@ -296,23 +363,32 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             }
             // BR-FIN-01: inventory cost enters in USD at the invoice's own rate.
             await StockCostAccounting.ReceiveAsync(_unitOfWork, balance, receivedQuantity,
-                group.Sum(l => l.Quantity * l.UnitCostUsd) / receivedQuantity,
+                group.Sum(l => quantities[l.Id] * l.UnitCostUsd) / receivedQuantity,
                 $"Purchase receipt {invoice.Number}", cancellationToken);
         }
 
         var now = DateTime.UtcNow;
-
-        foreach (var line in invoice.Lines.OrderBy(l => l.LineNumber))
+        var receipt = new PurchaseReceipt
         {
+            ClientReceiptId = clientReceiptId ?? Guid.NewGuid(),
+            RequestHash = hash ?? string.Empty,
+            PurchaseInvoiceId = invoice.Id,
+            ReceivedByUserId = actorUserId,
+            ReceivedAtUtc = now
+        };
+
+        foreach (var line in arriving.OrderBy(l => l.LineNumber))
+        {
+            var quantity = quantities[line.Id];
             var before = runningQuantities[line.ProductId];
-            runningQuantities[line.ProductId] = before + line.Quantity;
+            runningQuantities[line.ProductId] = before + quantity;
             var movement = new StockMovement
             {
                 ProductId = line.ProductId,
                 InventoryLocationId = invoice.InventoryLocationId,
                 MovementType = StockMovementType.PurchaseReceipt,
-                QuantityBefore = before, QuantityAfter = before + line.Quantity,
-                QuantityChange = line.Quantity,
+                QuantityBefore = before, QuantityAfter = before + quantity,
+                QuantityChange = quantity,
                 PurchaseInvoiceLineId = line.Id,
                 OccurredAtUtc = now
             };
@@ -320,14 +396,19 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             await _unitOfWork.StockMovements.AddAsync(
                 movement,
                 cancellationToken);
+            line.ReceivedQuantity += quantity;
+            receipt.Lines.Add(new PurchaseReceiptLine { PurchaseReceiptId = receipt.Id, PurchaseInvoiceLineId = line.Id, Quantity = quantity });
         }
+        await _unitOfWork.PurchaseReceipts.AddAsync(receipt, cancellationToken);
 
-        invoice.Status = PurchaseInvoiceStatus.Received;
+        invoice.Status = invoice.Lines.All(l => l.OutstandingQuantity == 0)
+            ? PurchaseInvoiceStatus.Received
+            : PurchaseInvoiceStatus.PartiallyReceived;
         invoice.ReceivedAtUtc = now;
         invoice.ReceivedByUserId = actorUserId;
         invoice.UpdatedAtUtc = now;
 
-        // Save the invoice, balances, and movements together.
+        // Save the invoice, balances, movements and the receipt together.
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -335,6 +416,48 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             PurchaseInvoiceResultStatus.Success,
             ToDto(invoice));
     }
+
+    // The supplier confirmed it will not send the rest: finance writes the outstanding quantity off the invoice.
+    // No stock moves (it never arrived) and the supplier is owed only for what was received.
+    public async Task<PurchaseInvoiceResult> CloseShortageAsync(
+        Guid id, Guid actorUserId, ClosePurchaseShortageDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (actorUserId == Guid.Empty) return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "User is required.");
+        var reason = request?.Reason?.Trim() ?? string.Empty;
+        if (reason.Length < 3 || reason.Length > 1000)
+            return Failure(PurchaseInvoiceResultStatus.InvalidRequest, "اكتب ما أكّده المورّد عن النقص.");
+
+        await using var transaction = await _unitOfWork.BeginSerializableAsync(cancellationToken);
+        var invoice = await _unitOfWork.PurchaseInvoices.FindAsync(
+            predicate: i => i.Id == id,
+            includes: [i => i.Lines],
+            trackChanges: true,
+            cancellationToken: cancellationToken);
+        if (invoice is null) return Failure(PurchaseInvoiceResultStatus.NotFound, "Purchase invoice was not found.");
+        if (invoice.ShortageClosedAtUtc is not null)
+        {
+            return invoice.ShortageClosedByUserId == actorUserId && invoice.ShortageCloseReason == reason
+                ? new(PurchaseInvoiceResultStatus.Success, ToDto(invoice))
+                : Failure(PurchaseInvoiceResultStatus.Conflict, "أُغلق نقص هذه الفاتورة من قبل.");
+        }
+        if (invoice.Status != PurchaseInvoiceStatus.PartiallyReceived)
+            return Failure(PurchaseInvoiceResultStatus.Conflict, "لا يوجد نقص مفتوح في هذه الفاتورة.");
+
+        foreach (var line in invoice.Lines) line.ShortageClosedQuantity += line.OutstandingQuantity;
+        var now = DateTime.UtcNow;
+        invoice.Status = PurchaseInvoiceStatus.Received;
+        invoice.ShortageClosedAtUtc = now;
+        invoice.ShortageClosedByUserId = actorUserId;
+        invoice.ShortageCloseReason = reason;
+        invoice.UpdatedAtUtc = now;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(PurchaseInvoiceResultStatus.Success, ToDto(invoice));
+    }
+
+    private static string Hash(object value) => Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(value)));
 
     private async Task<PurchaseInvoiceResult?> ValidateReferencesAsync(
         PurchaseInvoice invoice,
@@ -461,10 +584,13 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 l.ProductId,
                 l.Quantity,
                 l.UnitPrice,
-                l.Quantity * l.UnitPrice)
+                (l.Quantity - l.ShortageClosedQuantity) * l.UnitPrice)
             {
                 UnitCostUsd = l.UnitCostUsd,
-                LineAmountUsd = decimal.Round(l.Quantity * l.UnitCostUsd, 6, MidpointRounding.AwayFromZero)
+                LineAmountUsd = decimal.Round((l.Quantity - l.ShortageClosedQuantity) * l.UnitCostUsd, 6, MidpointRounding.AwayFromZero),
+                ReceivedQuantity = l.ReceivedQuantity,
+                ShortageClosedQuantity = l.ShortageClosedQuantity,
+                OutstandingQuantity = invoice.Status is PurchaseInvoiceStatus.Posted or PurchaseInvoiceStatus.PartiallyReceived ? l.OutstandingQuantity : 0
             })
             .ToList();
 
@@ -483,6 +609,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             lines) { ReceivedAtUtc = invoice.ReceivedAtUtc, ReceivedByUserId = invoice.ReceivedByUserId,
             FinanceApproved = invoice.FinanceApproved, FinanceReviewReason = invoice.FinanceReviewReason,
             Currency = invoice.Currency, CurrencyPerUsd = invoice.CurrencyPerUsd,
+            ShortageClosedAtUtc = invoice.ShortageClosedAtUtc, ShortageCloseReason = invoice.ShortageCloseReason,
             TotalUsd = lines.Sum(l => l.LineAmountUsd) };
     }
 

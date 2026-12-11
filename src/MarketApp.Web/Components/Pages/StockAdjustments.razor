@@ -5,7 +5,7 @@
 @using MarketApp.Application.DTOs.InventoryLocations
 @using MarketApp.Application.DTOs.Sales
 @attribute [Authorize(Roles="Stakeholder,WarehouseOperator,BranchManager")]
-<PageTitle>تسويات المخزون | ماركت</PageTitle><h1>تسويات المخزون</h1><p>استخدم التسوية لفروق الجرد فقط. استخدم فواتير الشراء والتحويل والبيع للحركات المعتادة.</p><PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+<PageTitle>تسويات المخزون | ود الاستاذ</PageTitle><h1>تسويات المخزون</h1><p>استخدم التسوية لفروق الجرد فقط. استخدم فواتير الشراء والتحويل والبيع للحركات المعتادة.</p><PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(HasRole("WarehouseOperator") || (HasRole("BranchManager") && HasRole("FinanceManager")))
 {
 <details class="ux-expand" @key="model.ClientAdjustmentId">

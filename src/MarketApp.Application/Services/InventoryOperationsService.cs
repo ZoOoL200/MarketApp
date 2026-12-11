@@ -57,11 +57,14 @@ public sealed class InventoryOperationsService(IUnitOfWork work, IManagerLedgerP
         var previous = await returns.FindAsync(r => r.BranchId == branchId && r.ClientReturnId == request.ClientReturnId,
             includes: [r => r.Lines], cancellationToken: ct);
         if (previous is not null) { CheckReplay(previous.RequestHash, hash); return ToDto(previous, originals); }
-        if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw Conflict("Branch is inactive.");
+        var branch = await work.Branches.FindAsync(b => b.Id == branchId && b.IsActive, cancellationToken: ct) ?? throw Conflict("Branch is inactive.");
         var value = new SalesReturn { ClientReturnId = request.ClientReturnId, SalesInvoiceId = saleId,
             BranchId = branchId, CreatedByUserId = actorId, Reason = request.Reason.Trim(), RequestHash = hash,
             RefundMethod = request.RefundMethod.Value };
-        value.Number = $"SR-{value.Id:N}";
+        // Readable like sale numbers: branch code, business day, then R and the day's return count (e.g. BR-001-20261208-R001).
+        var prefix = SaleReceiptNumber.Format(branch.Code, SaleReceiptNumber.BusinessDay(value.CreatedAtUtc), 0)[..^4] + "R";
+        var today = await returns.GetAllAsync(r => r.BranchId == branchId && r.Number.StartsWith(prefix), cancellationToken: ct);
+        value.Number = prefix + (today.Count + 1).ToString("D3", System.Globalization.CultureInfo.InvariantCulture);
         foreach (var line in request.Lines.OrderBy(l => l.SalesInvoiceLineId))
         {
             if (!originals.TryGetValue(line.SalesInvoiceLineId, out var original)) throw Invalid("Line does not belong to this sale.");

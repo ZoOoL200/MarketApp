@@ -1,0 +1,189 @@
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Finance
+@using MarketApp.Application.DTOs.Sales
+@using MarketApp.Application.DTOs.Stock
+@using MarketApp.Application.DTOs.StockTransfers
+
+<div class="wa-stack wa-dashboard">
+    <div class="wa-page-head">
+        <div>
+            <h1>@(branch is null ? "فرعي" : "فرع " + branch.Name)</h1>
+            <p>@Greeting · @WaFormat.DayName(today) @WaFormat.Date(today) · حتى @WaFormat.Clock(loadedAtUtc)</p>
+        </div>
+        <div class="wa-actions"><a class="wa-btn wa-btn-primary" href="/my-requests?new=1"><span class="wa-icon" aria-hidden="true">add</span>طلب جديد</a></div>
+    </div>
+
+    @if (branches.Count > 1)
+    {
+        <div class="wa-seg" role="group" aria-label="الفرع">
+            @foreach (var b in branches)
+            {
+                <button type="button" aria-pressed="@(branch?.Id == b.Id ? "true" : "false")" disabled="@Busy" @onclick="() => Pick(b)">فرع @b.Name</button>
+            }
+        </div>
+    }
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (failed.Count > 0)
+    {
+        <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>تعذر تحميل: @string.Join("، ", failed). الأرقام المعروضة ناقصة.</span></div>
+    }
+    @if (loaded && branch is null)
+    {
+        <div class="wa-alert wa-alert-info" role="status"><span class="wa-icon" aria-hidden="true">info</span><span>لم يُسند إليك فرع نشط بعد. اطلب من المالك إسنادك إلى فرعك.</span></div>
+    }
+    else if (branch is not null)
+    {
+        <div class="wa-kpis">
+            <a class="wa-kpi" href="/sales">
+                <span class="wa-kpi-label">مبيعات اليوم</span>
+                <span class="wa-kpi-value">@WaFormat.Amount(day?.NetSdg ?? 0) <small>ج.س</small></span>
+                <span class="wa-kpi-sub">@(day?.SalesCount ?? 0) فاتورة@(preview is { } p0 ? " · نقداً " + WaFormat.Amount(p0.CashSales) : "")</span>
+            </a>
+            <div class="wa-kpi">
+                <span class="wa-kpi-label">النقد المتوقع في الدرج</span>
+                <span class="wa-kpi-value">@(preview is { } p ? WaFormat.Amount(MarketApp.Web.Components.Pages.BranchMonitor.Drawer(p)) : "—") <small>ج.س</small></span>
+                <span class="wa-kpi-sub">@(preview?.LastRecordAtUtc is { } last ? "حتى آخر عملية " + WaFormat.Clock(last) : "لا عمليات منذ آخر إقفال")</span>
+            </div>
+            <a class="wa-kpi" href="/my-requests">
+                <span class="wa-kpi-label">بانتظار المالك</span>
+                <span class="wa-kpi-value">@Waiting.Count</span>
+                <span class="wa-kpi-sub @(Waiting.Count > 0 ? "wa-warn-text" : "")">@(Waiting.Count > 0 ? string.Join(" و", Waiting.Select(r => r.Kind).Distinct()) : "لا شيء معلّق")</span>
+            </a>
+            <a class="wa-kpi" href="/stock-transfers">
+                <span class="wa-kpi-label">شحنات في الطريق</span>
+                <span class="wa-kpi-value">@incoming.Count</span>
+                <span class="wa-kpi-sub">@(incoming.Count > 0 ? string.Join("، ", incoming.Take(2).Select(t => t.Number)) : "لا شحنات قادمة")</span>
+            </a>
+        </div>
+
+        <div class="wa-grid-3">
+            <section class="wa-card">
+                <div class="wa-card-head"><h2>طلباتي الأخيرة</h2><a class="wa-btn wa-btn-quiet wa-btn-sm" href="/my-requests">كل الطلبات</a></div>
+                @foreach (var r in requests.Take(4))
+                {
+                    <a class="wa-row" href="/my-requests?open=@Uri.EscapeDataString(r.Key)">
+                        <div class="wa-row-main">
+                            <span class="wa-row-title"><span class="wa-tag">@r.Kind</span> @r.Title</span>
+                            <span class="wa-row-sub"><bdi class="wa-code">@r.Number</bdi> · @WaFormat.When(r.AtUtc)</span>
+                        </div>
+                        <span class="wa-pill @Pill(r.Tone)">@r.Status</span>
+                    </a>
+                }
+                @if (requests.Count == 0)
+                {
+                    <div class="wa-empty">لا طلبات بعد.</div>
+                }
+            </section>
+
+            <section class="wa-card">
+                <div class="wa-card-head"><div><h2>الشحنات القادمة</h2><p class="wa-muted wa-note">تُعدّ وتُستلم من جهاز الكاشير أو صفحة الشحنة</p></div></div>
+                @foreach (var t in incoming)
+                {
+                    <a class="wa-row" href="/stock-transfers/@t.Id">
+                        <div class="wa-row-main">
+                            <span class="wa-row-title wa-code">@t.Number</span>
+                            <span class="wa-row-sub">أُرسلت @(t.ShippedAtUtc is { } s ? WaFormat.When(s) : "—") · @WaFormat.Items(t.Lines.Count) · @WaFormat.Quantity(t.Lines.Sum(l => l.Quantity)) وحدة</span>
+                        </div>
+                        <span class="wa-pill wa-pill-info">في الطريق</span>
+                    </a>
+                }
+                @if (incoming.Count == 0)
+                {
+                    <div class="wa-empty">لا شحنات في الطريق.</div>
+                }
+            </section>
+
+            <section class="wa-card">
+                <div class="wa-card-head"><div><h2>كمية قليلة في الفرع</h2><p class="wa-muted wa-note">@StockMatrixDto.LowStock أو أقل</p></div><a class="wa-btn wa-btn-quiet wa-btn-sm" href="/branch-stock">مخزون الفرع</a></div>
+                @foreach (var row in low.Take(5))
+                {
+                    var qty = BranchQuantity(row);
+                    <div class="wa-row">
+                        <div class="wa-row-main">
+                            <span class="wa-row-title">@row.ProductName</span>
+                            <span class="wa-row-sub wa-code">@row.Sku</span>
+                        </div>
+                        <span class="wa-strong @(qty <= 0 ? "wa-err-text" : "wa-warn-text")">@(qty <= 0 ? "نفدت" : WaFormat.Quantity(qty))</span>
+                        <a class="wa-btn wa-btn-secondary wa-btn-sm" href="/my-requests?new=goods&product=@row.ProductId">اطلب</a>
+                    </div>
+                }
+                @if (loaded && low.Count == 0)
+                {
+                    <div class="wa-empty">كل الأصناف فوق @StockMatrixDto.LowStock.</div>
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    IReadOnlyList<ManagerDesk.Branch> branches = [];
+    ManagerDesk.Branch? branch;
+    SalesDay? day;
+    DailyClosingPreviewDto? preview;
+    List<ManagerDesk.Request> requests = [];
+    List<StockTransferDto> incoming = [];
+    List<StockMatrixRow> low = [];
+    HashSet<Guid> branchLocations = [];
+    readonly List<string> failed = [];
+    bool loaded;
+    DateTime loadedAtUtc = DateTime.UtcNow;
+    readonly DateOnly today = WaFormat.Today();
+
+    List<ManagerDesk.Request> Waiting => requests.Where(r => r.Waiting).ToList();
+
+    string Greeting
+    {
+        get
+        {
+            var name = (User.FindFirst("market:full_name")?.Value ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            var greeting = WaFormat.Local(loadedAtUtc).Hour < 12 ? "صباح الخير" : "مساء الخير";
+            return name is null ? greeting : $"{greeting}، {name}";
+        }
+    }
+
+    public static string Pill(string tone) => tone.Length == 0 ? "" : "wa-pill-" + tone;
+
+    decimal BranchQuantity(StockMatrixRow row) => branchLocations.Sum(id => row.Quantities.GetValueOrDefault(id));
+
+    protected override async Task LoadAsync()
+    {
+        branches = await ManagerDesk.BranchesAsync(Api, SessionKey, Lifetime.Token);
+        branch = branches.FirstOrDefault();
+        await Read();
+    }
+
+    Task Pick(ManagerDesk.Branch b) => RunAsync(async () => { branch = b; await Read(); });
+
+    async Task Read()
+    {
+        failed.Clear();
+        if (branch is not { } b) { loaded = true; return; }
+        await Task.WhenAll(
+            Guard("مبيعات اليوم", async () => day = (await Api.GetAsync<SalesActivityReport>(SessionKey, $"api/sales-reports/{b.Id}?date={today:yyyy-MM-dd}&period=day", Lifetime.Token)).Days.FirstOrDefault(d => d.Day == today)),
+            Guard("النقد في الدرج", async () => preview = await Api.GetAsync<DailyClosingPreviewDto>(SessionKey, $"api/branches/{b.Id}/daily-closings/preview", Lifetime.Token)),
+            Guard("الطلبات", async () => requests = await ManagerDesk.RequestsAsync(Api, SessionKey, b.Id, Lifetime.Token)),
+            Guard("المخزون", async () =>
+            {
+                var matrix = await ManagerDesk.StockAsync(Api, SessionKey, "all", "", Lifetime.Token);
+                branchLocations = matrix.Locations.Where(l => l.BranchId == b.Id).Select(l => l.Id).ToHashSet();
+                // Only products the branch has carried (a balance exists); never-sent products are not "out".
+                low = matrix.Rows.Items.Where(r => r.Quantities.Keys.Any(branchLocations.Contains) && BranchQuantity(r) <= StockMatrixDto.LowStock).OrderBy(BranchQuantity).ThenBy(r => r.ProductName).ToList();
+                incoming = await ManagerDesk.IncomingAsync(Api, SessionKey, branchLocations, Lifetime.Token);
+            }));
+        loaded = true;
+        loadedAtUtc = DateTime.UtcNow;
+    }
+
+    async Task Guard(string label, Func<Task> work)
+    {
+        try { await work(); }
+        catch (Exception e) when (e is HttpRequestException { StatusCode: not System.Net.HttpStatusCode.Unauthorized } or PortalApiException or System.Text.Json.JsonException)
+        {
+            lock (failed) failed.Add(label);
+        }
+    }
+}

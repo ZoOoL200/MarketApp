@@ -1,0 +1,161 @@
+@page "/branch-monitor"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@using MarketApp.Application.DTOs.Pricing
+@using MarketApp.Application.DTOs.Sales
+@using MarketApp.Application.Interfaces.Services
+@using MarketApp.Domain.Enums
+@attribute [Authorize(Roles="FinanceManager")]
+<PageTitle>متابعة الفروع | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>متابعة الفروع</h1>
+            <p>الأرقام حتى آخر مزامنة لكل فرع@(loadedAtUtc is { } at ? $" · حُدّثت {WaFormat.Clock(at)}" : "")</p>
+        </div>
+        <div class="wa-actions">
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="Refresh"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+        </div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (failed.Count > 0)
+    {
+        <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>تعذر تحميل: @string.Join("، ", failed.Distinct()). بعض الأرقام ناقصة.</span></div>
+    }
+
+    @if (cards is not null)
+    {
+        @if (cards.Count == 0)
+        {
+            <div class="wa-empty"><span class="wa-icon" aria-hidden="true">storefront</span><p>لا فروع نشطة.</p></div>
+        }
+        <div class="wa-branch-grid">
+            @foreach (var c in cards)
+            {
+                <section class="wa-card wa-branch" aria-labelledby="@($"branch-{c.Branch.Id}")">
+                    <div class="wa-branch-head">
+                        <div>
+                            <h2 id="@($"branch-{c.Branch.Id}")">فرع @c.Branch.Name</h2>
+                            <p>المدير: @(c.Manager ?? "غير معيّن")</p>
+                        </div>
+                        @if (c.Registers.Count == 0)
+                        {
+                            <span class="wa-pill">لا جهاز كاشير</span>
+                        }
+                        else if (c.Online)
+                        {
+                            <span class="wa-pill wa-pill-ok">متصل</span>
+                        }
+                        else
+                        {
+                            <span class="wa-pill wa-pill-warn">غير متصل @WaFormat.Ago(c.LastSeenUtc!.Value)</span>
+                        }
+                    </div>
+                    <div class="wa-branch-body">
+                        <div class="wa-branch-sales">
+                            <span class="wa-kpi-label">صافي مبيعات اليوم</span>
+                            <strong>@(c.Today is { } d ? WaFormat.Amount(d.NetSdg) : "—")<small>ج.س</small></strong>
+                            <span>@(c.Today?.SalesCount ?? 0) فاتورة@(c.Today is { } t && rate is decimal r && r > 0 ? $" · ≈ {WaFormat.Usd(t.NetSdg / r)}" : "")@(c.Today?.ReturnsCount > 0 ? $" · {c.Today.ReturnsCount} مرتجع" : "")</span>
+                        </div>
+                        <dl class="wa-facts">
+                            <dt>النقد المتوقع في الدرج</dt>
+                            <dd class="wa-strong">@(c.Preview is { } p ? WaFormat.Sdg(Drawer(p)) : "—")</dd>
+                            <dt>آخر مزامنة</dt>
+                            <dd class="@(c.Registers.Count > 0 && !c.Online ? "wa-warn-text" : "")">@(c.LastSeenUtc is { } seen ? WaFormat.When(seen) + (c.Online ? "" : $" · {WaFormat.Ago(seen)}") : "—")</dd>
+                            @if (c.PendingSales > 0)
+                            {
+                                <dt>فواتير لم تُرسل بعد</dt><dd class="wa-warn-text">@c.PendingSales</dd>
+                            }
+                            <dt>@(c.LastClosing is { } lc ? $"إقفال {Local(lc.SubmittedAtUtc):dd/MM}" : "آخر إقفال")</dt>
+                            <dd>@ClosingState(c.LastClosing)</dd>
+                        </dl>
+                    </div>
+                    <div class="wa-branch-foot">
+                        <a class="wa-btn wa-btn-secondary wa-btn-sm" href="@($"/sales?branch={c.Branch.Id}")">فواتير الفرع</a>
+                        <a class="wa-btn wa-btn-secondary wa-btn-sm" href="/approvals">الموافقات · @c.Approvals</a>
+                    </div>
+                </section>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    public sealed record Card(BranchDto Branch, string? Manager, List<CashierRegisterDto> Registers, SalesDay? Today,
+        DailyClosingPreviewDto? Preview, DailyClosingDto? LastClosing, int Approvals)
+    {
+        public bool Online => Registers.Any(r => r.Online);
+        public DateTime? LastSeenUtc => Registers.Count == 0 ? null : Registers.Max(r => r.LastSeenAtUtc);
+        public int PendingSales => Registers.Sum(r => r.PendingSales);
+    }
+
+    private List<Card>? cards;
+    private readonly List<string> failed = [];
+    private decimal? rate;
+    private DateTime? loadedAtUtc;
+
+    // Everything the manager will have to count: the day's expected cash plus what stays in the drawer
+    // (float, held surpluses and cash of offline sales still under review), as in the closing count.
+    public static decimal Drawer(DailyClosingPreviewDto p) => p.ExpectedCash + p.CashFloat + p.HeldCash + p.PendingOfflineCash;
+
+    private static DateTime Local(DateTime utc) => WaFormat.Local(utc);
+
+    private static RenderFragment ClosingState(DailyClosingDto? closing) => closing?.Status switch
+    {
+        DailyClosingStatus.Submitted => @<span class="wa-warn-text wa-strong">بانتظار اعتمادك</span>,
+        DailyClosingStatus.Confirmed => @<span class="wa-strong">معتمد</span>,
+        DailyClosingStatus.Returned => @<span class="wa-err-text wa-strong">أُرجع للعدّ</span>,
+        _ => @<span class="wa-muted">لا إقفال بعد</span>
+    };
+
+    protected override Task LoadAsync() => Read();
+    private Task Refresh() => RunAsync(Read);
+
+    private async Task Read()
+    {
+        failed.Clear();
+        var today = WaFormat.Today();
+        var branches = await Api.AllAsync<BranchDto>(SessionKey, "api/branches", Lifetime.Token);
+        branches = branches.Where(b => b.IsActive).ToList();
+
+        List<BranchManagerDto> managers = [];
+        List<CashierRegisterDto> registers = [];
+        ApprovalInbox? inbox = null;
+        await Task.WhenAll(
+            Guard("أسماء المديرين", async () => managers = await Api.GetAsync<List<BranchManagerDto>>(SessionKey, "api/finance/branch-managers", Lifetime.Token)),
+            Guard("أجهزة الكاشير", async () => registers = await Api.GetAsync<List<CashierRegisterDto>>(SessionKey, "api/registers", Lifetime.Token)),
+            Guard("سعر الصرف", async () => rate = (await Api.GetAsync<CurrentExchangeRateDto>(SessionKey, "api/finance/exchange-rates/current", Lifetime.Token)).Rate?.SdgPerUsd),
+            Guard("الموافقات", async () => inbox = await ApprovalInbox.LoadAsync(Api, SessionKey, Lifetime.Token)));
+
+        var built = await Task.WhenAll(branches.Select(async b =>
+        {
+            SalesDay? day = null; DailyClosingPreviewDto? preview = null; DailyClosingDto? last = null;
+            await Task.WhenAll(
+                Guard("مبيعات اليوم", async () => day = (await Api.GetAsync<SalesActivityReport>(SessionKey, $"api/sales-reports/{b.Id}?date={today:yyyy-MM-dd}&period=day", Lifetime.Token)).Days.FirstOrDefault(d => d.Day == today)),
+                Guard("النقد في الدرج", async () => preview = await Api.GetAsync<DailyClosingPreviewDto>(SessionKey, $"api/branches/{b.Id}/daily-closings/preview", Lifetime.Token)),
+                Guard("الإقفالات", async () => last = (await Api.GetAsync<PagedResult<DailyClosingDto>>(SessionKey, $"api/branches/{b.Id}/daily-closings?PageNumber=1&PageSize=1", Lifetime.Token)).Items.FirstOrDefault()));
+            return new Card(b, managers.FirstOrDefault(m => m.BranchId == b.Id)?.FullName, registers.Where(r => r.BranchId == b.Id).ToList(),
+                day, preview, last, inbox?.Items.Count(i => i.BranchId == b.Id) ?? 0);
+        }));
+        if (inbox is { Failed.Count: > 0 }) failed.Add("الموافقات");
+        cards = built.ToList();
+        loadedAtUtc = DateTime.UtcNow;
+    }
+
+    private async Task Guard(string label, Func<Task> work)
+    {
+        try { await work(); }
+        catch (Exception e) when (e is HttpRequestException { StatusCode: not System.Net.HttpStatusCode.Unauthorized } or PortalApiException or System.Text.Json.JsonException)
+        {
+            lock (failed) failed.Add(label);
+        }
+    }
+}

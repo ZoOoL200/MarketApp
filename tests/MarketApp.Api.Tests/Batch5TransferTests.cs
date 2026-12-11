@@ -77,6 +77,37 @@ public sealed partial class SalesApiTests
     }
 
     [Fact]
+    public async Task Review_prefills_board_prices_and_finance_transfer_without_prices_uses_them()
+    {
+        var l = await ScopeLocations();
+        Role(AppRoles.BranchManager, _manager);
+        var first = await CreateTransfer(_location, l.Other, 1);
+        Role(AppRoles.FinanceManager, _owner);
+        var row = (await _client.GetFromJsonAsync<MarketApp.Application.Common.PagedResult<TransferReviewRow>>("/api/transfer-reviews/finance"))!.Items.Single(r => r.Id == first.Id);
+        Assert.Equal(((decimal?)null, (decimal?)null), (row.Lines[0].CurrentBaseUsd, row.Lines[0].CurrentMinimumUsd)); // No board price yet.
+
+        // Finance without prices and no board price: waits for review like before.
+        Role(AppRoles.BranchManager + "," + AppRoles.FinanceManager, _owner);
+        await using (var db = NewDb()) { db.UserBranchAssignments.Add(new() { UserId = _owner, BranchId = _branch }); await db.SaveChangesAsync(); }
+        var waiting = await _client.PostAsJsonAsync("/api/stock-transfers", TransferRequest(_location, l.Other));
+        Assert.Equal(HttpStatusCode.Created, waiting.StatusCode);
+        Assert.NotNull((await waiting.Content.ReadFromJsonAsync<StockTransferDto>())!.WaitingFor);
+
+        await using (var db = NewDb()) // The destination's board price (set when an earlier transfer was received).
+        {
+            db.BranchProductPrices.Add(new() { ProductId = _product, BranchId = _otherBranch, BaselineUnitPrice = 100, MinimumSellingPrice = 150, Revision = 1, BaselineRevision = 1, BaselineUsd = 100, MinimumSellingUsd = 150 });
+            await db.SaveChangesAsync();
+        }
+        row = (await _client.GetFromJsonAsync<MarketApp.Application.Common.PagedResult<TransferReviewRow>>("/api/transfer-reviews/finance"))!.Items.First(r => r.Id != first.Id);
+        Assert.Equal(((decimal?)100m, (decimal?)150m), (row.Lines[0].CurrentBaseUsd, row.Lines[0].CurrentMinimumUsd));
+
+        // GAP-09: finance creates without prices and the destination already has board prices: approved at once.
+        var response = await _client.PostAsJsonAsync("/api/stock-transfers", TransferRequest(_location, l.Other));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Null((await response.Content.ReadFromJsonAsync<StockTransferDto>())!.WaitingFor);
+    }
+
+    [Fact]
     public async Task Branch_goods_requests_are_answered_with_a_transfer_or_a_reason()
     {
         var l = await ScopeLocations();

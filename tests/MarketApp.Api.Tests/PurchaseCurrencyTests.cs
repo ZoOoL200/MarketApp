@@ -170,9 +170,13 @@ public sealed partial class SalesApiTests
     }
     [Fact]public async Task Future_dated_purchase_is_refused()
     {
-        var request=await PurchaseRequest((await ScopeLocations()).Central);request.InvoiceDate=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));Role(AppRoles.PurchasingManager,_owner);
+        var request=await PurchaseRequest((await ScopeLocations()).Central);var sudanToday=MarketApp.Application.Services.SaleReceiptNumber.BusinessDay(DateTime.UtcNow);
+        request.InvoiceDate=sudanToday.AddDays(1);Role(AppRoles.PurchasingManager,_owner);
         Assert.Equal(HttpStatusCode.BadRequest,(await _client.PostAsJsonAsync("/api/purchase-invoices",request)).StatusCode);
-        await using var db=NewDb();Assert.Empty(await db.PurchaseInvoices.ToListAsync());
+        await using(var db=NewDb())Assert.Empty(await db.PurchaseInvoices.ToListAsync());
+        // UAT BUG-05: the Sudan calendar day is "today", even when UTC is still on the day before.
+        request.InvoiceDate=sudanToday;var today=await _client.PostAsJsonAsync("/api/purchase-invoices",request);
+        Assert.True(today.IsSuccessStatusCode,await today.Content.ReadAsStringAsync());
     }
     [Fact]public async Task Purchase_currency_notifications_route_each_role_without_showing_rate()
     {

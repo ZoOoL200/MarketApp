@@ -5,7 +5,7 @@
 @using MarketApp.Application.DTOs.Products
 @using MarketApp.Application.DTOs.Pricing
 @attribute [Authorize(Roles="FinanceManager")]
-<PageTitle>الأسعار بالدولار | ماركت</PageTitle>
+<PageTitle>الأسعار بالدولار | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">التسعير · USD / SDG</p><h1>مرجع الأسعار بالدولار</h1><p class="market-muted">أسعار الأساس والبيع للمستقبل. تظل الفواتير السابقة ومستحقات المدير بقيمها المسجلة بالجنيه.</p></div><a class="market-button market-button-secondary" href="/exchange-rates">سعر الصرف</a></div>
 
 @if (selected is null && newProduct is null)

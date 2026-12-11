@@ -2,7 +2,7 @@
 @using MarketApp.Application.DTOs.Purchases
 @using MarketApp.Application.DTOs.Stock
 @using MarketApp.Web.Models.Purchases
-<PageTitle>فاتورة المشتريات | ماركت</PageTitle>
+<PageTitle>فاتورة المشتريات | ود الاستاذ</PageTitle>
 <h1>فاتورة المشتريات</h1><a href="/purchase-invoices">العودة إلى المشتريات</a>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy" />
 <button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh">تحديث الفاتورة</button>
@@ -39,7 +39,12 @@
         @if(HasRole("WarehouseOperator")){
             <label><input type="checkbox" @bind="confirmed" disabled="@Busy" /> استلمت الكميات كاملة وطابقتها مع الفاتورة</label>
             <button class="market-button" disabled="@(Busy || !confirmed)" @onclick="Receive">تأكيد الاستلام وإضافة المخزون</button>
+            <a href="/purchase-receiving">وصلت كمية ناقصة؟ عُدّها في شاشة استلام المشتريات</a>
         }</section>
+    }
+    @if(invoice.Status == "PartiallyReceived")
+    {
+        <section class="purchase-panel"><p>استُلم جزء من الفاتورة وبقي ناقص @(invoice.Lines.Sum(l => l.OutstandingQuantity).ToString("N0")) وحدة بانتظار المورّد. يُستلم في شاشة استلام المشتريات، أو تغلقه المالية من قائمة فواتير الشراء بعد تأكيد المورّد.</p></section>
     }
     @if(HasRole("Stakeholder") || HasRole("WarehouseOperator"))
     {

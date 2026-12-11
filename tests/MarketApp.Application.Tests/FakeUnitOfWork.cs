@@ -37,6 +37,7 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 
     public IGeneralRepository<ExchangeRate> ExchangeRates => Repo<ExchangeRate>();
     public IGeneralRepository<ExchangeRateState> ExchangeRateStates => Repo<ExchangeRateState>();
+    public IGeneralRepository<MarketApp.Domain.Entity.Finance.MonthClose> MonthCloses => Repo<MarketApp.Domain.Entity.Finance.MonthClose>();
     public IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies => Repo<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>();
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing> DailyClosings => Repo<MarketApp.Domain.Entity.Sales.DailyClosing>();
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.HeldCashMovement> HeldCashMovements => Repo<MarketApp.Domain.Entity.Sales.HeldCashMovement>();
@@ -51,6 +52,7 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
     public IGeneralRepository<StockBalance> StockBalances => Repo<StockBalance>();
     public IGeneralRepository<PurchaseInvoice> PurchaseInvoices => Repo<PurchaseInvoice>();
     public IGeneralRepository<StockMovement> StockMovements => Repo<StockMovement>();
+    public IGeneralRepository<PurchaseReceipt> PurchaseReceipts => Repo<PurchaseReceipt>();
     public IGeneralRepository<StockTransfer> StockTransfers => Repo<StockTransfer>();
     public IGeneralRepository<BranchProductPrice> BranchProductPrices => Repo<BranchProductPrice>();
     public IGeneralRepository<BranchProductPriceHistory> BranchProductPriceHistories => Repo<BranchProductPriceHistory>();

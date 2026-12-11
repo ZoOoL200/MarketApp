@@ -10,7 +10,15 @@ public class StakeholderExpense
     public Guid? BranchId { get; set; }
     public Branch? Branch { get; set; }
     public string Category { get; set; } = "Other";
+    // Amount is always SDG: reports and branch rent use it. BR-FIN-09 keeps the paid currency next to it.
     public decimal Amount { get; set; }
+    public string Currency { get; set; } = "SDG";
+    public decimal OriginalAmount { get; set; }
+    // Units of Currency per USD (1 for USD); null for an SDG expense.
+    public decimal? CurrencyPerUsd { get; set; }
+    // SDG per USD of the approved rate used; null only for an SDG expense recorded before any rate exists.
+    public decimal? SdgPerUsd { get; set; }
+    public decimal? AmountUsd { get; set; }
     public DateTime OccurredAtUtc { get; set; }
     public string Description { get; set; } = "";
     public string? PaidTo { get; set; }

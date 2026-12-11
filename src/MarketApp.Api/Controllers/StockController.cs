@@ -19,6 +19,8 @@ public sealed class StockController(IPortalQueries queries):ControllerBase
     }
     [HttpGet("balances")]
     public async Task<ActionResult<PagedResult<StockBalanceDto>>> GetBalances([FromQuery]StockQueryDto query,CancellationToken ct)=>Ok(await queries.StockAsync(User,query,ct));
+    [HttpGet("matrix")]
+    public async Task<ActionResult<StockMatrixDto>> GetMatrix([FromQuery]StockMatrixQuery query,CancellationToken ct)=>Ok(await queries.StockMatrixAsync(User,query,ct));
     [HttpGet("movements")]
     public async Task<ActionResult<PagedResult<StockMovementDto>>> GetMovements([FromQuery]StockQueryDto query,CancellationToken ct)=>Ok(await queries.MovementsAsync(User,query,ct));
 }

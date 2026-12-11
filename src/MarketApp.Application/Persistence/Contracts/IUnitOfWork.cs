@@ -13,6 +13,7 @@ public interface IUnitOfWork
 
     IGeneralRepository<ExchangeRate> ExchangeRates { get; }
     IGeneralRepository<ExchangeRateState> ExchangeRateStates { get; }
+    IGeneralRepository<MarketApp.Domain.Entity.Finance.MonthClose> MonthCloses { get; }
     IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies { get; }
     IGeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing> DailyClosings { get; }
     IGeneralRepository<MarketApp.Domain.Entity.Sales.HeldCashMovement> HeldCashMovements { get; }
@@ -28,6 +29,7 @@ public interface IUnitOfWork
     IGeneralRepository<StockBalance> StockBalances { get; }
     IGeneralRepository<PurchaseInvoice> PurchaseInvoices { get; }
     IGeneralRepository<StockMovement> StockMovements { get; }
+    IGeneralRepository<PurchaseReceipt> PurchaseReceipts { get; }
     IGeneralRepository<StockTransfer> StockTransfers { get; }
     IGeneralRepository<BranchProductPrice> BranchProductPrices { get; }
     IGeneralRepository<BranchProductPriceHistory>BranchProductPriceHistories { get; }

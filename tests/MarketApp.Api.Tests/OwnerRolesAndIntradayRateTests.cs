@@ -37,6 +37,45 @@ public sealed partial class SalesApiTests
     }
 
     [Fact]
+    public async Task Administrator_can_grant_and_remove_system_admin_on_an_owner_who_then_manages_users()
+    {
+        var adminId = await CreateTestAdministratorAsync();
+        await LoginAsTestAdministratorAsync();
+        using var scope = _host.Services.CreateScope();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        if (!await roles.RoleExistsAsync(AppRoles.FinanceManager))
+            Assert.True((await roles.CreateAsync(new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.FinanceManager })).Succeeded);
+        var request = StakeholderRequest();
+        request.OperationalRoles = [AppRoles.FinanceManager];
+        var owner = (await (await _client.PostAsJsonAsync(AdminEndpoint, request)).Content.ReadFromJsonAsync<UserDetailsDto>())!;
+        var url = $"{AdminEndpoint}/{owner.Id}/system-admin";
+
+        var granted = await _client.PutAsJsonAsync(url, new SetSystemAdminDto { Enabled = true });
+        Assert.Equal(HttpStatusCode.OK, granted.StatusCode);
+        Assert.Contains(AppRoles.SystemAdmin, (await granted.Content.ReadFromJsonAsync<UserDetailsDto>())!.Roles);
+        // Operational-role changes keep the SystemAdmin grant.
+        var kept = await _client.PutAsJsonAsync($"{AdminEndpoint}/{owner.Id}/operational-roles", new UpdateOperationalRolesDto { Roles = [AppRoles.FinanceManager] });
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        Assert.Contains(AppRoles.SystemAdmin, (await kept.Content.ReadFromJsonAsync<UserDetailsDto>())!.Roles);
+        // Nobody changes their own SystemAdmin, and only owner accounts are accepted.
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PutAsJsonAsync($"{AdminEndpoint}/{adminId}/system-admin", new SetSystemAdminDto { Enabled = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PutAsJsonAsync($"{AdminEndpoint}/{_seller}/system-admin", new SetSystemAdminDto { Enabled = true })).StatusCode);
+
+        // The owner principal keeps SystemAdmin (not stripped as a legacy mix) and can read users.
+        _client.DefaultRequestHeaders.Authorization = null;
+        Role($"{AppRoles.Stakeholder},{AppRoles.FinanceManager},{AppRoles.SystemAdmin}", owner.Id);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/users")).StatusCode);
+        // UAT BUG-03: the owner's SystemAdmin grant also covers user writes, not only reads.
+        var temporary = await _client.PostAsync($"/api/users/{_seller}/temporary-password", null);
+        Assert.Equal(HttpStatusCode.OK, temporary.StatusCode);
+
+        await LoginAsTestAdministratorAsync();
+        var removed = await _client.PutAsJsonAsync(url, new SetSystemAdminDto { Enabled = false });
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.DoesNotContain(AppRoles.SystemAdmin, (await removed.Content.ReadFromJsonAsync<UserDetailsDto>())!.Roles);
+    }
+
+    [Fact]
     public async Task Mixed_owner_can_perform_finance_but_cannot_use_owner_visibility_to_ship_other_branch_stock()
     {
         var locations = await ScopeLocations();

@@ -1,0 +1,158 @@
+@inherits PortalPageBase
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@using MarketApp.Application.DTOs.Pricing
+@using MarketApp.Application.DTOs.Sales
+@using MarketApp.Domain.Enums
+
+<div class="wa-stack wa-dashboard">
+    <div class="wa-page-head">
+        <div>
+            <h1>المالية</h1>
+            <p>@Greeting · @WaFormat.DayName(today) @WaFormat.Date(today) · حتى @WaFormat.Clock(loadedAtUtc)</p>
+        </div>
+        @if (pending.Count > 0)
+        {
+            <div class="wa-actions"><a class="wa-btn wa-btn-primary" href="/approvals"><span class="wa-icon" aria-hidden="true">inbox</span>مراجعة الموافقات</a></div>
+        }
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (failed.Count > 0)
+    {
+        <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>تعذر تحميل: @string.Join("، ", failed). الأرقام المعروضة ناقصة.</span></div>
+    }
+
+    <div class="wa-kpis">
+        <a class="wa-kpi" href="/sales">
+            <span class="wa-kpi-label">إيراد اليوم</span>
+            <span class="wa-kpi-value">@WaFormat.Amount(TodayNet) <small>ج.س</small></span>
+            <span class="wa-kpi-sub">@(rate is decimal r && r > 0 ? $"≈ {WaFormat.Usd(TodayNet / r)} · " : "")@rows.Count(x => x.Today is not null) @(rows.Count == 1 ? "فرع" : "فروع")</span>
+        </a>
+        <div class="wa-kpi">
+            <span class="wa-kpi-label">نقداً لم يُقفل</span>
+            <span class="wa-kpi-value">@WaFormat.Amount(OpenCash) <small>ج.س</small></span>
+            <span class="wa-kpi-sub">@Share(OpenCash) من المفتوح منذ آخر إقفال</span>
+        </div>
+        <div class="wa-kpi">
+            <span class="wa-kpi-label">بنكك لم يُقفل</span>
+            <span class="wa-kpi-value">@WaFormat.Amount(OpenBankak) <small>ج.س</small></span>
+            <span class="wa-kpi-sub">@Share(OpenBankak) · يشمل المختلط</span>
+        </div>
+        <a class="wa-kpi" href="/closings">
+            <span class="wa-kpi-label">إقفالات بانتظار التأكيد</span>
+            <span class="wa-kpi-value">@WaFormat.Amount(pending.Sum(c => c.Amounts.TotalDue)) <small>ج.س</small></span>
+            <span class="wa-kpi-sub @(pending.Count > 0 ? "wa-warn-text" : "")">@(pending.Count > 0 ? $"{pending.Count} إقفال" : "لا إقفالات معلّقة")</span>
+        </a>
+    </div>
+
+    <div class="wa-grid-2">
+        <section class="wa-card">
+            <div class="wa-card-head"><h2>الإيراد حسب الفرع · اليوم</h2></div>
+            <div class="wa-table-wrap wa-flat">
+                <table class="wa-table">
+                    <thead><tr><th>الفرع</th><th class="wa-amount">صافي اليوم</th><th class="wa-amount">نقداً مفتوح</th><th class="wa-amount">بنكك مفتوح</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            <tr>
+                                <td><div class="wa-strong">فرع @row.Branch.Name</div><div class="wa-row-sub">@(row.Today?.SalesCount ?? 0) فاتورة@(rate is decimal r1 && r1 > 0 && row.Today is { } t ? " · ≈ " + WaFormat.Usd(t.NetSdg / r1) : "")</div></td>
+                                <td class="wa-amount wa-strong">@WaFormat.Amount(row.Today?.NetSdg ?? 0)</td>
+                                <td class="wa-amount">@(row.Preview is { } p ? WaFormat.Amount(p.CashSales - p.CashRefunds) : "—")</td>
+                                <td class="wa-amount">@(row.Preview is { } q ? WaFormat.Amount(q.BankakSales - q.BankakRefunds) : "—")</td>
+                            </tr>
+                        }
+                        @if (rows.Count > 0)
+                        {
+                            <tr class="wa-total-row">
+                                <td>المجموع</td>
+                                <td class="wa-amount">@WaFormat.Amount(TodayNet)</td>
+                                <td class="wa-amount">@WaFormat.Amount(OpenCash)</td>
+                                <td class="wa-amount">@WaFormat.Amount(OpenBankak)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="wa-muted wa-note wa-card-body">«مفتوح» = مبيعات منذ آخر إقفال لكل فرع بعد المرتجعات.</p>
+        </section>
+
+        <section class="wa-card">
+            <div class="wa-card-head"><div><h2>بانتظار التأكيد</h2><p class="wa-muted wa-note">إقفالات أرسلها المديرون</p></div><a class="wa-btn wa-btn-quiet wa-btn-sm" href="/closings">الإقفالات</a></div>
+            @foreach (var c in pending)
+            {
+                <a class="wa-row" href="/approvals">
+                    <div class="wa-row-main">
+                        <span class="wa-row-title">فرع @BranchName(c.BranchId)</span>
+                        <span class="wa-row-sub"><bdi class="wa-code">@c.Number</bdi> · @WaFormat.When(c.SubmittedAtUtc)@(c.CashDifference != 0 ? (c.CashDifference < 0 ? " · عجز " : " · زيادة ") + WaFormat.Amount(Math.Abs(c.CashDifference)) : "")</span>
+                    </div>
+                    <span class="wa-strong">@WaFormat.Sdg(c.Amounts.TotalDue)</span>
+                </a>
+            }
+            @if (loaded && pending.Count == 0)
+            {
+                <div class="wa-empty">لا إقفالات بانتظار التأكيد.</div>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    sealed record Row(BranchDto Branch, SalesDay? Today, DailyClosingPreviewDto? Preview);
+
+    List<Row> rows = [];
+    List<DailyClosingDto> pending = [];
+    decimal? rate;
+    readonly List<string> failed = [];
+    bool loaded;
+    DateTime loadedAtUtc = DateTime.UtcNow;
+    readonly DateOnly today = WaFormat.Today();
+
+    decimal TodayNet => rows.Sum(r => r.Today?.NetSdg ?? 0);
+    decimal OpenCash => rows.Sum(r => r.Preview is { } p ? p.CashSales - p.CashRefunds : 0);
+    decimal OpenBankak => rows.Sum(r => r.Preview is { } p ? p.BankakSales - p.BankakRefunds : 0);
+    string Share(decimal part) => OpenCash + OpenBankak is var all && all > 0 ? $"{part / all * 100:0}%" : "0%";
+    string BranchName(Guid id) => rows.FirstOrDefault(r => r.Branch.Id == id)?.Branch.Name ?? "";
+
+    string Greeting
+    {
+        get
+        {
+            var name = (User.FindFirst("market:full_name")?.Value ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            var greeting = WaFormat.Local(loadedAtUtc).Hour < 12 ? "صباح الخير" : "مساء الخير";
+            return name is null ? greeting : $"{greeting}، {name}";
+        }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        var branches = (await Api.AllAsync<BranchDto>(SessionKey, "api/branches", Lifetime.Token)).Where(b => b.IsActive).OrderBy(b => b.Name).ToList();
+        await Task.WhenAll(
+            Guard("سعر الصرف", async () => rate = (await Api.GetAsync<CurrentExchangeRateDto>(SessionKey, "api/finance/exchange-rates/current", Lifetime.Token)).Rate?.SdgPerUsd),
+            Guard("الإقفالات", async () => pending = (await Api.GetAsync<PagedResult<DailyClosingDto>>(SessionKey, $"api/daily-closings?Status={DailyClosingStatus.Submitted}&PageNumber=1&PageSize=50", Lifetime.Token)).Items.OrderBy(c => c.SubmittedAtUtc).ToList()));
+        var built = await Task.WhenAll(branches.Select(async b =>
+        {
+            SalesDay? day = null; DailyClosingPreviewDto? preview = null;
+            await Task.WhenAll(
+                Guard("مبيعات اليوم", async () => day = (await Api.GetAsync<SalesActivityReport>(SessionKey, $"api/sales-reports/{b.Id}?date={today:yyyy-MM-dd}&period=day", Lifetime.Token)).Days.FirstOrDefault(d => d.Day == today)),
+                Guard("المبالغ المفتوحة", async () => preview = await Api.GetAsync<DailyClosingPreviewDto>(SessionKey, $"api/branches/{b.Id}/daily-closings/preview", Lifetime.Token)));
+            return new Row(b, day, preview);
+        }));
+        rows = built.ToList();
+        loaded = true;
+        loadedAtUtc = DateTime.UtcNow;
+    }
+
+    async Task Guard(string label, Func<Task> work)
+    {
+        try { await work(); }
+        catch (Exception e) when (e is HttpRequestException { StatusCode: not System.Net.HttpStatusCode.Unauthorized } or PortalApiException or System.Text.Json.JsonException)
+        {
+            lock (failed) if (!failed.Contains(label)) failed.Add(label);
+        }
+    }
+}

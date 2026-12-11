@@ -14,6 +14,6 @@ public class PurchaseInvoiceQueryDto
     [StringLength(200)]
     public string? Search { get; set; }
 
-    [RegularExpression("^(Draft|Posted|Received)$")]
+    [RegularExpression("^(Draft|Posted|Received|PartiallyReceived|Receivable)$")]
     public string? Status { get; set; }
 }

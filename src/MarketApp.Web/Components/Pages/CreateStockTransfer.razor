@@ -7,11 +7,12 @@
 @using MarketApp.Application.DTOs.Sales
 @using MarketApp.Application.DTOs.Stock
 @using MarketApp.Application.Common
-<PageTitle>تحويل جديد | ماركت</PageTitle>
+<PageTitle>تحويل جديد | ود الاستاذ</PageTitle>
 <h1>تحويل مخزون جديد</h1>
 <p class="market-muted">المصدر من المواقع التي تديرها فقط. النقل بين فرعين مختلفين يمر بالمخزن المركزي: شحنة إلى المركزي، ثم شحنة جديدة منه إلى الفرع الآخر بعد الاستلام.</p>
 <a href="/stock-transfers">العودة إلى التحويلات</a>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy" />
+@if(request is not null){<div class="wa-alert wa-alert-info" role="status"><span class="wa-icon" aria-hidden="true">local_shipping</span><span>تجهيز طلب البضاعة <bdi class="wa-code">@request.Number</bdi> من فرع @request.BranchName. راجع الكميات المتاحة ثم احفظ؛ يُربط التحويل بالطلب ويُبلَّغ الفرع.</span></div>}
 @if(uncertain){<p role="alert">لم نتأكد من نتيجة الإنشاء. راجع قائمة التحويلات قبل إنشاء فاتورة أخرى لمنع التكرار.</p>}
 <fieldset class="purchase-panel" disabled="@(Busy || uncertain)">
     <div class="portal-form-grid">
@@ -29,7 +30,7 @@
         <ProductPicker Selected="AddProduct" />
         <h2 role="status">بنود التحويل (@lines.Count)</h2>
         <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>رصيد المصدر الآن</th><th>الكمية</th><th>حذف</th></tr></thead><tbody>
-        @foreach(var line in lines){<tr @key="line.ProductId"><td>@ProductName(line.ProductId)</td><td>@(line.Available.ToString("N2"))</td><td><DecimalInput TValue="decimal" min="0.001" max="1000000000" step="0.001" @bind-Value="line.Quantity" aria-label="@($"كمية {ProductName(line.ProductId)}")" /></td><td><button type="button" class="market-button market-button-secondary" @onclick="()=>lines.Remove(line)">حذف</button></td></tr>}
+        @foreach(var line in lines){<tr @key="line.ProductId"><td>@ProductName(line.ProductId)@if(line.Requested is decimal asked){<small class="wa-muted"> · طلب الفرع @WaFormat.Quantity(asked)@(line.Available<asked?" · المتاح أقل من المطلوب":"")</small>}</td><td>@(line.Available.ToString("N2"))</td><td><DecimalInput TValue="decimal" min="0.001" max="1000000000" step="0.001" @bind-Value="line.Quantity" aria-label="@($"كمية {ProductName(line.ProductId)}")" /></td><td><button type="button" class="market-button market-button-secondary" @onclick="()=>lines.Remove(line)">حذف</button></td></tr>}
         </tbody></table></div>
     }
     <label>ملاحظات <textarea maxlength="1000" @bind="notes"></textarea></label>
@@ -42,8 +43,26 @@
     TransferLocationDto? Destination=>locations.FirstOrDefault(l=>l.Id==destinationId);
     IEnumerable<TransferLocationDto> Destinations=>locations.Where(l=>sourceId!=Guid.Empty && l.Id!=sourceId && (Source?.BranchId is null || l.BranchId is null || l.BranchId==Source.BranchId));
     static string Location(TransferLocationDto l)=>l.Name+" — "+(l.BranchName??"المخزن المركزي");
+    GoodsRequestDto? request;
     protected override async Task LoadAsync(){locations=await Api.GetAsync<List<TransferLocationDto>>(SessionKey,"api/transfer-preparation/locations",Lifetime.Token);
-
+        var query=System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query);
+        if(Guid.TryParse(query["goodsRequest"],out var requestId))await PrefillFromRequest(requestId);
+    }
+    // A branch goods request approved from the approvals inbox: central store → the branch, with the requested lines.
+    async Task PrefillFromRequest(Guid requestId){
+        var open=await Api.GetAsync<List<GoodsRequestDto>>(SessionKey,"api/goods-requests?status=Open",Lifetime.Token);
+        request=open.FirstOrDefault(r=>r.Id==requestId);
+        if(request is null){Error="طلب البضاعة غير موجود أو لم يعد مفتوحاً.";return;}
+        var source=locations.FirstOrDefault(l=>l.CanSource && l.BranchId is null);
+        var destination=locations.FirstOrDefault(l=>l.BranchId==request.BranchId);
+        if(source is null || destination is null){Error="لا يوجد مخزن مركزي متاح لك أو موقع لهذا الفرع.";return;}
+        sourceId=source.Id;destinationId=destination.Id;notes=$"طلب بضاعة {request.Number}";
+        await ReadProductNames(request.Lines.Select(l=>l.ProductId).ToArray());
+        foreach(var item in request.Lines){
+            var stock=await Api.GetAsync<PagedResult<StockBalanceDto>>(SessionKey,$"api/stock/balances?InventoryLocationId={sourceId}&ProductId={item.ProductId}&PageSize=1",Lifetime.Token);
+            var available=stock.Items.FirstOrDefault()?.Quantity??0;
+            lines.Add(new Line{ProductId=item.ProductId,Quantity=Math.Min(item.Quantity,available),Requested=item.Quantity,Available=available});
+        }
     }
     void SourceChanged(){destinationId=Guid.Empty;finalId=Guid.Empty;lines.Clear();}
     Task DestinationChanged(){finalId=Guid.Empty;lines.Clear();
@@ -58,11 +77,14 @@
     });
     Task Create()=>RunAsync(async()=>{
         if(lines.Any(l=>l.Quantity<=0 || l.Quantity>l.Available || l.Quantity>1000000000m || decimal.Round(l.Quantity,3)!=l.Quantity)){Error="راجع الكميات المتاحة ودقة الكمية (3 منازل).";return;}
-        var request=new CreateStockTransferDto{SourceLocationId=sourceId,DestinationLocationId=destinationId,FinalLocationId=finalId==Guid.Empty?null:finalId,Notes=notes,Lines=lines.Select(l=>new CreateStockTransferLineDto{ProductId=l.ProductId,Quantity=l.Quantity}).ToList()};
+        var transfer=new CreateStockTransferDto{SourceLocationId=sourceId,DestinationLocationId=destinationId,FinalLocationId=finalId==Guid.Empty?null:finalId,Notes=notes,Lines=lines.Select(l=>new CreateStockTransferLineDto{ProductId=l.ProductId,Quantity=l.Quantity}).ToList()};
         uncertain=true;
-        try{var result=await Api.PostAsync<StockTransferDto>(SessionKey,"api/stock-transfers",request,Lifetime.Token);if(result is not null){uncertain=false;Navigation.NavigateTo($"/stock-transfers/{result.Id}");}}
+        try{var result=await Api.PostAsync<StockTransferDto>(SessionKey,"api/stock-transfers",transfer,Lifetime.Token);if(result is not null){uncertain=false;
+            if(this.request is not null){try{await Api.PostAsync<GoodsRequestDto>(SessionKey,$"api/goods-requests/{this.request.Id}/fulfil",new FulfilGoodsRequestDto{StockTransferId=result.Id},Lifetime.Token);}
+                catch(PortalApiException ex){Error=$"حُفظ التحويل {result.Number} لكن تعذر ربطه بطلب البضاعة: {ex.Message}";return;}}
+            Navigation.NavigateTo($"/stock-transfers/{result.Id}");}}
         catch(PortalApiException ex)when((int)ex.StatusCode<500){uncertain=false;throw;}
     });
-    sealed class Line{public Guid ProductId{get;set;} public decimal Quantity{get;set;} public decimal Available{get;set;}}
+    sealed class Line{public Guid ProductId{get;set;} public decimal Quantity{get;set;} public decimal Available{get;set;} public decimal? Requested{get;set;}}
 
 }

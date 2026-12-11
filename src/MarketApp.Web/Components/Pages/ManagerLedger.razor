@@ -4,7 +4,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Finance
 @attribute [Authorize(Roles="FinanceManager,BranchManager")]
-<PageTitle>مستحقات المدير | ماركت</PageTitle>
+<PageTitle>مستحقات المدير | ود الاستاذ</PageTitle>
 <div class="monitor-heading"><div><p class="market-eyebrow">الحساب المالي · جنيه سوداني</p><h1>مستحقات مدير الفرع</h1><p class="market-muted">ثلث الصافي الموجب بعد مصروفات الفرع والخسائر المرحلة. السحوبات تخصم من المستحق ولا تعتبر راتباً.</p></div></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(pending is not null)
@@ -79,7 +79,7 @@
     bool CanManage=>HasRole("FinanceManager");
     string Path=>$"api/manager-ledger/{branchId}";
     static string Money(decimal n)=>n.ToString("N2");
-    static string Kind(string k)=>k switch{"Settlement"=>"اعتماد / تسوية","Payment"=>"استلام","Reversal"=>"عكس استلام",_=>k};
+    static string Kind(string k)=>k switch{"Settlement"=>"اعتماد / تسوية","Payment"=>"استلام","Reversal"=>"عكس استلام","Withdrawal"=>"سحب شخصي","CashShortage"=>"عجز نقدي","DefectiveReturn"=>"مرتجع معيب",_=>k};
     protected override async Task LoadAsync(){branches=await Api.GetAsync<List<FinanceChoice>>(SessionKey,"api/manager-ledger/branches",Lifetime.Token);if(branches.Count>0){branchId=branches[0].Id;await Read();}}
     Task ChangeBranch()=>RunAsync(async()=>{preview=null;prepared=null;reverseId=Guid.Empty;page=1;account=null;entries=[];await Read();});
     async Task Read(){if(branchId==Guid.Empty)return;account=await Api.GetAsync<ManagerAccountDto>(SessionKey,Path,Lifetime.Token);

@@ -1,0 +1,171 @@
+@page "/supplier-accounts"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Purchases
+@using MarketApp.Application.DTOs.Suppliers
+@attribute [Authorize(Roles = "FinanceManager")]
+<PageTitle>الموردون | ود الاستاذ</PageTitle>
+
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>الموردون</h1>
+            <p>رصيد كل مورّد بعملته، والدفع بعملة المورّد. الرصيد من الفواتير المستلمة فقط.</p>
+        </div>
+        <div class="wa-actions">
+            <a class="wa-btn wa-btn-secondary" href="/suppliers"><span class="wa-icon" aria-hidden="true">edit_note</span>بيانات الموردين</a>
+        </div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (Success is not null)
+    {
+        <div class="wa-alert wa-alert-ok" role="status"><span class="wa-icon" aria-hidden="true">check_circle</span><span>@Success</span></div>
+    }
+
+    @if (accounts is not null)
+    {
+        @if (accounts.Count == 0)
+        {
+            <div class="wa-empty"><span class="wa-icon" aria-hidden="true">handshake</span><p>لا موردين بعد.</p></div>
+        }
+        else
+        {
+            <div class="wa-ap-grid">
+                <section class="wa-card wa-ap-list" aria-label="الموردون">
+                    @foreach (var a in accounts)
+                    {
+                        <button type="button" class="wa-ap-row @(selected?.Supplier.Id == a.Supplier.Id ? "is-selected" : "")" aria-pressed="@(selected?.Supplier.Id == a.Supplier.Id ? "true" : "false")" @onclick="() => Select(a)">
+                            <span class="wa-ap-row-main">
+                                <span class="wa-ap-row-title">@a.Supplier.Name</span>
+                                <span class="wa-row-sub">@(a.Main is { } m ? PurchaseInvoices.CurrencyName(m.Currency) : "لا رصيد")@(a.Supplier.IsActive ? "" : " · موقوف")</span>
+                            </span>
+                            <span class="wa-ap-row-amount">@(a.Main is { } main ? PurchaseInvoices.Money(main.Balance, main.Currency) : "—")</span>
+                        </button>
+                    }
+                </section>
+
+                @if (selected is { } s)
+                {
+                    <section class="wa-card wa-ap-detail" aria-labelledby="sup-title">
+                        <div class="wa-ap-detail-head">
+                            <h2 id="sup-title">@s.Supplier.Name</h2>
+                            <span class="wa-muted">@string.Join(" · ", new[] { s.Supplier.Phone, s.Supplier.Address }.Where(x => !string.IsNullOrWhiteSpace(x)))</span>
+                        </div>
+                        <div class="wa-ap-detail-body wa-stack">
+                            @foreach (var c in s.Balances.Where(c => c.Balance != 0 || c.ReceivedInvoices != 0))
+                            {
+                                <div class="wa-balance">
+                                    <span class="wa-kpi-label">الرصيد المستحق للمورّد · @PurchaseInvoices.CurrencyName(c.Currency)</span>
+                                    <strong class="@(c.Balance < 0 ? "wa-ok-text" : "")">@PurchaseInvoices.Money(c.Balance, c.Currency)</strong>
+                                    @if (c.Currency != "USD" && rates.GetValueOrDefault(c.Currency) is { } r && r > 0)
+                                    {
+                                        <span class="wa-muted wa-note">≈ @WaFormat.Usd(c.Balance / r) بسعر @WaFormat.Amount(r) (آخر فاتورة)</span>
+                                    }
+                                    <span class="wa-muted wa-note">فواتير مستلمة @PurchaseInvoices.Money(c.ReceivedInvoices, c.Currency)@(c.Corrections != 0 ? " · تصحيحات " + PurchaseInvoices.Money(c.Corrections, c.Currency) : "") · مدفوع @PurchaseInvoices.Money(c.Payments, c.Currency)</span>
+                                </div>
+                            }
+                            @if (!s.Balances.Any(c => c.Balance != 0 || c.ReceivedInvoices != 0))
+                            {
+                                <p class="wa-muted">لا فواتير مستلمة ولا دفعات لهذا المورّد.</p>
+                            }
+
+                            @if (payments.Count > 0)
+                            {
+                                <div class="wa-lines wa-lines-3">
+                                    <div class="wa-lines-head"><span>الدفعة</span><span>التاريخ</span><span>المبلغ</span></div>
+                                    @foreach (var p in payments)
+                                    {
+                                        <div class="@(p.VoidedAtUtc is null ? "" : "wa-voided")">
+                                            <span class="wa-row-main"><span class="wa-row-title">@(p.Reference is { Length: > 0 } reference ? "دفعة · " + reference : "دفعة")@(p.VoidedAtUtc is null ? "" : " · ملغاة")</span><span class="wa-row-sub">@p.Note</span></span>
+                                            <span class="wa-num">@p.PaidOn.ToString("dd/MM")</span>
+                                            <span class="wa-ok-text">− @PurchaseInvoices.Money(p.Amount, p.Currency)</span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+
+                            <fieldset class="wa-stack" disabled="@Busy">
+                                <legend class="wa-strong">تسجيل دفعة</legend>
+                                <div class="wa-filter-grid">
+                                    <label class="wa-field">العملة
+                                        <select class="wa-input" @bind="payment.Currency">
+                                            @foreach (var cur in currencies){<option value="@cur">@PurchaseInvoices.CurrencyName(cur)</option>}
+                                        </select>
+                                    </label>
+                                    <label class="wa-field">المبلغ<DecimalInput TValue="decimal" class="wa-input" min="0" step="0.01" @bind-Value="payment.Amount" /></label>
+                                    <label class="wa-field">التاريخ<input class="wa-input" type="date" @bind="payment.PaidOn" /></label>
+                                    <label class="wa-field">المرجع (اختياري)<input class="wa-input" @bind="payment.Reference" maxlength="150" /></label>
+                                </div>
+                                <label class="wa-field">ملاحظة<input class="wa-input" @bind="payment.Note" maxlength="1000" placeholder="مثال: تحويل بنكي عن فاتورتين" /></label>
+                                <ConfirmButton Class="wa-btn wa-btn-primary wa-btn-block" Disabled="@(Busy || payment.Amount <= 0 || payment.Note.Trim().Length < 3)" Title="تسجيل الدفعة"
+                                               Message="@($"تسجيل دفعة {PurchaseInvoices.Money(payment.Amount, payment.Currency)} إلى {s.Supplier.Name}؟ تُخصم من رصيده بهذه العملة.")" AcceptLabel="تسجيل الدفعة" OnConfirmed="Pay">تسجيل الدفعة</ConfirmButton>
+                            </fieldset>
+                        </div>
+                    </section>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    public sealed record Account(SupplierDto Supplier, IReadOnlyList<SupplierCurrencyBalanceDto> Balances)
+    {
+        // The currency the supplier is mostly dealt in: the largest open balance, else the largest invoiced total.
+        public SupplierCurrencyBalanceDto? Main => Balances.OrderByDescending(b => b.Balance != 0).ThenByDescending(b => b.ReceivedInvoices).FirstOrDefault(b => b.ReceivedInvoices != 0 || b.Balance != 0);
+    }
+
+    private List<Account>? accounts;
+    private Account? selected;
+    private List<SupplierPaymentDto> payments = [];
+    private List<string> currencies = [];
+    private readonly Dictionary<string, decimal> rates = [];
+    private CreateSupplierPaymentDto payment = NewPayment("USD");
+
+    private static CreateSupplierPaymentDto NewPayment(string currency) =>
+        new() { ClientPaymentId = Guid.NewGuid(), Currency = currency, PaidOn = WaFormat.Today() };
+
+    protected override async Task LoadAsync()
+    {
+        currencies = (await Api.GetAsync<List<PurchaseCurrencyDto>>(SessionKey, "api/purchase-currencies", Lifetime.Token)).Where(c => c.IsActive).Select(c => c.Code).ToList();
+        await Read();
+    }
+
+    private async Task Read()
+    {
+        var suppliers = await Api.AllAsync<SupplierDto>(SessionKey, "api/suppliers", Lifetime.Token);
+        var balances = await Task.WhenAll(suppliers.Select(async s => new Account(s, (await Api.GetAsync<SupplierBalanceDto>(SessionKey, $"api/suppliers/{s.Id}/balance", Lifetime.Token)).Currencies)));
+        accounts = balances.OrderByDescending(a => a.Main is not null).ThenBy(a => a.Supplier.Name).ToList();
+        foreach (var code in accounts.SelectMany(a => a.Balances).Select(b => b.Currency).Distinct().Where(c => c != "USD" && !rates.ContainsKey(c)))
+        {
+            try
+            {
+                if ((await Api.GetAsync<PurchaseRateSuggestion>(SessionKey, $"api/purchase-invoices/rate-suggestion?currency={code}", Lifetime.Token)).CurrencyPerUsd is { } r) rates[code] = r;
+            }
+            catch (PortalApiException) { } // only shown as a hint
+        }
+        var keep = selected?.Supplier.Id;
+        selected = accounts.FirstOrDefault(a => a.Supplier.Id == keep) ?? accounts.FirstOrDefault();
+        if (selected is not null) await ReadPayments(selected);
+    }
+
+    private async Task ReadPayments(Account a)
+    {
+        payments = (await Api.GetAsync<List<SupplierPaymentDto>>(SessionKey, $"api/suppliers/{a.Supplier.Id}/payments", Lifetime.Token)).OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.CreatedAtUtc).ToList();
+        payment = NewPayment(a.Main?.Currency ?? currencies.FirstOrDefault() ?? "USD");
+    }
+
+    private Task Select(Account a) => RunAsync(async () => { Success = null; selected = a; await ReadPayments(a); });
+
+    private Task Pay() => RunAsync(async () =>
+    {
+        var target = selected!;
+        await Api.PostAsync<SupplierPaymentDto>(SessionKey, $"api/suppliers/{target.Supplier.Id}/payments", payment, Lifetime.Token);
+        Success = $"سُجّلت دفعة {PurchaseInvoices.Money(payment.Amount, payment.Currency)} إلى {target.Supplier.Name}.";
+        await Read();
+    });
+}

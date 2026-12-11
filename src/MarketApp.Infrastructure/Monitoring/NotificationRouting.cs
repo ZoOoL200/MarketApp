@@ -10,7 +10,7 @@ public static class NotificationRouting
  public static bool NeedsDelivery(AuditEvent a) => a.EntityType is not
      ("PurchaseCurrencySnapshot" or "PurchaseInvoiceLine" or "StockTransferLine" or
       "SalesInvoiceLine" or "SalesReturnLine" or "StockBalance" or "StockMovement" or "ApplicationUserBranch" or
-      "GoodsRequestLine" or "PurchaseCorrectionLine");
+      "GoodsRequestLine" or "PurchaseCorrectionLine" or "PurchaseReceipt" or "PurchaseReceiptLine");
  public static string Link(AuditEvent a)=>a.EntityType switch{"BulkPriceChange"=>"/bulk-pricing/"+a.EntityId,"PurchaseCurrencySnapshot" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"PurchaseInvoice" when Guid.TryParse(a.EntityId,out _)=>"/purchase-invoices/"+a.EntityId,"StockTransfer" when Guid.TryParse(a.EntityId,out _)=>"/stock-transfers/"+a.EntityId,"PriceProtection"=>"/pricing","UsdPricingActivation"=>"/usd-pricing","ExchangeRate"=>"/exchange-rates","ManagerLedgerEntry"=>"/manager-ledger","BranchExpense"=>"/branch-expenses","StakeholderExpense"=>"/stakeholder-expenses","BranchProductPrice"=>"/pricing",
   "DailyClosing"=>"/daily-closings","WithdrawalRequest"=>"/withdrawals","GoodsRequest"=>"/goods-requests","PendingOfflineSale"=>"/pending-sales",_=>"/notifications"};
  private static bool Assigned(AuditEvent a,string key)
@@ -37,7 +37,13 @@ public static class NotificationRouting
       "Rejected"=>"رُفض طلب البضاعة","Cancelled"=>"ألغى الفرع طلب البضاعة",_=>null},
   "PendingOfflineSale"=>TextAfter(a,"Status") switch{"Pending"=>"بيع بدون اتصال معلّق بانتظار المراجعة",
       "Posted"=>"رُحِّل بيع معلّق","Voided"=>"أُلغي بيع معلّق · أعد المبلغ للعميل",_=>null},
+  "BranchWatch"=>(a.Action=="ClosingOverdue"?"لم يقفل الفرع يومه":"كاشير الفرع غير متصل منذ أكثر من يوم")+(TextOf(a,"Name") is { } name?" · "+name:""),
   _=>null};
+ private static string? TextOf(AuditEvent a,string field)
+ {
+     using var json=JsonDocument.Parse(a.ChangesJson);
+     return json.RootElement.ValueKind==JsonValueKind.Object&&json.RootElement.TryGetProperty(field,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
+ }
  public static string Title(AuditEvent a)=>Batch6Title(a) ??(
   a.EntityType=="BranchRequest" ? (a.Action=="Added" ? "طلب جديد بانتظار مراجعة المالية" :
     a.ChangesJson.Contains("\"after\":\"Approved\"") ? "اعتمدت المالية الطلب" : "رفضت المالية الطلب") :
@@ -48,15 +54,16 @@ public static class NotificationRouting
   StockTransferStatus.Draft=>"طلب تحويل جديد",StockTransferStatus.Cancelled=>"أُلغيت مسودة التحويل",_=>"تحديث تحويل مخزون"} :
   a.EntityType=="PurchaseInvoice" && a.Action=="Added" ? "فاتورة مشتريات جديدة بانتظار موافقة المالية" :
   a.EntityType=="PurchaseInvoice" && ReviewDecision(a) is bool approved ? (approved ? "اعتمدت المالية فاتورة المشتريات · رحّلها إلى المخزن المركزي" : "أعادت المالية فاتورة المشتريات للتصحيح") :
-  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted?"فاتورة مشتريات مُرحّلة بانتظار الاستلام":$"{Label(a.EntityType)} — {ActionLabel(a.Action)}");
+  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted?"فاتورة مشتريات مُرحّلة بانتظار الاستلام":
+  a.EntityType=="PurchaseInvoice" && StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.PartiallyReceived?"استلام مشتريات ناقص · راجع المورّد":$"{Label(a.EntityType)} — {ActionLabel(a.Action)}");
  private static bool? ReviewDecision(AuditEvent a)
  {
      using var doc=JsonDocument.Parse(a.ChangesJson);
      return doc.RootElement.ValueKind==JsonValueKind.Object && doc.RootElement.TryGetProperty("FinanceApproved",out var change) && change.ValueKind==JsonValueKind.Object && change.TryGetProperty("after",out var after) &&
          after.ValueKind is JsonValueKind.True or JsonValueKind.False ? after.GetBoolean() : null;
  }
- public static string Label(string t)=>t switch{"BulkPriceChange"=>"اعتماد أسعار جماعية","ApplicationUser"=>"حساب مستخدم","IdentityUserRole"=>"أدوار مستخدم","IdentityRole"=>"دور نظام","PurchaseCurrencySnapshot"=>"اعتماد عملة فاتورة شراء","PurchaseInvoice"=>"فاتورة مشتريات","StockTransfer"=>"تحويل مخزون","BranchExpense"=>"مصروف فرع","StakeholderExpense"=>"مصروف مالك","BranchProductPrice"=>"سعر منتج","PriceProtection"=>"رفض سعر دون الحد الآمن","UsdPricingActivation"=>"تفعيل الأسعار بالدولار","ExchangeRate"=>"اعتماد سعر الصرف","ManagerLedgerEntry"=>"مستحقات مدير الفرع","ManagerProfitShare"=>"حصة مدير","StockAdjustment"=>"تسوية مخزون","Product"=>"منتج","ProductPhoto"=>"صورة منتج","Category"=>"تصنيف","SalesInvoice"=>"فاتورة بيع","SalesInvoiceLine"=>"بند بيع","Access"=>"دخول وصلاحيات","AuditExport"=>"تصدير سجل التدقيق",_=>t};
- public static string ActionLabel(string a)=>a switch{"Added"=>"إضافة","Modified"=>"تعديل","Deleted"=>"حذف","LoginSucceeded"=>"دخول ناجح","LoginFailed"=>"تعذر الدخول","LoggedOut"=>"خروج","Denied"=>"رفض الوصول","RejectedBelowFloor"=>"تنبيه مالي","Exported"=>"تصدير",_=>a};
+ public static string Label(string t)=>t switch{"BulkPriceChange"=>"اعتماد أسعار جماعية","ApplicationUser"=>"حساب مستخدم","IdentityUserRole"=>"أدوار مستخدم","IdentityRole"=>"دور نظام","PurchaseCurrencySnapshot"=>"اعتماد عملة فاتورة شراء","PurchaseInvoice"=>"فاتورة مشتريات","StockTransfer"=>"تحويل مخزون","BranchExpense"=>"مصروف فرع","StakeholderExpense"=>"مصروف مالك","BranchProductPrice"=>"سعر منتج","PriceProtection"=>"رفض سعر دون الحد الآمن","UsdPricingActivation"=>"تفعيل الأسعار بالدولار","ExchangeRate"=>"اعتماد سعر الصرف","ManagerLedgerEntry"=>"مستحقات مدير الفرع","ManagerProfitShare"=>"حصة مدير","StockAdjustment"=>"تسوية مخزون","Product"=>"منتج","ProductPhoto"=>"صورة منتج","Category"=>"تصنيف","SalesInvoice"=>"فاتورة بيع","SalesInvoiceLine"=>"بند بيع","Access"=>"دخول وصلاحيات","BranchWatch"=>"متابعة الفروع","AuditExport"=>"تصدير سجل التدقيق","MonthClose"=>"إقفال شهر","SupplierPayment"=>"دفعة لمورّد","BranchFinanceAccount"=>"حساب مالي لمدير فرع","Supplier"=>"مورّد","Branch"=>"فرع","InventoryLocation"=>"موقع مخزون","SalesReturn"=>"مرتجع مبيعات","DailyClosing"=>"إقفال يومي","WithdrawalRequest"=>"طلب سحب","GoodsRequest"=>"طلب بضاعة","PendingOfflineSale"=>"بيع معلّق بدون اتصال","PurchaseCorrection"=>"تصحيح فاتورة مشتريات","PurchaseReceipt"=>"استلام مشتريات","PurchaseCurrency"=>"عملة شراء","HeldCashMovement"=>"حركة أمانة نقدية","RegisterPolicy"=>"سياسة الكاشير","BranchRequest"=>"طلب فرع","ApplicationUserBranch"=>"ربط مستخدم بفرع","StockMovement"=>"حركة مخزون",_=>t};
+ public static string ActionLabel(string a)=>a switch{"Added"=>"إضافة","Modified"=>"تعديل","Deleted"=>"حذف","LoginSucceeded"=>"دخول ناجح","PasswordReset"=>"كلمة مرور مؤقتة","PasswordChanged"=>"تغيير كلمة المرور","LoginFailed"=>"تعذر الدخول","LoggedOut"=>"خروج","Denied"=>"رفض الوصول","RejectedBelowFloor"=>"تنبيه مالي","Exported"=>"تصدير","ClosingOverdue"=>"فرع لم يقفل يومه","RegisterOffline"=>"كاشير غير متصل منذ أكثر من يوم",_=>a};
  // Read the state of this event, not the current state of the document:
  // the dispatcher can process several transitions after the transfer has completed.
  internal static T? StatusAfter<T>(AuditEvent a) where T:struct,Enum
@@ -105,6 +112,8 @@ public static class NotificationRouting
              if(StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.Posted &&
                 await db.PurchaseInvoices.AnyAsync(i=>i.Id==invoiceId && i.InventoryLocation.BranchId==null,ct))
                  routes[AppRoles.WarehouseOperator]=branchLink;
+             // A short delivery: purchasing follows it up with the supplier and finance closes it if the supplier confirms.
+             if(StatusAfter<PurchaseInvoiceStatus>(a)==PurchaseInvoiceStatus.PartiallyReceived){ routes[AppRoles.PurchasingManager]=branchLink; Finance(branchLink); }
              break;
          case "BranchRequest":
              if(a.Action=="Added") Finance("/branch-requests");
@@ -112,6 +121,9 @@ public static class NotificationRouting
              else routes[AppRoles.WarehouseOperator]="/branch-requests";
              break;
          // Batch 6 (BR notifications): the side that must act next is told; the branch hears the answer.
+         // BRD section 7: a branch that did not close its day, or a cashier silent for over a day, goes to the owner (finance).
+         case "BranchWatch":
+             Finance("/branch-monitor");break;
          case "DailyClosing":
              if(StatusAfter<DailyClosingStatus>(a)==DailyClosingStatus.Submitted) Finance(branchLink);
              else if(StatusAfter<DailyClosingStatus>(a) is DailyClosingStatus.Confirmed or DailyClosingStatus.Returned) OwnBranch();

@@ -10,12 +10,14 @@ public static class OwnerAccess
         AppRoles.FinanceManager, AppRoles.SystemAuditor
     });
 
+    // Ahmed 2026-12-08: the owner may also hold SystemAdmin to manage users. It is granted
+    // separately (PUT api/admin/stakeholders/{id}/system-admin), never as an operational role.
     public static ClaimsPrincipal Effective(ClaimsPrincipal user)
     {
         if (!user.IsInRole(AppRoles.Stakeholder)) return user;
         // An unsupported mix from a legacy token is never an administrative credential.
         if (user.Identities.SelectMany(i => i.FindAll(i.RoleClaimType)).Any(c =>
-            c.Value != AppRoles.Stakeholder && !OperationalRoles.Contains(c.Value)))
+            c.Value != AppRoles.Stakeholder && c.Value != AppRoles.SystemAdmin && !OperationalRoles.Contains(c.Value)))
             return Keep(user, r => r == AppRoles.Stakeholder);
         return user;
     }

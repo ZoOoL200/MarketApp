@@ -71,7 +71,7 @@ public class StockTransfersController : ControllerBase
 
     private bool HidePrices => User.IsInRole(AppRoles.Stakeholder) || User.IsInRole(AppRoles.WarehouseOperator);
     private object Present(StockTransferDto t) => HidePrices ? Observer(t) : t;
-    private static object Observer(StockTransferDto t)=>new {t.Id,t.Number,t.Status,t.WaitingFor,t.SourceLocationId,t.DestinationLocationId,t.SourceLocationName,t.DestinationLocationName,t.Notes,t.CreatedAtUtc,t.ShippedAtUtc,t.ReceivedAtUtc,t.ReturnReason,t.ReturnRequestedAtUtc,t.ReturnedAtUtc,lines=t.Lines.Select(l=>new {l.Id,l.LineNumber,l.ProductId,l.Quantity})};
+    private static object Observer(StockTransferDto t)=>new {t.Id,t.Number,t.Status,t.WaitingFor,t.SourceLocationId,t.DestinationLocationId,t.SourceLocationName,t.DestinationLocationName,t.Notes,t.CreatedAtUtc,t.ShippedAtUtc,t.ReceivedAtUtc,t.ReturnReason,t.ReturnRequestedAtUtc,t.ReturnedAtUtc,t.ReceiptNote,lines=t.Lines.Select(l=>new {l.Id,l.LineNumber,l.ProductId,l.Quantity,l.ShortQuantity,l.DamagedQuantity})};
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",
@@ -100,9 +100,12 @@ public class StockTransfersController : ControllerBase
         }
 
         var transfer = result.Transfer!;
-        if (request.Prices is not null && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor))
+        var prices = request.Prices;
+        if (prices is null && User.IsInRole(AppRoles.FinanceManager))
+            prices = await approvals.BoardPricesAsync(transfer.Id, cancellationToken);
+        if (prices is not null && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor))
             // If approval cannot apply (e.g. same-branch transfer), the draft stays as it is and shows what it waits for.
-            await approvals.ApproveAsync(transfer.Id, actor, request.Prices, cancellationToken);
+            await approvals.ApproveAsync(transfer.Id, actor, prices, cancellationToken);
 
         return CreatedAtAction(
             nameof(GetById),

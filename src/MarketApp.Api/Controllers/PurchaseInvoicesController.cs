@@ -118,14 +118,15 @@ public class PurchaseInvoicesController : ControllerBase
 
     [HttpPost("{id:guid}/receive")]
     [Authorize(Policy = "AuthenticatedUser", Roles = AppRoles.WarehouseOperator)]
-    public async Task<ActionResult<PurchaseInvoiceDto>> Receive(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<PurchaseInvoiceDto>> Receive(Guid id, [FromBody] ReceivePurchaseInvoiceDto? request, CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var actor)) return Unauthorized();
         var invoice = await _purchaseService.GetByIdAsync(id, cancellationToken);
         if (invoice is null || (await _locations.GetByIdAsync(invoice.InventoryLocationId, cancellationToken))?.BranchId is not null) return NotFound();
-        var result = await _purchaseService.ReceiveAsync(id, actor, cancellationToken);
+        var result = await _purchaseService.ReceiveAsync(id, actor, request, cancellationToken);
         return result.Status == PurchaseInvoiceResultStatus.Success ? Ok(HideCosts ? Observer(result.Invoice!) : result.Invoice) : Failure(result);
     }
+
     private ObjectResult Failure(PurchaseInvoiceResult result)
     {
         var statusCode = result.Status switch

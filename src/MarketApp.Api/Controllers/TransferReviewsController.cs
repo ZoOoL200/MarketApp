@@ -48,9 +48,18 @@ public sealed class TransferReviewsController(AppDbContext db) : ControllerBase
                     .Select(l => (decimal?)l.UnitCostUsd).First() })
                 .ToDictionaryAsync(l => l.Id, l => l.Price, ct);
         }
+        // The destination branch's current prices prefill the review, so finance does not type them twice.
+        var finalBranches=await db.InventoryLocations.Where(l=>ids.Contains(l.Id)).ToDictionaryAsync(l=>l.Id,l=>l.BranchId,ct);
+        Guid? Target(Domain.Entity.Inventory.StockTransfer t)=>t.FinalLocationId is Guid f?finalBranches.GetValueOrDefault(f):t.DestinationLocation.BranchId;
+        var targets=batch.Select(Target).Where(b=>b.HasValue).Select(b=>b!.Value).Distinct().ToList();
+        var current=(await db.BranchProductPrices.AsNoTracking().Where(p=>targets.Contains(p.BranchId)&&productIds.Contains(p.ProductId))
+            .Select(p=>new{p.BranchId,p.ProductId,p.BaselineUsd,p.MinimumSellingUsd}).ToListAsync(ct))
+            .ToDictionary(p=>(p.BranchId,p.ProductId));
         var items=batch.Select(t=>new TransferReviewRow(t.Id,t.Number,t.SourceLocation.Name,t.DestinationLocation.Name,
             t.FinalLocationId is Guid f?names.GetValueOrDefault(f):null,t.DestinationLocation.BranchId!=null || t.FinalLocationId!=null,
-            t.Lines.GroupBy(l=>l.ProductId).Select(g=>new TransferReviewLine(g.Key,g.First().Product.Name,g.Sum(l=>l.Quantity), costs.GetValueOrDefault(g.Key))).ToList())).ToList();
+            t.Lines.GroupBy(l=>l.ProductId).Select(g=>new TransferReviewLine(g.Key,g.First().Product.Name,g.Sum(l=>l.Quantity), costs.GetValueOrDefault(g.Key),
+                Target(t) is Guid b && current.TryGetValue((b,g.Key),out var cp)?cp.BaselineUsd:null,
+                Target(t) is Guid b2 && current.TryGetValue((b2,g.Key),out var cp2)?cp2.MinimumSellingUsd:null)).ToList())).ToList();
         return Ok(new PagedResult<TransferReviewRow>(items,count,page,10));
     }
 

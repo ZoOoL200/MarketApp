@@ -350,6 +350,67 @@ public sealed partial class SalesApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Stock_matrix_lists_each_product_per_location_and_flags_low_branch_stock()
+    {
+        Role(AppRoles.Stakeholder, _owner);
+        var matrix = await _client.GetFromJsonAsync<MarketApp.Application.DTOs.Stock.StockMatrixDto>("/api/stock/matrix");
+        var row = Assert.Single(matrix!.Rows.Items);
+        Assert.Equal(10, row.Quantities[_location]);
+        Assert.Equal(10, row.Total);
+        Assert.Equal((0, 0), (matrix.LowCount, matrix.OutCount));
+        await using (var db = NewDb()) { (await db.StockBalances.SingleAsync()).Quantity = 4; await db.SaveChangesAsync(); }
+        matrix = await _client.GetFromJsonAsync<MarketApp.Application.DTOs.Stock.StockMatrixDto>("/api/stock/matrix?filter=low");
+        Assert.Equal(1, matrix!.LowCount);
+        Assert.Single(matrix.Rows.Items);
+        matrix = await _client.GetFromJsonAsync<MarketApp.Application.DTOs.Stock.StockMatrixDto>("/api/stock/matrix?filter=out");
+        Assert.Empty(matrix!.Rows.Items);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/stock/matrix?filter=other")).StatusCode);
+        Role(AppRoles.Seller, _seller);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/stock/matrix")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Price_board_shows_branch_price_cost_and_stock_for_finance_only()
+    {
+        Role(AppRoles.FinanceManager, _owner);
+        var rows = await _client.GetFromJsonAsync<List<MarketApp.Application.DTOs.Pricing.PriceBoardRow>>($"/api/finance/usd-pricing/board/{_branch}");
+        var row = Assert.Single(rows!);
+        Assert.Equal((100m, 150m, 80m, false, 10m), (row.BaselineSdg!.Value, row.MinimumSdg!.Value, row.CostUsd!.Value, row.CostFromCentral, row.BranchStock));
+        rows = await _client.GetFromJsonAsync<List<MarketApp.Application.DTOs.Pricing.PriceBoardRow>>($"/api/finance/usd-pricing/board/{_otherBranch}");
+        row = Assert.Single(rows!);
+        Assert.Null(row.PriceId);
+        Assert.Equal((0m, 10m), (row.BranchStock, row.TotalStock));
+        Role(AppRoles.BranchManager, _manager);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/finance/usd-pricing/board/{_branch}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task History_filters_by_payment_method()
+    {
+        var cash = await Post();
+        var bankak = Request(); bankak.Payment = new() { Method = MarketApp.Domain.Enums.PaymentMethod.Bankak };
+        var second = await Post(bankak);
+        Role(AppRoles.BranchManager, _manager);
+        var page = await _client.GetFromJsonAsync<MarketApp.Application.Common.PagedResult<SaleDto>>(Base + "/sales?payment=2");
+        Assert.Equal(second.Id, Assert.Single(page!.Items).Id);
+        page = await _client.GetFromJsonAsync<MarketApp.Application.Common.PagedResult<SaleDto>>(Base + "/sales?payment=1");
+        Assert.Equal(cash.Id, Assert.Single(page!.Items).Id);
+        page = await _client.GetFromJsonAsync<MarketApp.Application.Common.PagedResult<SaleDto>>(Base + "/sales");
+        Assert.Equal(2, page!.TotalCount);
+    }
+
+    [Fact]
+    public async Task Finance_reads_branch_manager_names_and_others_cannot()
+    {
+        Role(AppRoles.FinanceManager, _owner);
+        var managers = await _client.GetFromJsonAsync<List<BranchManagerDto>>("/api/finance/branch-managers");
+        var manager = Assert.Single(managers!);
+        Assert.Equal((_branch, _manager), (manager.BranchId, manager.UserId));
+        Role(AppRoles.BranchManager, _manager);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/finance/branch-managers")).StatusCode);
+    }
+
+    [Fact]
     public async Task History_is_paginated_and_managers_can_see_branch_sales()
     {
         var first = await Post(); await Post();

@@ -14,12 +14,14 @@ public class UnitOfWork : IUnitOfWork
     private readonly AppDbContext _context;
 
     public IGeneralRepository<ExchangeRate> ExchangeRates => new MarketApp.Infrastructure.Repositories.GeneralRepository<ExchangeRate>(_context);
+    public IGeneralRepository<MarketApp.Domain.Entity.Finance.MonthClose> MonthCloses => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Finance.MonthClose>(_context);
     public IGeneralRepository<ExchangeRateState> ExchangeRateStates => new MarketApp.Infrastructure.Repositories.GeneralRepository<ExchangeRateState>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency> PurchaseCurrencies => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseCurrency>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing> DailyClosings => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Sales.DailyClosing>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.PendingOfflineSale> PendingOfflineSales => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Sales.PendingOfflineSale>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Sales.HeldCashMovement> HeldCashMovements => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Sales.HeldCashMovement>(_context);
     public IGeneralRepository<MarketApp.Domain.Entity.Finance.WithdrawalRequest> WithdrawalRequests => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Finance.WithdrawalRequest>(_context);
+    public IGeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseReceipt> PurchaseReceipts => new MarketApp.Infrastructure.Repositories.GeneralRepository<MarketApp.Domain.Entity.Purchasing.PurchaseReceipt>(_context);
     public IGeneralRepository<UsdPricingActivation> UsdPricingActivations => new MarketApp.Infrastructure.Repositories.GeneralRepository<UsdPricingActivation>(_context);
     public IGeneralRepository<Category> Categories { get; }
 
@@ -175,8 +177,8 @@ public class UnitOfWork : IUnitOfWork
                 "UX_PurchaseInvoiceLines_Invoice_Line" =>
                     "Line numbers must be unique within a purchase invoice.",
 
-                "UX_StockMovements_PurchaseInvoiceLine" =>
-                    "A stock receipt already exists for this purchase invoice line.",
+                "IX_PurchaseReceipts_ClientReceiptId" =>
+                    "This receipt was already recorded.",
 
                 "IX_StockTransfers_Number" =>
                     "A stock transfer already uses this number.",

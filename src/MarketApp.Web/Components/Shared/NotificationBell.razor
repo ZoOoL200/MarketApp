@@ -5,7 +5,7 @@
 @inject InboxChanges Inbox
 @inject PortalApiClient Api
 @inject AuthenticationStateProvider Authentication
-<a class="notification-bell workspace-icon-button" href="/notifications" title="@status" aria-label="@status"><MarketIcon Name="bell" />@if(unread>0){<span class="notification-count">@(unread>99?"99+":unread.ToString())</span>}@if(failed){<span class="notification-offline" aria-hidden="true">!</span>}</a>
+<a class="notification-bell wa-icon-button" href="/notifications" title="@status" aria-label="@status"><span class="wa-icon" aria-hidden="true">notifications</span>@if(unread>0){<span class="notification-count">@(unread>99?"99+":unread.ToString())</span>}@if(failed){<span class="notification-offline" aria-hidden="true">!</span>}</a>
 @code{
  int unread;bool failed;string status="الإشعارات";string? key;readonly CancellationTokenSource stop=new();Task? polling;
  protected override async Task OnInitializedAsync(){Inbox.Changed+=Changed;key=(await Authentication.GetAuthenticationStateAsync()).User.FindFirst(WebSessionStore.ClaimType)?.Value;await Refresh();polling=Poll();}

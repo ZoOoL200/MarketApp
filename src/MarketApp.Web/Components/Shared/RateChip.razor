@@ -1,0 +1,23 @@
+@using MarketApp.Application.DTOs.Pricing
+@implements IDisposable
+@inject PortalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@if (rate is decimal value)
+{
+    <a class="wa-chip wa-rate-chip wa-num" href="/exchange-rates" title="سعر الصرف المعتمد"><bdi dir="ltr">$1</bdi> = @value.ToString("N0") ج.س</a>
+}
+@code {
+    decimal? rate;
+    readonly CancellationTokenSource stop = new();
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var key = (await Authentication.GetAuthenticationStateAsync()).User.FindFirst(WebSessionStore.ClaimType)?.Value;
+            var current = await Api.GetAsync<CurrentExchangeRateDto>(key, "api/finance/exchange-rates/current", stop.Token);
+            rate = current.Rate?.SdgPerUsd;
+        }
+        catch (Exception e) when (e is HttpRequestException or PortalApiException or System.Text.Json.JsonException or OperationCanceledException) { rate = null; }
+    }
+    public void Dispose() { stop.Cancel(); stop.Dispose(); }
+}

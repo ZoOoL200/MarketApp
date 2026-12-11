@@ -8,9 +8,10 @@ using Microsoft.Extensions.Logging;
 namespace MarketApp.Web.Tests;
 public sealed partial class PortalWebTests
 {
-    private static async Task<string> RenderScope<T>(ApiStub stub,string[] roles,Dictionary<string,object?>? parameters=null) where T:IComponent
+    private static async Task<string> RenderScope<T>(ApiStub stub,string[] roles,Dictionary<string,object?>? parameters=null,string? uri=null) where T:IComponent
     {
-        using var services=Services(stub,roles);await using var renderer=new ComponentRenderer(services,services.GetRequiredService<ILoggerFactory>());
+        using var services=Services(stub,roles);
+        if(uri is not null)services.GetRequiredService<NavigationManager>().NavigateTo(uri);await using var renderer=new ComponentRenderer(services,services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async()=>{var output=renderer.BeginRenderingComponent(typeof(T),parameters is null?ParameterView.Empty:ParameterView.FromDictionary(parameters));await output.QuiescenceTask;return WebUtility.HtmlDecode(output.ToHtmlString());});
     }
     [Theory]

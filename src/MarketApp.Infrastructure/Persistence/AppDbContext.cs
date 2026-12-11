@@ -44,6 +44,8 @@ public partial class AppDbContext
     public DbSet<MarketApp.Domain.Entity.Sales.CashierRegister> CashierRegisters => Set<MarketApp.Domain.Entity.Sales.CashierRegister>();
     public DbSet<MarketApp.Domain.Entity.Inventory.GoodsRequest> GoodsRequests => Set<MarketApp.Domain.Entity.Inventory.GoodsRequest>();
     public DbSet<MarketApp.Domain.Entity.Inventory.GoodsRequestLine> GoodsRequestLines => Set<MarketApp.Domain.Entity.Inventory.GoodsRequestLine>();
+    public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseReceipt> PurchaseReceipts => Set<MarketApp.Domain.Entity.Purchasing.PurchaseReceipt>();
+    public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseReceiptLine> PurchaseReceiptLines => Set<MarketApp.Domain.Entity.Purchasing.PurchaseReceiptLine>();
     public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseCorrection> PurchaseCorrections => Set<MarketApp.Domain.Entity.Purchasing.PurchaseCorrection>();
     public DbSet<MarketApp.Domain.Entity.Purchasing.PurchaseCorrectionLine> PurchaseCorrectionLines => Set<MarketApp.Domain.Entity.Purchasing.PurchaseCorrectionLine>();
     public DbSet<MarketApp.Domain.Entity.Purchasing.SupplierPayment> SupplierPayments => Set<MarketApp.Domain.Entity.Purchasing.SupplierPayment>();
@@ -60,6 +62,7 @@ public partial class AppDbContext
     public DbSet<BranchProductPriceHistory> BranchProductPriceHistories=> Set<BranchProductPriceHistory>();
     public DbSet<ApplicationUserBranch> UserBranchAssignments => Set<ApplicationUserBranch>();
     public DbSet<AuthSession> AuthSessions=> Set<AuthSession>();
+    public DbSet<MarketApp.Domain.Entity.Finance.MonthClose> MonthCloses => Set<MarketApp.Domain.Entity.Finance.MonthClose>();
     public DbSet<RefreshToken> RefreshTokens=> Set<RefreshToken>();
 
 
@@ -73,6 +76,12 @@ public partial class AppDbContext
             b.Property(x => x.Id).ValueGeneratedNever();
             b.Property(x => x.Status).IsConcurrencyToken();
             b.HasIndex(x => new { x.Status, x.CreatedAtUtc });
+        });
+        modelBuilder.Entity<MarketApp.Domain.Entity.Finance.MonthClose>(b =>
+        {
+            b.HasIndex(x => new { x.Year, x.Month }).IsUnique();
+            b.Property(x => x.Note).HasMaxLength(500);
+            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ClosedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<MarketApp.Domain.Entity.Sales.RegisterPolicy>().Property(x => x.Id).ValueGeneratedNever();
         modelBuilder.ApplyConfigurationsFromAssembly(

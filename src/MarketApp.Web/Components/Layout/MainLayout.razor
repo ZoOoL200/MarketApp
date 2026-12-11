@@ -1,58 +1,98 @@
 @inherits LayoutComponentBase
+@inject NavigationManager Nav
 
 <a class="market-skip-link" href="#main-content">الانتقال إلى المحتوى</a>
-<div class="market-app" data-workspace>
-    <aside id="workspace-sidebar" class="market-sidebar" aria-label="أقسام ماركت">
-        <div class="workspace-brand-row">
-            <a class="market-brand" href="/" aria-label="ماركت - الرئيسية">
-                <span class="market-brand-mark" aria-hidden="true"><MarketIcon Name="box" /></span>
-                <span><strong>ماركت<span class="workspace-brand-dot">.</span></strong><small>إدارة أعمالك، بوضوح</small></span>
-            </a>
-            <button type="button" class="workspace-icon-button workspace-sidebar-close" data-menu-close aria-label="إغلاق القائمة"><MarketIcon Name="close" /></button>
-        </div>
-        <div class="workspace-nav-search" data-nav-search-wrap hidden>
-            <MarketIcon Name="search" />
-            <label class="workspace-sr-only" for="workspace-nav-search">البحث في أقسام القائمة</label>
-            <input id="workspace-nav-search" type="search" placeholder="ابحث عن قسم…  Ctrl K" aria-keyshortcuts="Control+k Meta+k" autocomplete="off" data-nav-search />
-        </div>
-        <NavMenu />
-        <div class="workspace-sidebar-footer"><span class="workspace-footer-mark">م</span><span>ماركت لإدارة الأعمال<small>الفروع · المخزون · المبيعات</small></span></div>
-    </aside>
-    <button class="workspace-backdrop" type="button" data-menu-close hidden aria-label="إغلاق القائمة"></button>
-    <div class="market-main">
-        <header class="market-topbar">
-            <div class="workspace-topbar-start">
-                <button type="button" class="workspace-icon-button" data-menu-toggle hidden aria-controls="workspace-sidebar" aria-expanded="true" aria-label="إظهار أو إخفاء القائمة"><MarketIcon Name="menu" /></button>
-                <span class="workspace-topbar-title">مساحة العمل<small>بوابة إدارة ماركت</small></span>
-            </div>
-            <AuthorizeView>
-                <Authorized Context="authentication">
-                    <div class="workspace-topbar-account">
-                        <ThemePicker />
-                        @if (MarketApp.Web.Services.PortalNavigation.For(authentication.User).Any(item => item.Url == "notifications"))
+<AuthorizeView>
+    <Authorized Context="authentication">
+        @{
+            var persona = AdminNavigation.For(authentication.User);
+            var crumb = AdminNavigation.Crumb(persona, Nav.ToBaseRelativePath(Nav.Uri));
+            var fullName = authentication.User.FindFirst("market:full_name")?.Value ?? authentication.User.Identity?.Name ?? "حساب المستخدم";
+            var initial = AdminNavigation.Initial(fullName);
+            var showRate = MarketApp.Application.Common.Security.OwnerAccess.Effective(authentication.User).IsInRole("FinanceManager");
+            var hasNotifications = PortalNavigation.For(authentication.User).Any(item => item.Url == "notifications");
+        }
+        <div class="market-app wa-app" data-workspace data-persona="@persona.Key">
+            <aside id="workspace-sidebar" class="wa-side" aria-label="القائمة الرئيسية">
+                <div class="wa-side-brand">
+                    <img src="img/brand/logo-mark-white.png" alt="" width="36" height="28" />
+                    <a class="wa-side-title" href="/" aria-label="ود الاستاذ - الرئيسية"><span>ود الاستاذ</span><small>لوحة الإدارة</small></a>
+                    <button type="button" class="wa-side-close" data-menu-close aria-label="إغلاق القائمة"><span class="wa-icon" aria-hidden="true">close</span></button>
+                </div>
+                <nav class="wa-nav" aria-label="أقسام لوحة الإدارة">
+                    @foreach (var section in persona.Sections)
+                    {
+                        <div class="wa-nav-section" data-nav-group>
+                            <span class="wa-nav-heading">@section.Label</span>
+                            @foreach (var item in section.Items)
+                            {
+                                <NavLink href="@item.Url" Match="@(item.Url.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)" class="wa-nav-link" ActiveClass="is-active" data-nav-item>
+                                    <span class="wa-icon" aria-hidden="true">@item.Icon</span><span>@item.Label</span>
+                                </NavLink>
+                            }
+                        </div>
+                    }
+                </nav>
+                <div class="wa-side-user">
+                    <span class="wa-avatar wa-avatar-lg" aria-hidden="true">@initial</span>
+                    <div class="wa-side-user-text">
+                        <bdi>@fullName</bdi>
+                        <small>@persona.Label</small>
+                        <ManagerBranchLabel @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                    </div>
+                </div>
+            </aside>
+            <button class="workspace-backdrop wa-scrim" type="button" data-menu-close hidden aria-label="إغلاق القائمة"></button>
+            <div class="wa-main">
+                <header class="wa-topbar">
+                    <button type="button" class="wa-icon-button wa-menu-button" data-menu-toggle hidden aria-controls="workspace-sidebar" aria-expanded="false" aria-label="فتح القائمة"><span class="wa-icon" aria-hidden="true">menu</span></button>
+                    <nav class="wa-crumb" aria-label="مسار الصفحة">
+                        @if (!string.IsNullOrEmpty(crumb.Section))
+                        {
+                            <span class="wa-crumb-section">@crumb.Section</span><span class="wa-icon" aria-hidden="true">chevron_left</span>
+                        }
+                        <span class="wa-crumb-page">@crumb.Page</span>
+                    </nav>
+                    <div class="wa-topbar-actions">
+                        @if (showRate)
+                        {
+                            <RateChip @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                        }
+                        @if (hasNotifications)
                         {
                             <NotificationBell @rendermode="new InteractiveServerRenderMode(prerender: false)" />
                         }
-                        <a class="workspace-avatar" href="/account" aria-label="حسابي"><MarketIcon Name="user" /></a>
-                        <div class="market-account">
-                            <strong><bdi>@(authentication.User.FindFirst("market:full_name")?.Value ?? "حساب المستخدم")</bdi></strong>
-                            <small><bdi dir="ltr">@authentication.User.Identity?.Name</bdi></small>
-                            <ManagerBranchLabel @rendermode="new InteractiveServerRenderMode(prerender: false)" />
-                        </div>
-                        <form method="post" action="/account/logout" data-enhance="false">
+                        <button type="button" class="wa-chip wa-theme-toggle" data-theme-toggle aria-label="تبديل الوضع الداكن" title="تبديل الوضع الداكن">
+                            <span class="wa-icon wa-theme-dark" aria-hidden="true">dark_mode</span><span class="wa-icon wa-theme-light" aria-hidden="true">light_mode</span>
+                            <span class="wa-theme-label wa-theme-dark">الوضع الداكن</span><span class="wa-theme-label wa-theme-light">الوضع الفاتح</span>
+                        </button>
+                        <a class="wa-avatar" href="/account" aria-label="حسابي: @fullName" title="حسابي">@initial</a>
+                        <form method="post" action="/account/logout" data-enhance="false" class="wa-logout">
                             <AntiforgeryToken />
-                            <button type="submit" class="workspace-icon-button workspace-logout" aria-label="تسجيل الخروج" title="تسجيل الخروج"><MarketIcon Name="logout" /></button>
+                            <button type="submit" class="wa-icon-button" aria-label="تسجيل الخروج" title="تسجيل الخروج"><span class="wa-icon" aria-hidden="true">logout</span></button>
                         </form>
                     </div>
-                </Authorized>
-                <NotAuthorized><a href="/account/login" class="market-button" data-enhance-nav="false">تسجيل الدخول</a></NotAuthorized>
-            </AuthorizeView>
-        </header>
-        <main id="main-content" class="market-content" tabindex="-1">
-            <AuthorizeView><Authorized><SessionMonitor @rendermode="new InteractiveServerRenderMode(prerender: false)" /></Authorized></AuthorizeView>
-            @Body
-        </main>
-        <footer class="workspace-footer"><span>ماركت · إدارة أبسط لأعمالك</span><a href="/account">إعدادات حسابي</a></footer>
-    </div>
-</div>
+                </header>
+                <main id="main-content" class="market-content wa-content" tabindex="-1">
+                    <SessionMonitor @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+                    @Body
+                </main>
+            </div>
+            <nav class="wa-bottom" aria-label="التنقل السريع">
+                @foreach (var item in AdminNavigation.Bottom(persona))
+                {
+                    <NavLink href="@item.Url" Match="@(item.Url.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)" class="wa-bottom-link" ActiveClass="is-active">
+                        <span class="wa-icon" aria-hidden="true">@item.Icon</span><span>@(item.Short ?? item.Label)</span>
+                    </NavLink>
+                }
+                <button type="button" class="wa-bottom-link" data-menu-toggle aria-controls="workspace-sidebar" aria-label="القائمة"><span class="wa-icon" aria-hidden="true">menu</span><span>القائمة</span></button>
+            </nav>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <div class="wa-plain">
+            <main id="main-content" class="wa-content" tabindex="-1">@Body</main>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
 <div id="blazor-error-ui" data-nosnippet>حدث خطأ غير متوقع. <a href="." class="reload">إعادة تحميل الصفحة</a><a class="dismiss" role="button" aria-label="إغلاق">×</a></div>

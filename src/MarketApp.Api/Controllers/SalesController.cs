@@ -5,6 +5,7 @@ using MarketApp.Application.DTOs.Sales;
 using MarketApp.Application.Interfaces.Services;
 using MarketApp.Application.Common.Exceptions;
 using MarketApp.Infrastructure.Services;
+using MarketApp.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -139,10 +140,10 @@ public sealed class SalesController(ISalesService service, ISalesQueries queries
 
     [HttpGet("sales")]
     [ProducesResponseType(typeof(PagedResult<SaleDto>), 200)]
-    public async Task<IActionResult> List(Guid branchId, [FromQuery] PageQuery page, CancellationToken ct)
+    public async Task<IActionResult> List(Guid branchId, [FromQuery] PageQuery page, [FromQuery] PaymentMethod? payment, CancellationToken ct)
     {
         if (!User.IsInRole(AppRoles.FinanceManager) && !await access.CanAccessAsync(User, branchId, ct)) return Forbid();
-        var p=await queries.SalesAsync(branchId,SellerFilter,page,ct);
+        var p=await queries.SalesAsync(branchId,SellerFilter,page,ct,payment);
         return User.IsInRole(AppRoles.Stakeholder)?Ok(new {items=p.Items.Select(Observer),p.TotalCount,p.PageNumber,p.PageSize,p.TotalPages,p.HasNextPage,p.HasPreviousPage}):Ok(p);
     }
     [HttpGet("sales/{saleId:guid}")]

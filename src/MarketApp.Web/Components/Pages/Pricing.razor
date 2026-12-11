@@ -5,7 +5,7 @@
 @using MarketApp.Application.DTOs.Branches
 @attribute [Authorize(Roles="FinanceManager,BranchManager")]
 @using MarketApp.Application.DTOs.Pricing
-<PageTitle>الأسعار | ماركت</PageTitle><h1>إدارة الأسعار</h1><p>تحتفظ الفواتير السابقة بأسعارها وقت البيع. تسري التعديلات على المبيعات الجديدة.</p><PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+<PageTitle>الأسعار | ود الاستاذ</PageTitle><h1>إدارة الأسعار</h1><p>تحتفظ الفواتير السابقة بأسعارها وقت البيع. تسري التعديلات على المبيعات الجديدة.</p><PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(HasRole("FinanceManager")){<p>لتسعير منتج لأول مرة أو تعديل أسعاره، افتح <a href="/usd-pricing">الأسعار بالدولار</a>.</p>}
 <fieldset class="purchase-panel" disabled="@Busy"><label>الفرع <select @bind="branchId" @bind:after="Search"><option value="@Guid.Empty">اختر الفرع</option>@foreach(var b in branches){<option value="@b.Id">@b.Name</option>}</select></label><ProductPicker Selected="SelectProduct"/>
 @if(branchId!=Guid.Empty&&productId!=Guid.Empty){<div class="portal-metrics"><div>السعر الأساسي · ج.س<strong>@Amount(price?.BaselineUnitPrice)</strong></div><div>الحد الأدنى للبيع · ج.س<strong>@Amount(price?.MinimumSellingPrice)</strong></div><div>مراجعة السعر<strong>@(price?.Revision??0)</strong></div></div><p class="market-muted">الأسعار المعروضة بالجنيه السوداني حسب آخر تسعير معتمد.</p>
