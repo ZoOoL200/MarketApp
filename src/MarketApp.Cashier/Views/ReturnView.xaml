@@ -69,10 +69,10 @@
               <TextBlock Text="حالة الصنف المرتجع" Style="{StaticResource PanelTitle}" FontSize="17" Margin="16,20,16,12"/>
               <UniformGrid Columns="2" Margin="16,0">
                 <RadioButton Style="{StaticResource RadioCard}" GroupName="Condition" IsChecked="{Binding IsSound}" Margin="0,0,6,0">
-                  <StackPanel><TextBlock Text="سليم" FontFamily="{StaticResource BodySemi}" FontSize="17"/><TextBlock Text="يعود إلى مخزون الفرع" Style="{StaticResource Muted}"/></StackPanel>
+                  <TextBlock Text="سليم" FontFamily="{StaticResource BodySemi}" FontSize="17"/>
                 </RadioButton>
                 <RadioButton Style="{StaticResource RadioCard}" GroupName="Condition" IsChecked="{Binding IsDefective}" Margin="6,0,0,0">
-                  <StackPanel><TextBlock Text="معيب" FontFamily="{StaticResource BodySemi}" FontSize="17"/><TextBlock Text="لا يعود إلى المخزون · يُخصم من رصيدك بالسعر الأساسي" Style="{StaticResource Muted}" TextWrapping="Wrap"/></StackPanel>
+                  <TextBlock Text="معيب" FontFamily="{StaticResource BodySemi}" FontSize="17"/>
                 </RadioButton>
               </UniformGrid>
 
