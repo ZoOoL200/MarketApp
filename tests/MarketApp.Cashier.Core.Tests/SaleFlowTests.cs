@@ -48,6 +48,15 @@ public sealed class SaleFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Invoices_screen_shows_my_shift_summary_without_profit()
+    {
+        var shell = await SignedInShell();
+        await shell.GoAsync(Screen.Invoices);
+        Assert.Equal("3 فاتورة · 45,000 ج.س (نقداً 20,000 · بنكك 25,000) · مرتجعات 1: 3,000", shell.Invoices.MyDayText);
+        Assert.DoesNotContain("ربح", shell.Invoices.MyDayText);
+    }
+
+    [Fact]
     public async Task Price_starts_empty_and_payment_is_blocked_until_a_valid_price()
     {
         var shell = await SignedInShell();
@@ -300,6 +309,7 @@ public sealed class SaleFlowTests : IDisposable
                 _ when path.EndsWith("/registers/heartbeat") => new RegisterHeartbeatResultDto(clock(), 24, clock().AddHours(24)) { RegisterCode = RegisterCode },
                 _ when path.EndsWith("/sales/sync") => Sale(Record(SyncedSales, body).GetProperty("sale")),
                 _ when path.EndsWith("/sales") && request.Method == HttpMethod.Post => Sale(Record(PostedSales, body)),
+                _ when path.StartsWith("api/reports/my-day/") => new { day = "2026-12-07", salesCount = 3, salesSdg = 45000m, cashSdg = 20000m, bankakSdg = 25000m, returnsCount = 1, refundsSdg = 3000m },
                 "api/auth/logout" => new { },
                 _ => Page()
             };

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MarketApp.Application.Common;
+using MarketApp.Application.DTOs.Finance;
 using MarketApp.Application.DTOs.Sales;
 using MarketApp.Cashier.Core.Sales;
 using MarketApp.Domain.Enums;
@@ -38,6 +39,19 @@ public sealed partial class InvoicesViewModel : ScreenViewModel
     public bool HasSelection => Selected is not null;
     public bool CanReturn => Selected is { Queued: false } s && Shell.Context.User?.IsManager == true && s.Status != "مرتجع كامل";
 
+    private SellerDaySummaryDto? myDay;
+    /// <summary>The signed-in user's own sales today (Sudan day), from the server; null offline.</summary>
+    public SellerDaySummaryDto? MyDay
+    {
+        get => myDay;
+        set { if (SetProperty(ref myDay, value)) { OnPropertyChanged(nameof(MyDayTitle)); OnPropertyChanged(nameof(MyDayText)); } }
+    }
+    public string MyDayTitle => "ملخص ورديتي اليوم";
+    public string? MyDayText => MyDay is not { } d ? null
+        : d.SalesCount == 0 && d.ReturnsCount == 0 ? "لا مبيعات مسجلة باسمك اليوم."
+        : $"{d.SalesCount} فاتورة · {Fmt.Sdg(d.SalesSdg)} (نقداً {Fmt.Money(d.CashSdg)} · بنكك {Fmt.Money(d.BankakSdg)})"
+          + (d.ReturnsCount > 0 ? $" · مرتجعات {d.ReturnsCount}: {Fmt.Money(d.RefundsSdg)}" : "");
+
     [RelayCommand]
     private void Filter(FilterOption<PaymentMethod?> option)
     {
@@ -55,7 +69,10 @@ public sealed partial class InvoicesViewModel : ScreenViewModel
         {
             var page = await ctx.Api.GetAsync<PagedResult<SaleDto>>($"api/branches/{ctx.Branch.Id}/sales?PageNumber=1&PageSize=100");
             all.AddRange(page.Items.Select(s => InvoiceRow.FromSale(s, ctx.Branch.Name, s.SoldByName.Length > 0 ? s.SoldByName : s.SoldByUserId == ctx.User!.Id ? ctx.User.Name : "", ctx.UtcNow())));
+            try { MyDay = await ctx.Api.GetAsync<SellerDaySummaryDto>($"api/reports/my-day/{ctx.Branch.Id}"); }
+            catch (HttpRequestException) { MyDay = null; } // an older server without the summary: the list still works
         }
+        else MyDay = null;
         Apply();
         Selected ??= Rows.FirstOrDefault();
     });
