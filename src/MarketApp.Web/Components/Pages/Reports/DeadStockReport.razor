@@ -1,0 +1,86 @@
+@page "/reports/dead-stock"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
+<PageTitle>المخزون الراكد | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="المخزون الراكد" Subtitle="أصناف موجودة في الفرع ولم يُبع منها شيء فيه خلال المدة المختارة، مع الفرع الذي يبيعها لاقتراح التحويل."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <BranchFilter Branches="branches" Value="branchId" ValueChanged="v => Set(() => branchId = v)" Disabled="Busy" AllLabel="@(HasRole("FinanceManager") ? "كل الفروع" : "فروعي")" />
+        <label class="wa-field"><span>بلا بيع منذ</span>
+            <select class="wa-select" value="@days" disabled="@Busy" @onchange="e => Set(() => days = int.Parse(e.Value!.ToString()!))">
+                <option value="30">30 يوماً</option><option value="60">60 يوماً</option><option value="90">90 يوماً</option><option value="180">180 يوماً</option>
+            </select>
+        </label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">أصناف راكدة</span><span class="wa-kpi-value">@report.TotalCount</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">الكمية</span><span class="wa-kpi-value">@WaFormat.Quantity(report.Quantity)</span></div>
+                @if (report.ValueUsd is { } v) { <div class="wa-kpi"><span class="wa-kpi-label">القيمة بالتكلفة</span><span class="wa-kpi-value">@WaFormat.Usd(v)</span></div> }
+            </div>
+            @if (report.Rows.Count == 0)
+            {
+                <div class="wa-empty"><span class="wa-icon" aria-hidden="true">check_circle</span><p>لا مخزون راكد لهذه المدة.</p></div>
+            }
+            else
+            {
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>الصنف</th><th>الفرع</th><th class="num">الكمية</th><th>آخر بيع</th><th>يُباع في</th>@if (report.CanViewFinancials) { <th class="num">القيمة $</th> }</tr></thead>
+                        <tbody>
+                            @foreach (var r in report.Rows)
+                            {
+                                <tr><td>@r.ProductName <small class="wa-muted"><bdi>@r.Sku</bdi></small></td><td>@r.BranchName</td><td class="num">@WaFormat.Quantity(r.Quantity)</td>
+                                    <td>@(r.LastSoldAtUtc is { } at ? $"{WaFormat.Date(DateOnly.FromDateTime(WaFormat.Local(at)))} (منذ {r.DaysSinceSale} يوماً)" : "لم يُبع في هذا الفرع")</td>
+                                    <td>@(r.SellsInBranch ?? "—")</td>
+                                    @if (report.CanViewFinancials) { <td class="num">@(r.ValueUsd is { } u ? WaFormat.Usd(u) : "تكلفة ناقصة")</td> }</tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="wa-actions wa-no-print">
+                    <span class="wa-muted">@(((page - 1) * PageSize) + 1)–@(((page - 1) * PageSize) + report.Rows.Count) من @report.TotalCount</span>
+                    <button type="button" class="wa-btn wa-btn-secondary" disabled="@(Busy || page == 1)" @onclick="() => Go(page - 1)">السابق</button>
+                    <button type="button" class="wa-btn wa-btn-secondary" disabled="@(Busy || page * PageSize >= report.TotalCount)" @onclick="() => Go(page + 1)">التالي</button>
+                </div>
+            }
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private const int PageSize = 200;
+    private List<BranchDto> branches = [];
+    private Guid? branchId;
+    private int days = 60, page = 1;
+    private DeadStockDto? report;
+    private IReadOnlyList<string> Lines => [$"بلا بيع منذ {days} يوماً", branchId is { } b ? "الفرع: " + branches.FirstOrDefault(x => x.Id == b)?.Name : ""];
+
+    protected override async Task LoadAsync()
+    {
+        branches = await ReportBranches.LoadAsync(Api, SessionKey, User, Lifetime.Token);
+        await FetchAsync();
+    }
+    private async Task FetchAsync() => report = await Api.GetAsync<DeadStockDto>(SessionKey,
+        $"api/reports/dead-stock?days={days}&pageNumber={page}&pageSize={PageSize}" + (branchId is { } b ? $"&branchId={b}" : ""), Lifetime.Token);
+    private Task Set(Action change) { change(); page = 1; return RunAsync(FetchAsync); }
+    private Task Go(int p) { page = p; return RunAsync(FetchAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet()
+    {
+        List<ReportColumn> cols = [new("الصنف", false), new("الرمز", false), new("الفرع", false), new("الكمية"), new("آخر بيع"), new("أيام بلا بيع"), new("يُباع في", false)];
+        if (report!.CanViewFinancials) cols.Add(new("القيمة $"));
+        return (cols, report.Rows.Select(r =>
+        {
+            List<object?> c = [r.ProductName, r.Sku, r.BranchName, r.Quantity, r.LastSoldAtUtc, r.DaysSinceSale, r.SellsInBranch];
+            if (report.CanViewFinancials) c.Add(r.ValueUsd);
+            return c.ToArray();
+        }));
+    }
+}

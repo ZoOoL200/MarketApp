@@ -1,0 +1,85 @@
+@page "/reports/losses"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
+<PageTitle>التالف والعجز والخسائر | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="التالف والعجز والخسائر" Subtitle="القيمة بسعر الأساس. تالف الفرع وعجز الجرد من صافي الفرع، المرتجع المعيب على المدير، وتالف المركزي وفاقد التحويل على المالك."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <PeriodPicker Value="period" ValueChanged="p => Set(() => period = p)" Disabled="Busy" />
+        <BranchFilter Branches="branches" Value="branchId" ValueChanged="v => Set(() => branchId = v)" Disabled="Busy" AllLabel="@(HasRole("FinanceManager") ? "كل الفروع والمركزي" : "فروعي")" />
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            @if (report.Rows.Count == 0)
+            {
+                <div class="wa-empty"><span class="wa-icon" aria-hidden="true">check_circle</span><p>لا تالف ولا عجز في هذه الفترة.</p></div>
+            }
+            else
+            {
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>النوع</th><th>يتحمله</th><th class="num">الحالات</th><th class="num">الكمية</th><th class="num">بالأساس ج.س</th>@if (report.CanViewFinancials) { <th class="num">بالتكلفة $</th> }</tr></thead>
+                        <tbody>
+                            @foreach (var s in report.Summary)
+                            {
+                                <tr><td>@s.Kind</td><td>@s.BorneBy</td><td class="num">@s.Count</td><td class="num">@WaFormat.Quantity(s.Quantity)</td><td class="num">@(s.BaselineSdg > 0 ? WaFormat.Amount(s.BaselineSdg) : "—")</td>
+                                    @if (report.CanViewFinancials) { <td class="num">@WaFormat.Usd(s.CostUsd ?? 0)</td> }</tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><td colspan="4">الإجمالي</td><td class="num">@WaFormat.Amount(report.Summary.Sum(s => s.BaselineSdg))</td>@if (report.CanViewFinancials) { <td class="num">@WaFormat.Usd(report.Summary.Sum(s => s.CostUsd ?? 0))</td> }</tr></tfoot>
+                    </table>
+                </div>
+                <section class="wa-card">
+                    <div class="wa-card-head"><h2>التفاصيل (@report.Rows.Count)</h2></div>
+                    <div class="wa-table-wrap">
+                        <table class="wa-table wa-report-table">
+                            <thead><tr><th>التاريخ</th><th>النوع</th><th>الفرع</th><th>الصنف</th><th class="num">الكمية</th><th class="num">بالأساس</th>@if (report.CanViewFinancials) { <th class="num">بالتكلفة $</th> }<th>المرجع</th></tr></thead>
+                            <tbody>
+                                @foreach (var r in report.Rows)
+                                {
+                                    <tr><td>@WaFormat.Local(r.OccurredAtUtc).ToString("dd/MM/yyyy")</td><td>@r.Kind</td><td>@(r.BranchName ?? "المركزي")</td><td>@r.ProductName</td><td class="num">@WaFormat.Quantity(r.Quantity)</td>
+                                        <td class="num">@(r.BaselineSdg > 0 ? WaFormat.Amount(r.BaselineSdg) : "—")</td>@if (report.CanViewFinancials) { <td class="num">@(r.CostUsd is { } c ? WaFormat.Usd(c) : "—")</td> }<td><bdi>@r.Reference</bdi></td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private SudanPeriod period = SudanPeriod.Preset("month");
+    private List<BranchDto> branches = [];
+    private Guid? branchId;
+    private LossReportDto? report;
+    private IReadOnlyList<string> Lines => ["الفترة: " + period.Text, branchId is { } b ? "الفرع: " + branches.FirstOrDefault(x => x.Id == b)?.Name : ""];
+
+    protected override async Task LoadAsync()
+    {
+        branches = await ReportBranches.LoadAsync(Api, SessionKey, User, Lifetime.Token);
+        await FetchAsync();
+    }
+    private async Task FetchAsync() => report = await Api.GetAsync<LossReportDto>(SessionKey, $"api/reports/losses?{period.Query}" + (branchId is { } b ? $"&branchId={b}" : ""), Lifetime.Token);
+    private Task Set(Action change) { change(); return RunAsync(FetchAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet()
+    {
+        List<ReportColumn> cols = [new("التاريخ"), new("النوع", false), new("يتحمله", false), new("الفرع", false), new("الصنف", false), new("الكمية"), new("بالأساس ج.س")];
+        if (report!.CanViewFinancials) cols.Add(new("بالتكلفة $"));
+        cols.Add(new("المرجع", false));
+        return (cols, report.Rows.Select(r =>
+        {
+            List<object?> c = [r.OccurredAtUtc, r.Kind, r.BorneBy, r.BranchName ?? "المركزي", r.ProductName, r.Quantity, r.BaselineSdg];
+            if (report.CanViewFinancials) c.Add(r.CostUsd);
+            c.Add(r.Reference);
+            return c.ToArray();
+        }));
+    }
+}

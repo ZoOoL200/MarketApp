@@ -1,0 +1,82 @@
+@page "/reports/purchases"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager")]
+<PageTitle>المشتريات والموردون | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="المشتريات والموردون" Subtitle="المشتريات حسب المورد والعملة بتاريخ الفاتورة. المستحق للمورد يحسب الكمية المستلمة فقط."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <PeriodPicker Value="period" ValueChanged="p => { period = p; statement = null; return RunAsync(FetchAsync); }" Disabled="Busy" />
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">المشتريات بالدولار</span><span class="wa-kpi-value">@WaFormat.Usd(report.TotalUsd)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">الموردون</span><span class="wa-kpi-value">@report.Rows.Select(r => r.SupplierId).Distinct().Count()</span></div>
+            </div>
+            @if (report.Rows.Count == 0)
+            {
+                <div class="wa-empty"><span class="wa-icon" aria-hidden="true">request_quote</span><p>لا فواتير شراء في هذه الفترة.</p></div>
+            }
+            else
+            {
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>المورد</th><th>العملة</th><th class="num">الفواتير</th><th class="num">المطلوب</th><th class="num">المستلم</th><th class="num">بالدولار</th><th class="num">عجز معلق (قطع)</th><th class="num">المستحق الآن</th><th class="wa-no-print"></th></tr></thead>
+                        <tbody>
+                            @foreach (var r in report.Rows)
+                            {
+                                <tr><td>@r.SupplierName</td><td>@r.Currency</td><td class="num">@r.Invoices</td><td class="num">@WaFormat.Amount(r.OrderedAmount)</td><td class="num">@WaFormat.Amount(r.ReceivedAmount)</td>
+                                    <td class="num">@WaFormat.Usd(r.AmountUsd)</td><td class="num">@(r.PendingShortageQuantity > 0 ? WaFormat.Quantity(r.PendingShortageQuantity) : "")</td><td class="num">@WaFormat.Amount(r.BalanceDue)</td>
+                                    <td class="wa-no-print"><button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="() => OpenStatement(r)">كشف الحساب</button></td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+        @if (statement is not null)
+        {
+            <section class="wa-card" id="supplier-statement">
+                <div class="wa-card-head"><h2>كشف حساب @statement.SupplierName — @statement.Currency</h2></div>
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>التاريخ</th><th>البيان</th><th>المستند</th><th class="num">مدين (عليّ)</th><th class="num">دائن (دفعت)</th><th class="num">الرصيد</th></tr></thead>
+                        <tbody>
+                            <tr><td colspan="5">رصيد أول المدة</td><td class="num">@WaFormat.Amount(statement.Opening)</td></tr>
+                            @foreach (var r in statement.Rows)
+                            {
+                                <tr><td>@WaFormat.Date(r.Day)</td><td>@r.Kind</td><td><bdi>@r.Document</bdi></td><td class="num">@(r.Debit > 0 ? WaFormat.Amount(r.Debit) : "")</td><td class="num">@(r.Credit > 0 ? WaFormat.Amount(r.Credit) : "")</td><td class="num">@WaFormat.Amount(r.Balance)</td></tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><td colspan="3">رصيد آخر المدة</td><td class="num">@WaFormat.Amount(statement.Debits)</td><td class="num">@WaFormat.Amount(statement.Credits)</td><td class="num">@WaFormat.Amount(statement.Closing)</td></tr></tfoot>
+                    </table>
+                </div>
+                <p class="wa-report-note">الفاتورة بتاريخها وبالكمية المستلمة حتى الآن؛ العجز المعلق عند المورد لا يُحسب حتى يصل.</p>
+            </section>
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private SudanPeriod period = SudanPeriod.Preset("month");
+    private PurchaseReportDto? report;
+    private SupplierStatementDto? statement;
+    private IReadOnlyList<string> Lines => ["الفترة: " + period.Text, statement is null ? "" : $"كشف حساب: {statement.SupplierName} ({statement.Currency})"];
+
+    protected override Task LoadAsync() => FetchAsync();
+    private async Task FetchAsync() => report = await Api.GetAsync<PurchaseReportDto>(SessionKey, "api/reports/purchases?" + period.Query, Lifetime.Token);
+    private Task OpenStatement(PurchaseSupplierRow r) => RunAsync(async () =>
+        statement = await Api.GetAsync<SupplierStatementDto>(SessionKey, $"api/reports/supplier-statement/{r.SupplierId}?currency={r.Currency}&{period.Query}", Lifetime.Token));
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet() => statement is not null
+        ? ([new("التاريخ"), new("البيان", false), new("المستند", false), new("مدين"), new("دائن"), new("الرصيد")],
+           new object?[][] { [null, "رصيد أول المدة", null, null, null, statement.Opening] }
+              .Concat(statement.Rows.Select(r => new object?[] { r.Day, r.Kind, r.Document, r.Debit, r.Credit, r.Balance }))
+              .Append([null, "رصيد آخر المدة", null, statement.Debits, statement.Credits, statement.Closing]))
+        : ([new("المورد", false), new("العملة", false), new("الفواتير"), new("المطلوب"), new("المستلم"), new("بالدولار"), new("عجز معلق"), new("المستحق الآن")],
+           report!.Rows.Select(r => new object?[] { r.SupplierName, r.Currency, r.Invoices, r.OrderedAmount, r.ReceivedAmount, r.AmountUsd, r.PendingShortageQuantity, r.BalanceDue }));
+}

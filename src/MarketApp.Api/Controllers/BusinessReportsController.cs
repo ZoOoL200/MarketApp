@@ -53,6 +53,9 @@ public sealed class BusinessReportsController(BusinessReportService reports, App
     public Task<DeadStockDto> DeadStock([FromQuery] Guid? branchId, [FromQuery] int days = 60, [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 50,
         CancellationToken ct = default) => reports.DeadStockAsync(Actor, Financial, branchId, days, pageNumber, pageSize, ct);
 
+    [HttpGet("item-card/choices"), Authorize(Roles = StockRoles)]
+    public Task<ItemCardChoicesDto> ItemCardChoices(CancellationToken ct) => reports.ItemCardChoicesAsync(Actor, AllLocations, ct);
+
     [HttpGet("item-card"), Authorize(Roles = StockRoles)]
     public Task<ItemCardDto> ItemCard([FromQuery] Guid productId, [FromQuery] Guid locationId, [FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, CancellationToken ct) =>
         reports.ItemCardAsync(Actor, AllLocations, productId, locationId, fromUtc, toUtc, ct);

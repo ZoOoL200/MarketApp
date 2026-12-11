@@ -54,3 +54,6 @@ public record LossSummaryRow(string Kind, string BorneBy, int Count, decimal Qua
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CostUsd);
 public record LossReportDto(DateTime FromUtc, DateTime ToUtc, DateTime GeneratedAtUtc, bool CanViewFinancials,
     IReadOnlyList<LossSummaryRow> Summary, IReadOnlyList<LossReportRow> Rows);
+
+// Choices for the item card: locations the caller may open and active products.
+public record ItemCardChoicesDto(IReadOnlyList<ReportChoice> Locations, IReadOnlyList<ReportProductChoice> Products);

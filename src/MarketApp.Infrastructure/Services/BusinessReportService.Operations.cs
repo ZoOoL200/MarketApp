@@ -84,6 +84,15 @@ public sealed partial class BusinessReportService
             financial ? rows.Sum(r => r.ValueUsd ?? 0) : null);
     }
 
+    public async Task<ItemCardChoicesDto> ItemCardChoicesAsync(Guid actor, bool allLocations, CancellationToken ct)
+    {
+        var mine = allLocations ? null : await db.UserBranchAssignments.Where(a => a.UserId == actor).Select(a => a.BranchId).ToListAsync(ct);
+        var locations = await db.InventoryLocations.AsNoTracking().Where(l => l.IsActive && (mine == null || (l.BranchId != null && mine.Contains(l.BranchId.Value))))
+            .OrderBy(l => l.BranchId != null).ThenBy(l => l.Name).Select(l => new ReportChoice(l.Id, l.Branch == null ? l.Name : l.Branch.Name + " · " + l.Name)).ToListAsync(ct);
+        var products = await db.Products.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.Name).Select(p => new ReportProductChoice(p.Id, p.Name, p.Sku)).ToListAsync(ct);
+        return new(locations, products);
+    }
+
     // R-09. Balances are counted back from today's balance, so legacy movements without before/after quantities still add up.
     public async Task<ItemCardDto> ItemCardAsync(Guid actor, bool allLocations, Guid productId, Guid locationId, DateTime from, DateTime to, CancellationToken ct)
     {
