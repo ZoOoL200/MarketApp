@@ -65,7 +65,7 @@
           <TextBlock Text="طريقة الدفع" Style="{StaticResource Label}" Margin="0,18,0,8"/>
           <UniformGrid Columns="2">
             <RadioButton Style="{StaticResource RadioCard}" GroupName="ExpenseMethod" IsChecked="{Binding IsCash}" Margin="0,0,6,0">
-              <TextBlock Text="نقداً من الدرج" FontFamily="{StaticResource BodySemi}" FontSize="16"/>
+              <TextBlock Text="نقداً" ToolTip="نقداً من الدرج" FontFamily="{StaticResource BodySemi}" FontSize="16"/>
             </RadioButton>
             <RadioButton Style="{StaticResource RadioCard}" GroupName="ExpenseMethod" IsChecked="{Binding IsBankak}" Margin="6,0,0,0">
               <TextBlock Text="بنكك" FontFamily="{StaticResource BodySemi}" FontSize="16"/>

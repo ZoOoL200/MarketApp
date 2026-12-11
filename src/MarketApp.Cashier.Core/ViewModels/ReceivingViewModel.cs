@@ -47,6 +47,8 @@ public sealed partial class ReceivingViewModel(ShellViewModel shell) : ScreenVie
     public string SentTotal => Fmt.Qty(Lines.Sum(l => l.Sent)) + " وحدة";
     // Surplus never enters stock (approved 2026-12-11): the branch takes in at most what was sent.
     public string ReceivedTotal => Fmt.Qty(Lines.Sum(l => Math.Min(l.Received ?? 0, l.Sent))) + " وحدة";
+    public bool HasSurplus => Lines.Any(l => l.Surplus > 0);
+    public string SurplusTotal => Fmt.Qty(Lines.Sum(l => l.Surplus)) + " وحدة";
     public int SurplusCount => Lines.Count(l => l.Surplus > 0);
     public int DifferenceCount => Lines.Count(l => l.Received is decimal r && r != l.Sent);
     public bool HasDifference => DifferenceCount > 0;
@@ -61,7 +63,7 @@ public sealed partial class ReceivingViewModel(ShellViewModel shell) : ScreenVie
 
     internal void Recalc()
     {
-        foreach (var n in new[] { nameof(IsOpen), nameof(ItemCount), nameof(SentTotal), nameof(ReceivedTotal), nameof(DifferenceCount),
+        foreach (var n in new[] { nameof(IsOpen), nameof(ItemCount), nameof(SentTotal), nameof(ReceivedTotal), nameof(HasSurplus), nameof(SurplusTotal), nameof(DifferenceCount),
             nameof(HasDifference), nameof(Uncounted), nameof(Problem), nameof(CanConfirm) })
             OnPropertyChanged(n);
     }

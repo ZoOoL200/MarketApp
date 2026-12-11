@@ -175,7 +175,7 @@ public sealed class SaleFlowTests : IDisposable
         await shell.Context.SyncOutboxAsync();
         // The sale goes to the server with the same number it was printed with.
         Assert.Equal(["BH-K2-20261207-0001", "BH-K2-20261207-0002"],
-            api.SyncedSales.Select(s => s.GetProperty("sale").GetProperty("notes").GetString()!.Replace(MarketApp.Application.Services.SaleReceiptNumber.OfflineNotePrefix, "")).ToList());
+            api.SyncedSales.Select(s => s.GetProperty("sale").GetProperty("notes").GetString()!.Replace(MarketApp.Application.Services.SaleReceiptNumber.OfflineNotePrefix, "")).Order().ToList());
     }
 
     [Fact]

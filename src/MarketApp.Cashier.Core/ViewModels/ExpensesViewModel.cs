@@ -44,7 +44,8 @@ public sealed partial class ExpensesViewModel(ShellViewModel shell) : ScreenView
         : Note.Trim().Length < 3 ? "اكتب وصف المصروف (3 أحرف على الأقل)"
         : null;
     public bool CanSave => Problem is null && !IsBusy;
-    private void Recalc() { OnPropertyChanged(nameof(Problem)); OnPropertyChanged(nameof(CanSave)); }
+    // A stale error from the last save attempt goes away as soon as the manager changes the entry.
+    private void Recalc() { if (!IsBusy) Error = null; OnPropertyChanged(nameof(Problem)); OnPropertyChanged(nameof(CanSave)); }
 
     public override Task ActivateAsync() => RunAsync(async () =>
     {

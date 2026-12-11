@@ -180,7 +180,7 @@ public sealed class ReceiptPreview(CashReceipt r)
     public string Number => r.Number;
     public string When => $"{Fmt.Date(r.SoldAtUtc)} · {Fmt.Time(r.SoldAtUtc)}";
     public string Seller => r.Seller;
-    public string Title => string.Join(" · ", new[] { IsReturn ? "إيصال مرتجع" : "", r.IsCopy ? "نسخة" : "", r.Provisional ? "إيصال مؤقت · بانتظار المزامنة" : "" }.Where(t => t.Length > 0));
+    public string Title => string.Join(" · ", new[] { IsReturn ? "إيصال مرتجع" : "", r.IsCopy ? "نسخة" : "", r.Provisional ? "بانتظار المزامنة" : "" }.Where(t => t.Length > 0));
     public bool IsReturn => r.ReturnOf is not null;
     public string NumberLabel => IsReturn ? "المرتجع" : "الفاتورة";
     public string SellerLabel => IsReturn ? "المدير" : "البائع";

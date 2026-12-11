@@ -118,6 +118,7 @@
           <DockPanel Margin="0,0,0,14"><TextBlock Text="الأصناف" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding ItemCount}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="المرسل" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding SentTotal}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="المستلَم" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding ReceivedTotal}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
+          <DockPanel Margin="0,0,0,14" Visibility="{Binding HasSurplus, Converter={StaticResource Visible}}"><TextBlock Text="زيادة لا تدخل المخزون" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding SurplusTotal}" Style="{StaticResource Number}" Foreground="{DynamicResource AmberFgBrush}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,18"><TextBlock Text="أصناف بفروقات" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding DifferenceCount}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <Border Style="{StaticResource Divider}" Margin="0,0,0,18"/>
           <ContentControl Style="{StaticResource Notice}" Tag="{x:Static vm:Tone.Warning}" Visibility="{Binding HasDifference, Converter={StaticResource Visible}}" Margin="0,0,0,16">

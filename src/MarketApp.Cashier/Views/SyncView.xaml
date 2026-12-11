@@ -14,7 +14,7 @@
         </DockPanel>
         <Border DockPanel.Dock="Top" Style="{StaticResource HeaderRow}" Height="48">
           <Grid Margin="20,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="110"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/><ColumnDefinition Width="110"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
             <TextBlock Text="العملية" Style="{StaticResource ColumnHeader}"/>
             <TextBlock Grid.Column="1" Text="الرقم" Style="{StaticResource ColumnHeader}"/>
             <TextBlock Grid.Column="2" Text="الوقت" Style="{StaticResource ColumnHeader}"/>
@@ -28,7 +28,7 @@
                 <DataTemplate>
                   <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0" Height="52">
                     <Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="110"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/><ColumnDefinition Width="110"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
                       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource NeutralBgBrush}" Margin="0,0,12,0">
                           <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="18" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
