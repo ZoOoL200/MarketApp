@@ -1,0 +1,91 @@
+@page "/reports/item-card"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,WarehouseOperator,BranchManager")]
+<PageTitle>كارت الصنف | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="كارت الصنف" Subtitle="رصيد أول المدة، ثم كل وارد ومنصرف برقم المستند، ثم رصيد آخر المدة."
+             Busy="Busy" Error="@Error" CanExport="card is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <label class="wa-field"><span>الصنف</span>
+            <input class="wa-input" list="item-card-products" placeholder="اكتب الاسم أو الرمز" value="@productText" disabled="@Busy" @onchange="ProductChanged" />
+            <datalist id="item-card-products">@foreach (var p in choices?.Products ?? []) { <option value="@($"{p.Name} — {p.Sku}")"></option> }</datalist>
+        </label>
+        <label class="wa-field"><span>الموقع</span>
+            <select class="wa-select" value="@locationId" disabled="@Busy" @onchange="LocationChanged">
+                <option value="">اختر الموقع</option>
+                @foreach (var l in choices?.Locations ?? []) { <option value="@l.Id">@l.Name</option> }
+            </select>
+        </label>
+        <PeriodPicker Value="period" ValueChanged="p => { period = p; return RunAsync(FetchAsync); }" Disabled="Busy" />
+    </Filters>
+    <ChildContent>
+        @if (card is null)
+        {
+            <div class="wa-empty wa-no-print"><span class="wa-icon" aria-hidden="true">inventory_2</span><p>اختر الصنف والموقع لعرض حركته.</p></div>
+        }
+        else
+        {
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">أول المدة</span><span class="wa-kpi-value">@WaFormat.Quantity(card.Opening)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">وارد</span><span class="wa-kpi-value">@WaFormat.Quantity(card.TotalIn)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">منصرف</span><span class="wa-kpi-value">@WaFormat.Quantity(card.TotalOut)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">آخر المدة</span><span class="wa-kpi-value">@WaFormat.Quantity(card.Closing)</span></div>
+            </div>
+            <div class="wa-table-wrap">
+                <table class="wa-table wa-report-table">
+                    <thead><tr><th>الوقت</th><th>الحركة</th><th>المستند</th><th class="num">وارد</th><th class="num">منصرف</th><th class="num">الرصيد</th></tr></thead>
+                    <tbody>
+                        <tr><td colspan="5">رصيد أول المدة</td><td class="num">@WaFormat.Quantity(card.Opening)</td></tr>
+                        @foreach (var r in card.Rows)
+                        {
+                            <tr><td>@WaFormat.Local(r.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm")</td><td>@r.Kind</td><td><bdi>@r.Document</bdi></td>
+                                <td class="num">@(r.In > 0 ? WaFormat.Quantity(r.In) : "")</td><td class="num">@(r.Out > 0 ? WaFormat.Quantity(r.Out) : "")</td><td class="num">@WaFormat.Quantity(r.Balance)</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><td colspan="3">رصيد آخر المدة</td><td class="num">@WaFormat.Quantity(card.TotalIn)</td><td class="num">@WaFormat.Quantity(card.TotalOut)</td><td class="num">@WaFormat.Quantity(card.Closing)</td></tr></tfoot>
+                </table>
+            </div>
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private ItemCardChoicesDto? choices;
+    private SudanPeriod period = SudanPeriod.Preset("month");
+    private Guid? productId, locationId;
+    private string productText = "";
+    private ItemCardDto? card;
+    private IReadOnlyList<string> Lines => card is null ? [] : ["الصنف: " + card.ProductName + " — " + card.Sku, "الموقع: " + (choices?.Locations.FirstOrDefault(l => l.Id == card.LocationId)?.Name ?? card.LocationName), "الفترة: " + period.Text];
+
+    protected override async Task LoadAsync()
+    {
+        choices = await Api.GetAsync<ItemCardChoicesDto>(SessionKey, "api/reports/item-card/choices", Lifetime.Token);
+        if (choices.Locations.Count == 1) locationId = choices.Locations[0].Id;
+        var q = System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query);
+        if (Guid.TryParse(q["productId"], out var p) && choices.Products.FirstOrDefault(x => x.Id == p) is { } chosen) { productId = p; productText = $"{chosen.Name} — {chosen.Sku}"; }
+        if (Guid.TryParse(q["locationId"], out var l)) locationId = l;
+        await FetchAsync();
+    }
+    private async Task FetchAsync()
+    {
+        if (productId is not { } p || locationId is not { } l) { card = null; return; }
+        card = await Api.GetAsync<ItemCardDto>(SessionKey, $"api/reports/item-card?productId={p}&locationId={l}&{period.Query}", Lifetime.Token);
+    }
+    private Task ProductChanged(ChangeEventArgs e)
+    {
+        productText = e.Value?.ToString() ?? "";
+        var match = choices?.Products.FirstOrDefault(x => $"{x.Name} — {x.Sku}" == productText || x.Sku.Equals(productText.Trim(), StringComparison.OrdinalIgnoreCase));
+        productId = match?.Id;
+        if (match is null) { card = null; if (productText.Trim().Length > 0) Error = "اختر صنفاً من القائمة."; return Task.CompletedTask; }
+        return RunAsync(FetchAsync);
+    }
+    private Task LocationChanged(ChangeEventArgs e) { locationId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null; return RunAsync(FetchAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet() =>
+        ([new("الوقت"), new("الحركة", false), new("المستند", false), new("وارد"), new("منصرف"), new("الرصيد")],
+         new object?[][] { [null, "رصيد أول المدة", null, null, null, card!.Opening] }
+            .Concat(card.Rows.Select(r => new object?[] { r.OccurredAtUtc, r.Kind, r.Document, r.In, r.Out, r.Balance }))
+            .Append([null, "رصيد آخر المدة", null, card.TotalIn, card.TotalOut, card.Closing]));
+}

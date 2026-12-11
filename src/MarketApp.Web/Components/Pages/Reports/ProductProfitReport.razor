@@ -1,0 +1,95 @@
+@page "/reports/product-profit"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
+<PageTitle>ربحية المنتجات | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="ربحية المنتجات والتصنيفات" Subtitle="ربح الفرع = سعر البيع − سعر الأساس، بعد المرتجعات. الأصناف الأعلى ربحاً والأدنى في الفترة."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <PeriodPicker Value="period" ValueChanged="p => Set(() => period = p)" Disabled="Busy" />
+        <BranchFilter Branches="branches" Value="branchId" ValueChanged="v => Set(() => branchId = v)" Disabled="Busy" AllLabel="@(HasRole("FinanceManager") ? "كل الفروع" : "فروعي")" />
+        <label class="wa-field"><span>التصنيف</span>
+            <select class="wa-select" value="@categoryId" disabled="@Busy" @onchange="e => Set(() => categoryId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null)">
+                <option value="">كل التصنيفات</option>
+                @foreach (var c in categories) { <option value="@c.Id">@c.Name</option> }
+            </select>
+        </label>
+        <label class="wa-field"><span>عدد الأصناف</span>
+            <select class="wa-select" value="@top" disabled="@Busy" @onchange="e => Set(() => top = int.Parse(e.Value!.ToString()!))">
+                <option value="10">10</option><option value="20">20</option><option value="50">50</option>
+            </select>
+        </label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            @if (report.ProductCount == 0)
+            {
+                <div class="wa-empty"><span class="wa-icon" aria-hidden="true">inventory</span><p>لا مبيعات في هذه الفترة.</p></div>
+            }
+            else
+            {
+                <section class="wa-card"><div class="wa-card-head"><h2>الأعلى ربحاً</h2><span class="wa-muted">من @report.ProductCount صنفاً</span></div>@Table(report.Top)</section>
+                @if (report.Bottom.Count > 0)
+                {
+                    <section class="wa-card"><div class="wa-card-head"><h2>الأدنى ربحاً</h2></div>@Table(report.Bottom)</section>
+                }
+            }
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private SudanPeriod period = SudanPeriod.Preset("month");
+    private List<BranchDto> branches = [];
+    private IReadOnlyList<ReportChoice> categories = [];
+    private Guid? branchId, categoryId;
+    private int top = 20;
+    private ProductProfitDto? report;
+    private IReadOnlyList<string> Lines => ["الفترة: " + period.Text, branchId is { } b ? "الفرع: " + branches.FirstOrDefault(x => x.Id == b)?.Name : "",
+        categoryId is { } c ? "التصنيف: " + categories.FirstOrDefault(x => x.Id == c)?.Name : ""];
+
+    private RenderFragment Table(IReadOnlyList<ProductProfitRow> rows) => __builder =>
+    {
+        <div class="wa-table-wrap">
+            <table class="wa-table wa-report-table">
+                <thead><tr><th>الصنف</th><th>التصنيف</th><th class="num">صافي الكمية</th><th class="num">صافي المبيعات</th><th class="num">ربح الفرع</th><th class="num">النسبة</th><th class="num">متوسط البيع</th><th class="num">متوسط الأساس</th>@if (report!.CanViewFinancials) { <th class="num">هامش المالك</th> }</tr></thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr><td>@r.ProductName <small class="wa-muted"><bdi>@r.Sku</bdi></small></td><td>@r.CategoryName</td><td class="num">@WaFormat.Quantity(r.SoldQuantity - r.ReturnedQuantity)</td>
+                            <td class="num">@WaFormat.Amount(r.NetSalesSdg)</td><td class="num"><span class="@(r.BranchMarginSdg < 0 ? "wa-delta-down" : "")">@WaFormat.Amount(r.BranchMarginSdg)</span></td><td class="num">@r.MarginPercent.ToString("0.#")٪</td>
+                            <td class="num">@WaFormat.Amount(r.AveragePriceSdg)</td><td class="num">@WaFormat.Amount(r.AverageBaselineSdg)</td>
+                            @if (report!.CanViewFinancials) { <td class="num">@(r.OwnerMarginSdg is { } m ? WaFormat.Amount(m) : "تكلفة ناقصة")</td> }</tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    };
+
+    protected override async Task LoadAsync()
+    {
+        branches = await ReportBranches.LoadAsync(Api, SessionKey, User, Lifetime.Token);
+        categories = (await Api.GetAsync<ProductReportOptions>(SessionKey, "api/product-reports/options", Lifetime.Token)).Categories;
+        await FetchAsync();
+    }
+    private async Task FetchAsync() => report = await Api.GetAsync<ProductProfitDto>(SessionKey,
+        $"api/reports/product-profit?{period.Query}&top={top}" + (branchId is { } b ? $"&branchId={b}" : "") + (categoryId is { } c ? $"&categoryId={c}" : ""), Lifetime.Token);
+    private Task Set(Action change) { change(); return RunAsync(FetchAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet()
+    {
+        List<ReportColumn> cols = [new("الترتيب", false), new("الصنف", false), new("الرمز", false), new("التصنيف", false), new("مباع"), new("مرتجع"), new("صافي المبيعات"), new("ربح الفرع"), new("النسبة ٪"), new("متوسط البيع"), new("متوسط الأساس")];
+        if (report!.CanViewFinancials) cols.Add(new("هامش المالك"));
+        object?[] Cells(string rank, ProductProfitRow r)
+        {
+            List<object?> c = [rank, r.ProductName, r.Sku, r.CategoryName, r.SoldQuantity, r.ReturnedQuantity, r.NetSalesSdg, r.BranchMarginSdg, r.MarginPercent, r.AveragePriceSdg, r.AverageBaselineSdg];
+            if (report.CanViewFinancials) c.Add(r.OwnerMarginSdg);
+            return [.. c];
+        }
+        return (cols, report.Top.Select(r => Cells("الأعلى", r)).Concat(report.Bottom.Select(r => Cells("الأدنى", r))));
+    }
+}

@@ -1,0 +1,84 @@
+@page "/reports/transfers"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,WarehouseOperator,BranchManager")]
+<PageTitle>تقرير التحويلات | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="تقرير التحويلات" Subtitle="التحويلات في الفترة وكل ما هو في الطريق الآن. العجز والتالف عند الاستلام يتحملهما المالك."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <PeriodPicker Value="period" ValueChanged="p => Set(() => period = p)" Disabled="Busy" />
+        <BranchFilter Branches="branches" Value="branchId" ValueChanged="v => Set(() => branchId = v)" Disabled="Busy" AllLabel="@(HasRole("FinanceManager") ? "كل الفروع" : "فروعي")" />
+        <label class="wa-field"><span>الحالة</span>
+            <select class="wa-select" value="@status" disabled="@Busy" @onchange='e => Set(() => status = e.Value?.ToString() ?? "")'>
+                <option value="">الكل</option><option value="InTransit">في الطريق</option><option value="Received">مستلم</option><option value="Draft">مسودة</option>
+                <option value="ReturnRequested">طلب إرجاع</option><option value="Returned">مُرجع</option><option value="Cancelled">ملغى</option>
+            </select>
+        </label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">في الطريق الآن</span><span class="wa-kpi-value">@report.InTransit</span>@if (report.InTransitOverDays > 0) { <span class="wa-kpi-sub wa-delta-down">@report.InTransitOverDays منها أكثر من 3 أيام</span> }</div>
+                <div class="wa-kpi"><span class="wa-kpi-label">عجز وتالف عند الاستلام</span><span class="wa-kpi-value">@WaFormat.Quantity(report.ShortQuantity + report.DamagedQuantity)</span><span class="wa-kpi-sub">عجز @WaFormat.Quantity(report.ShortQuantity) · تالف @WaFormat.Quantity(report.DamagedQuantity)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">قيمة الفاقد بالأساس</span><span class="wa-kpi-value">@WaFormat.Sdg(report.LossBaselineSdg)</span>@if (report.LossCostUsd is { } totalCost) { <span class="wa-kpi-sub">بالتكلفة @WaFormat.Usd(totalCost)</span> }</div>
+            </div>
+            @if (report.Rows.Count == 0)
+            {
+                <div class="wa-empty"><span class="wa-icon" aria-hidden="true">local_shipping</span><p>لا تحويلات في هذه الفترة.</p></div>
+            }
+            else
+            {
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>الرقم</th><th>من</th><th>إلى</th><th>الحالة</th><th>الإنشاء</th><th>الاستلام</th><th class="num">الكمية</th><th class="num">عجز</th><th class="num">تالف</th><th class="num">الفاقد بالأساس</th>@if (report.CanViewFinancials) { <th class="num">بالتكلفة $</th> }</tr></thead>
+                        <tbody>
+                            @foreach (var r in report.Rows)
+                            {
+                                <tr><td><a href="@($"/stock-transfers/{r.Id}")"><bdi>@r.Number</bdi></a></td><td>@r.Source</td><td>@r.Destination</td>
+                                    <td>@r.Status@if (r.DaysInTransit is { } d) { <span class="wa-status @(d > 3 ? "wa-status-warn" : "wa-status-ok")">@d يوم</span> }</td>
+                                    <td>@WaFormat.Local(r.CreatedAtUtc).ToString("dd/MM HH:mm")</td><td>@(r.ReceivedAtUtc is { } at ? WaFormat.Local(at).ToString("dd/MM HH:mm") : "—")</td>
+                                    <td class="num">@WaFormat.Quantity(r.Quantity)</td><td class="num">@(r.ShortQuantity > 0 ? WaFormat.Quantity(r.ShortQuantity) : "")</td><td class="num">@(r.DamagedQuantity > 0 ? WaFormat.Quantity(r.DamagedQuantity) : "")</td>
+                                    <td class="num">@(r.LossBaselineSdg > 0 ? WaFormat.Amount(r.LossBaselineSdg) : "")</td>
+                                    @if (report.CanViewFinancials) { <td class="num">@(r.LossCostUsd is { } c && c > 0 ? WaFormat.Usd(c) : "")</td> }</tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private SudanPeriod period = SudanPeriod.Preset("month");
+    private List<BranchDto> branches = [];
+    private Guid? branchId;
+    private string status = "";
+    private TransferReportDto? report;
+    private IReadOnlyList<string> Lines => ["الفترة: " + period.Text, branchId is { } b ? "الفرع: " + branches.FirstOrDefault(x => x.Id == b)?.Name : "", status.Length > 0 ? "الحالة: " + status : ""];
+
+    protected override async Task LoadAsync()
+    {
+        branches = await ReportBranches.LoadAsync(Api, SessionKey, User, Lifetime.Token);
+        await FetchAsync();
+    }
+    private async Task FetchAsync() => report = await Api.GetAsync<TransferReportDto>(SessionKey,
+        $"api/reports/transfers?{period.Query}" + (branchId is { } b ? $"&branchId={b}" : "") + (status.Length > 0 ? $"&status={status}" : ""), Lifetime.Token);
+    private Task Set(Action change) { change(); return RunAsync(FetchAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet()
+    {
+        List<ReportColumn> cols = [new("الرقم", false), new("من", false), new("إلى", false), new("الحالة", false), new("الإنشاء"), new("الشحن"), new("الاستلام"), new("أيام في الطريق"), new("الكمية"), new("عجز"), new("تالف"), new("الفاقد بالأساس")];
+        if (report!.CanViewFinancials) cols.Add(new("الفاقد بالتكلفة $"));
+        return (cols, report.Rows.Select(r =>
+        {
+            List<object?> c = [r.Number, r.Source, r.Destination, r.Status, r.CreatedAtUtc, r.ShippedAtUtc, r.ReceivedAtUtc, r.DaysInTransit, r.Quantity, r.ShortQuantity, r.DamagedQuantity, r.LossBaselineSdg];
+            if (report.CanViewFinancials) c.Add(r.LossCostUsd);
+            return c.ToArray();
+        }));
+    }
+}

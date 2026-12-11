@@ -1,0 +1,19 @@
+@* Report branch filter: "all" for finance, "my branches" for a manager; hidden when there is nothing to pick. *@
+@if (Branches.Count > 0)
+{
+    <label class="wa-field"><span>الفرع</span>
+        <select class="wa-select" value="@Value" disabled="@Disabled" @onchange="Changed">
+            <option value="">@(AllLabel)</option>
+            @foreach (var b in Branches) { <option value="@b.Id">@b.Name</option> }
+        </select>
+    </label>
+}
+@code {
+    [Parameter] public List<MarketApp.Application.DTOs.Branches.BranchDto> Branches { get; set; } = [];
+    [Parameter] public Guid? Value { get; set; }
+    [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string AllLabel { get; set; } = "كل الفروع";
+    private Task Changed(ChangeEventArgs e) => ValueChanged.InvokeAsync(Guid.TryParse(e.Value?.ToString(), out var g) ? g : null);
+    public string Name(Guid? id) => id is { } g ? Branches.FirstOrDefault(b => b.Id == g)?.Name ?? "" : AllLabel;
+}

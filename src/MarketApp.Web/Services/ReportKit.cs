@@ -88,3 +88,12 @@ public static class ReportExcel
 
     public static string FileName(string title) => $"{title} {WaFormat.Today():yyyy-MM-dd}.xlsx";
 }
+
+public static class ReportBranches
+{
+    // Finance picks any branch; a branch manager only assigned branches; other roles get no branch filter.
+    public static async Task<List<MarketApp.Application.DTOs.Branches.BranchDto>> LoadAsync(PortalApiClient api, string? key, System.Security.Claims.ClaimsPrincipal user, CancellationToken ct) =>
+        user.IsInRole("FinanceManager") ? await api.AllAsync<MarketApp.Application.DTOs.Branches.BranchDto>(key, "api/finance/branch-choices", ct)
+        : user.IsInRole("BranchManager") ? await api.AllAsync<MarketApp.Application.DTOs.Branches.BranchDto>(key, "api/branches", ct)
+        : [];
+}

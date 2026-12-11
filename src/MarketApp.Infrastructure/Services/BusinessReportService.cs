@@ -13,7 +13,7 @@ namespace MarketApp.Infrastructure.Services;
 // R-13 closings, the R-01 comparison and the seller's shift summary. Branch nets use the manager-ledger formula
 // (BR-PRF-03): Σ(S − B) of sales − Σ(S − B) of returns − branch expenses. Branch damage and count shortages are
 // branch expenses at baseline (BranchRequestsController), so they are inside the net.
-public sealed class BusinessReportService(AppDbContext db, IAccountingQueries accounting)
+public sealed partial class BusinessReportService(AppDbContext db, IAccountingQueries accounting)
 {
     // Earliest instant the manager ledger accepts; used when a branch has no settlement yet.
     public static readonly DateTime LedgerOrigin = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);

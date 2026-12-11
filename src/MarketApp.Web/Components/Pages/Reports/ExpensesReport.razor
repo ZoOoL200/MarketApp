@@ -1,0 +1,64 @@
+@page "/reports/expenses"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
+<PageTitle>تقرير المصروفات | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="تقرير المصروفات" Subtitle="مصروفات الفروع حسب الشهر والفرع والنوع، ومصروفات المالك للمالية. الملغاة لا تُحسب."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <PeriodPicker Value="period" ValueChanged="p => Set(() => period = p)" Disabled="Busy" />
+        <BranchFilter Branches="branches" Value="branchId" ValueChanged="v => Set(() => branchId = v)" Disabled="Busy" AllLabel="@(HasRole("FinanceManager") ? "كل الفروع ومصروفات المالك" : "فروعي")" />
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">مصروفات الفروع</span><span class="wa-kpi-value">@WaFormat.Sdg(report.BranchExpensesSdg)</span></div>
+                @if (report.OwnerExpensesSdg is { } o) { <div class="wa-kpi"><span class="wa-kpi-label">مصروفات المالك</span><span class="wa-kpi-value">@WaFormat.Sdg(o)</span></div> }
+            </div>
+            @if (report.Rows.Count == 0)
+            {
+                <div class="wa-empty"><span class="wa-icon" aria-hidden="true">payments</span><p>لا مصروفات في هذه الفترة.</p></div>
+            }
+            else
+            {
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>الشهر</th><th>الفرع</th><th>النوع</th><th>المصدر</th><th class="num">العدد</th><th class="num">المبلغ ج.س</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in report.Rows)
+                            {
+                                <tr><td>@MonthText(r.Month)</td><td>@(r.BranchName ?? "عام")</td><td>@r.Category</td><td>@r.Source</td><td class="num">@r.Count</td><td class="num">@WaFormat.Amount(r.AmountSdg)</td></tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><td colspan="5">الإجمالي</td><td class="num">@WaFormat.Amount(report.Rows.Sum(r => r.AmountSdg))</td></tr></tfoot>
+                    </table>
+                </div>
+            }
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private SudanPeriod period = SudanPeriod.Preset("month");
+    private List<BranchDto> branches = [];
+    private Guid? branchId;
+    private ExpenseReportDto? report;
+    private IReadOnlyList<string> Lines => ["الفترة: " + period.Text, branchId is { } b ? "الفرع: " + branches.FirstOrDefault(x => x.Id == b)?.Name : ""];
+    private static string MonthText(string m) => m.Length == 7 ? $"{m[5..]}/{m[..4]}" : m;
+
+    protected override async Task LoadAsync()
+    {
+        branches = await ReportBranches.LoadAsync(Api, SessionKey, User, Lifetime.Token);
+        await FetchAsync();
+    }
+    private async Task FetchAsync() => report = await Api.GetAsync<ExpenseReportDto>(SessionKey, $"api/reports/expenses?{period.Query}" + (branchId is { } b ? $"&branchId={b}" : ""), Lifetime.Token);
+    private Task Set(Action change) { change(); return RunAsync(FetchAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet() =>
+        ([new("الشهر", false), new("الفرع", false), new("النوع", false), new("المصدر", false), new("العدد"), new("المبلغ ج.س")],
+         report!.Rows.Select(r => new object?[] { MonthText(r.Month), r.BranchName ?? "عام", r.Category, r.Source, r.Count, r.AmountSdg }));
+}

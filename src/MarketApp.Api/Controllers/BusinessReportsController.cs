@@ -41,6 +41,45 @@ public sealed class BusinessReportsController(BusinessReportService reports, App
     [HttpGet("today"), Authorize(Roles = FinanceOrManager)]
     public Task<TodayCompareDto> Today(CancellationToken ct) => reports.TodayAsync(Actor, Financial, ct);
 
+    // Batch 2.
+    private const string StockRoles = AppRoles.FinanceManager + "," + AppRoles.WarehouseOperator + "," + AppRoles.BranchManager;
+    private bool AllLocations => User.IsInRole(AppRoles.FinanceManager) || User.IsInRole(AppRoles.WarehouseOperator);
+
+    [HttpGet("product-profit"), Authorize(Roles = FinanceOrManager)]
+    public Task<ProductProfitDto> ProductProfit([FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, [FromQuery] Guid? branchId, [FromQuery] Guid? categoryId,
+        [FromQuery] int top = 20, CancellationToken ct = default) => reports.ProductProfitAsync(Actor, Financial, branchId, categoryId, fromUtc, toUtc, top, ct);
+
+    [HttpGet("dead-stock"), Authorize(Roles = FinanceOrManager)]
+    public Task<DeadStockDto> DeadStock([FromQuery] Guid? branchId, [FromQuery] int days = 60, [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 50,
+        CancellationToken ct = default) => reports.DeadStockAsync(Actor, Financial, branchId, days, pageNumber, pageSize, ct);
+
+    [HttpGet("item-card/choices"), Authorize(Roles = StockRoles)]
+    public Task<ItemCardChoicesDto> ItemCardChoices(CancellationToken ct) => reports.ItemCardChoicesAsync(Actor, AllLocations, ct);
+
+    [HttpGet("item-card"), Authorize(Roles = StockRoles)]
+    public Task<ItemCardDto> ItemCard([FromQuery] Guid productId, [FromQuery] Guid locationId, [FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, CancellationToken ct) =>
+        reports.ItemCardAsync(Actor, AllLocations, productId, locationId, fromUtc, toUtc, ct);
+
+    [HttpGet("transfers"), Authorize(Roles = StockRoles)]
+    public Task<TransferReportDto> Transfers([FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, [FromQuery] Guid? branchId, [FromQuery] string? status, CancellationToken ct) =>
+        reports.TransfersAsync(Actor, Financial, AllLocations, branchId, status, fromUtc, toUtc, ct);
+
+    [HttpGet("purchases"), Authorize(Roles = AppRoles.FinanceManager)]
+    public Task<PurchaseReportDto> Purchases([FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, [FromQuery] Guid? supplierId, CancellationToken ct) =>
+        reports.PurchasesAsync(supplierId, fromUtc, toUtc, ct);
+
+    [HttpGet("supplier-statement/{supplierId:guid}"), Authorize(Roles = AppRoles.FinanceManager)]
+    public Task<SupplierStatementDto> SupplierStatement(Guid supplierId, [FromQuery] string currency, [FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, CancellationToken ct) =>
+        reports.SupplierStatementAsync(supplierId, (currency ?? "").Trim().ToUpperInvariant(), fromUtc, toUtc, ct);
+
+    [HttpGet("expenses"), Authorize(Roles = FinanceOrManager)]
+    public Task<ExpenseReportDto> Expenses([FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, [FromQuery] Guid? branchId, CancellationToken ct) =>
+        reports.ExpensesAsync(Actor, Financial, branchId, fromUtc, toUtc, ct);
+
+    [HttpGet("losses"), Authorize(Roles = FinanceOrManager)]
+    public Task<LossReportDto> Losses([FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc, [FromQuery] Guid? branchId, CancellationToken ct) =>
+        reports.LossesAsync(Actor, Financial, branchId, fromUtc, toUtc, ct);
+
     [HttpGet("my-day/{branchId:guid}"), Authorize(Roles = AppRoles.Seller + "," + AppRoles.BranchManager)]
     public async Task<IActionResult> MyDay(Guid branchId, CancellationToken ct)
     {

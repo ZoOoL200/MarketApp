@@ -75,7 +75,8 @@ public static class AdminNavigation
                 new("الإعدادات", [Rate])]);
         if (user.IsInRole(AppRoles.WarehouseOperator))
             return new("keeper", "أمين المخزن", [
-                new("المخزن المركزي", [Dash, Stock, Transfers, new("purchase-receiving", "استلام المشتريات", "move_to_inbox", "الاستلام")])]);
+                new("المخزن المركزي", [Dash, Stock, Transfers, new("purchase-receiving", "استلام المشتريات", "move_to_inbox", "الاستلام")]),
+                new("التقارير", [new("reports/item-card", "كارت الصنف", "inventory"), new("reports/transfers", "تقرير التحويلات", "local_shipping")])]);
         if (user.IsInRole(AppRoles.PurchasingManager))
             return new("purchasing", "مدير المشتريات", [new("المشتريات", [Dash, PurchaseInvoices, Suppliers, Stock])]);
         if (user.IsInRole(AppRoles.SystemAuditor))
@@ -135,6 +136,13 @@ public static class AdminNavigation
         "reports/stock-value" => "inventory_2",
         "reports/stock-cover" => "production_quantity_limits",
         "reports/closings" => "point_of_sale",
+        "reports/product-profit" => "trending_up",
+        "reports/dead-stock" => "hourglass_bottom",
+        "reports/item-card" => "inventory",
+        "reports/transfers" => "local_shipping",
+        "reports/purchases" => "request_quote",
+        "reports/expenses" => "payments",
+        "reports/losses" => "report",
         "stock-adjustments" => "tune",
         "accounting" => "calculate",
         "branches" => "storefront",

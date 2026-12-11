@@ -63,6 +63,13 @@
         new("/reports/stock-value", "قيمة المخزون", "قيمة البضاعة بالدولار وبسعر الصرف اليوم لكل موقع", "inventory_2", Finance),
         new("/reports/stock-cover", "النواقص وأيام التغطية", "ما ينفد قريباً والكمية المقترحة وما يتوفر في فروع أخرى", "production_quantity_limits", Both),
         new("/reports/closings", "الإقفالات والنقدية", "إقفالات اليوم والعجز والزيادة والفروع المتأخرة", "point_of_sale", Both),
+        new("/reports/product-profit", "ربحية المنتجات", "الأصناف الأعلى ربحاً والأدنى، ومتوسط البيع مقابل الأساس", "trending_up", Both),
+        new("/reports/dead-stock", "المخزون الراكد", "بضاعة بلا بيع منذ 30 أو 60 أو 90 يوماً، وأين تُباع", "hourglass_bottom", Both),
+        new("/reports/item-card", "كارت الصنف", "أول المدة والوارد والمنصرف ورصيد آخر المدة لصنف في موقع", "inventory", Both),
+        new("/reports/transfers", "التحويلات", "ما في الطريق وعمره، والعجز والتالف عند الاستلام", "local_shipping", Both),
+        new("/reports/expenses", "المصروفات", "حسب الشهر والفرع والنوع، ومصروفات المالك للمالية", "payments", Both),
+        new("/reports/losses", "التالف والعجز والخسائر", "قيمة كل خسارة ومن يتحملها", "report", Both),
+        new("/reports/purchases", "المشتريات والموردون", "المشتريات حسب المورد والعملة وكشف حساب المورد", "request_quote", Finance),
         new("/manager-ledger", "كشف حساب المدير", "الحصة والسحوبات والخصومات والرصيد", "receipt_long", Both),
         new("/branch-monitor", "متابعة الفروع", "النقد في الدرج وآخر مزامنة لكل فرع", "monitoring", Finance),
     ];
