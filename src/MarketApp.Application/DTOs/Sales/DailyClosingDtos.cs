@@ -50,6 +50,8 @@ public record DailyClosingPreviewDto(Guid BranchId, DateTime? FirstRecordAtUtc, 
     public decimal TotalDue => ExpectedCash + ExpectedBankak;
     // Held surpluses (أمانة) that stay in the drawer with the float; the count includes them.
     public decimal HeldCash { get; init; }
+    // Expenses paid by Bankak (DrawerExpenses is the cash ones); already taken out of ExpectedBankak.
+    public decimal BankakExpenses { get; init; }
     public int WithdrawalsCount { get; init; }
     // BR-SAL-13: cash of offline sales held for review; it stays in the drawer like the float until they are posted or voided.
     public decimal PendingOfflineCash { get; init; }

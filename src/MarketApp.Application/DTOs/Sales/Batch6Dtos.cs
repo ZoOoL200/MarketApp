@@ -18,6 +18,13 @@ public sealed class RegisterHeartbeatDto
     [Range(0, 100000)] public int PendingSales { get; set; }
 }
 // The cashier keeps selling offline for at most OfflineHours after LastSeen (BR-SAL-12), measured with server time.
-public record RegisterHeartbeatResultDto(DateTime ServerTimeUtc, int OfflineHours, DateTime SellUntilUtc);
+public record RegisterHeartbeatResultDto(DateTime ServerTimeUtc, int OfflineHours, DateTime SellUntilUtc)
+{
+    /// <summary>This register's code (K1, K2…) for final offline receipt numbers.</summary>
+    public string? RegisterCode { get; init; }
+}
 public record CashierRegisterDto(Guid Id, Guid BranchId, string Name, Guid LastUserId, DateTime LastSeenAtUtc, string? AppVersion,
-    int PendingSales, bool Online);
+    int PendingSales, bool Online)
+{
+    public string? Code { get; init; }
+}

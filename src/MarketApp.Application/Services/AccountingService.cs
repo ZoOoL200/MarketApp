@@ -32,7 +32,7 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
     }
     public static ExpenseDto ToDto(BranchExpense e) => new(e.Id, e.BranchId, e.ClientExpenseId, e.Category, e.EmployeeUserId,
         e.Amount, e.OccurredAtUtc, e.Description, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason)
-        { PaidFromDrawer = e.PaidFromDrawer, DailyClosingId = e.DailyClosingId, ConvertedToWithdrawalId = e.ConvertedToWithdrawalId };
+        { PaidFromDrawer = e.PaidFromDrawer, PaymentMethod = e.PaymentMethod, DailyClosingId = e.DailyClosingId, ConvertedToWithdrawalId = e.ConvertedToWithdrawalId };
     public async Task<StockCostDto> InitializeCostAsync(Guid actorId, InitializeStockCostDto request, CancellationToken ct)
     {
         Validate(request); Scale(request.UnitCostUsd!.Value, 6); Scale(request.ExpectedQuantity, 3); Reason(request.Reason);
@@ -93,7 +93,10 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
             throw new RequestException(400, "Employee must be an active seller assigned to this branch.");
         if (request.Category == "Salary" && request.EmployeeUserId is Guid salaryUser && await sales.IsAssignedUserAsync(branchId, salaryUser, AppRoles.BranchManager, ct))
             throw new RequestException(400, "المدير ليس له راتب. استخدم سجل صرف المستحقات المالية للمدير.");
-        var expense = new BranchExpense { BranchId = branchId, ClientExpenseId = request.ClientExpenseId, RequestHash = hash,
+        var method = request.PaymentMethod ?? MarketApp.Domain.Enums.PaymentMethod.Cash;
+        if (method is not (MarketApp.Domain.Enums.PaymentMethod.Cash or MarketApp.Domain.Enums.PaymentMethod.Bankak))
+            throw new RequestException(400, "اختر طريقة الدفع: نقدًا أو بنكك.");
+        var expense = new BranchExpense { BranchId = branchId, PaymentMethod = method, ClientExpenseId = request.ClientExpenseId, RequestHash = hash,
             Category = request.Category, EmployeeUserId = request.EmployeeUserId, Amount = request.Amount,
             OccurredAtUtc = request.OccurredAtUtc, Description = request.Description.Trim(), CreatedByUserId = actorId,
             PaidFromDrawer = request.PaidFromDrawer ?? byManager };
@@ -120,17 +123,20 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
             throw new ConflictException("يُحوَّل إلى سحب فقط مصروف سجله مدير الفرع.");
         var branch = await work.Branches.FindAsync(b => b.Id == branchId, cancellationToken: ct) ?? throw new RequestException(404, "Branch not found.");
         var available = await ledger.AvailableAsync(branchId, ct);
+        var bankak = expense.PaymentMethod == MarketApp.Domain.Enums.PaymentMethod.Bankak;
         var count = (await work.WithdrawalRequests.GetAllAsync(w => w.BranchId == branchId, cancellationToken: ct)).Count;
         var now = DateTime.UtcNow;
         var withdrawal = new MarketApp.Domain.Entity.Finance.WithdrawalRequest
         {
             ClientRequestId = expense.Id, RequestHash = Hash(new { expense.Id, kind = "ExpenseConversion" }), BranchId = branchId,
-            ManagerUserId = expense.CreatedByUserId, AmountSdg = expense.Amount, PaidFromDrawer = expense.PaidFromDrawer,
+            // A Bankak expense left the Bankak takings, not the drawer: it stays in its closing (see DailyClosingService) and
+            // the withdrawal only charges the manager.
+            ManagerUserId = expense.CreatedByUserId, AmountSdg = expense.Amount, PaidFromDrawer = expense.PaidFromDrawer && !bankak,
             Note = $"مصروف محوَّل: {expense.Description}", RequestedAtUtc = now, Number = $"WR-{branch.Code}-{count + 1:D5}",
             Status = MarketApp.Domain.Enums.WithdrawalStatus.Approved, DecidedByUserId = actorId, DecidedAtUtc = now,
             DecisionNote = reason, IsAdvance = expense.Amount > available,
             // Already inside a closing: that closing counted it as an expense, so it must not be counted again.
-            DailyClosingId = expense.PaidFromDrawer ? expense.DailyClosingId : null
+            DailyClosingId = expense.PaidFromDrawer && !bankak ? expense.DailyClosingId : null
         };
         withdrawal.LedgerEntryId = await ledger.DeductAsync(branchId, expense.CreatedByUserId, "Withdrawal", expense.Amount,
             withdrawal.Id, actorId, $"سحب {withdrawal.Number} من مصروف مرفوض: {reason}", withdrawal.Number, ct);

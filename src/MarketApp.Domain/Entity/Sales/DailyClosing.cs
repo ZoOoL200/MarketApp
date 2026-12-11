@@ -27,6 +27,8 @@ public class DailyClosing
     public decimal CashRefundsSdg { get; set; }
     public decimal BankakRefundsSdg { get; set; }
     public decimal DrawerExpensesSdg { get; set; }
+    // Branch expenses paid by Bankak; they lower the Bankak remittance (DrawerExpensesSdg is cash only).
+    public decimal BankakExpensesSdg { get; set; }
     // Approved manager withdrawals paid from the drawer (BR-CLS-02); filled from batch 3.
     public decimal DrawerWithdrawalsSdg { get; set; }
     // BR-CLS-09: the fixed float left in the drawer, copied from the branch at submission.

@@ -25,6 +25,8 @@ public sealed class CreateExpenseDto
     // BR-CLS-02: cash taken from the branch drawer; the next daily closing subtracts it.
     // The branch manager's expenses are drawer expenses unless he says otherwise.
     public bool? PaidFromDrawer { get; set; }
+    // Cash (default) or Bankak. Bankak lowers the Bankak remittance in the closing instead of the cash.
+    public MarketApp.Domain.Enums.PaymentMethod? PaymentMethod { get; set; }
 }
 public sealed class ConvertExpenseDto
 {
@@ -54,6 +56,7 @@ public record ExpenseDto(Guid Id, Guid BranchId, Guid ClientExpenseId, string Ca
     Guid? VoidedByUserId, DateTime? VoidedAtUtc, string? VoidReason)
 {
     public bool PaidFromDrawer { get; init; }
+    public MarketApp.Domain.Enums.PaymentMethod PaymentMethod { get; init; } = MarketApp.Domain.Enums.PaymentMethod.Cash;
     public Guid? DailyClosingId { get; init; }
     public Guid? ConvertedToWithdrawalId { get; init; }
 }

@@ -106,7 +106,7 @@ public sealed class ManagerLedgerService(AppDbContext db) : MarketApp.Applicatio
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var previous=await Replay(r.ClientOperationId,hash,ct);if(previous is not null)return ToDto(previous);
         var a=await db.BranchFinanceAccounts.SingleOrDefaultAsync(x=>x.BranchId==branchId,ct)??throw new RequestException(409,"اعتمد استحقاق المدير أولاً.");
-        Version(a,r.ExpectedVersion);Check(r.AmountSdg<=a.AvailableSdg||r.AllowAdvance,"المبلغ يتجاوز المستحق المتاح. السلفة تحتاج موافقتك الصريحة (AllowAdvance).",409);
+        Version(a,r.ExpectedVersion);Check(r.AmountSdg<=a.AvailableSdg||r.AllowAdvance,"المبلغ يتجاوز المستحق المتاح. السحب فوق الرصيد يحتاج موافقتك الصريحة (AllowAdvance).",409);
         Check((await ManagersAsync(branchId,ct)).Any(x=>x.Id==a.ManagerUserId),"المستفيد لم يعد مديراً نشطاً لهذا الفرع. يلزم تسليم مالي قبل الصرف.",409);
         a.AvailableSdg-=r.AmountSdg;var entry=Append(a,r.ClientOperationId,hash,"Payment",-r.AmountSdg,actor,r.Reason,r.Reference,null);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return ToDto(entry);

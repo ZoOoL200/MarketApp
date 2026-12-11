@@ -12,7 +12,7 @@ public partial class InventoryView : UserControl, IHasMainInput
     {
         if (DataContext is not Core.ViewModels.InventoryViewModel { Selected: { } row }) return;
         try { Printing.SkuLabel.Print(System.Windows.Window.GetWindow(this)!, row.Sku); }
-        catch (ArgumentException ex) { System.Windows.MessageBox.Show(ex.Message, "طباعة ملصق", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Printing.PrintSystemException) { System.Windows.MessageBox.Show(ex.Message, "طباعة ملصق", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning); }
     }
 
     private void RowDoubleClick(object sender, MouseButtonEventArgs e) =>

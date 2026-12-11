@@ -71,7 +71,7 @@ public class StockTransfersController : ControllerBase
 
     private bool HidePrices => User.IsInRole(AppRoles.Stakeholder) || User.IsInRole(AppRoles.WarehouseOperator);
     private object Present(StockTransferDto t) => HidePrices ? Observer(t) : t;
-    private static object Observer(StockTransferDto t)=>new {t.Id,t.Number,t.Status,t.WaitingFor,t.SourceLocationId,t.DestinationLocationId,t.SourceLocationName,t.DestinationLocationName,t.Notes,t.CreatedAtUtc,t.ShippedAtUtc,t.ReceivedAtUtc,t.ReturnReason,t.ReturnRequestedAtUtc,t.ReturnedAtUtc,t.ReceiptNote,lines=t.Lines.Select(l=>new {l.Id,l.LineNumber,l.ProductId,l.Quantity,l.ShortQuantity,l.DamagedQuantity})};
+    private static object Observer(StockTransferDto t)=>new {t.Id,t.Number,t.Status,t.WaitingFor,t.SourceLocationId,t.DestinationLocationId,t.SourceLocationName,t.DestinationLocationName,t.Notes,t.CreatedAtUtc,t.ShippedAtUtc,t.ReceivedAtUtc,t.ReturnReason,t.ReturnRequestedAtUtc,t.ReturnedAtUtc,t.ReceiptNote,lines=t.Lines.Select(l=>new {l.Id,l.LineNumber,l.ProductId,l.Quantity,l.ShortQuantity,l.DamagedQuantity,l.SurplusQuantity})};
     [HttpPost]
     [Authorize(
         Policy = "AuthenticatedUser",

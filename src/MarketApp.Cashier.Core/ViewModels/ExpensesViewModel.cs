@@ -22,8 +22,15 @@ public sealed partial class ExpensesViewModel(ShellViewModel shell) : ScreenView
     public ObservableCollection<ExpenseRow> Rows { get; } = [];
     public string TotalText => Fmt.Sdg(Rows.Sum(r => r.Amount));
 
-    private decimal? expectedCash;
-    public string ExpectedCashText => expectedCash is decimal c ? $"النقد المتوقع في الدرج {Fmt.Sdg(c)}" : "";
+    private decimal? expectedCash, expectedBankak;
+    public string ExpectedCashText => IsBankak
+        ? expectedBankak is decimal b ? $"بنكك المتوقع للتوريد {Fmt.Sdg(b)}" : ""
+        : expectedCash is decimal c ? $"النقد المتوقع في الدرج {Fmt.Sdg(c)}" : "";
+
+    // Ahmed 2026-12-11: an expense is paid in cash from the drawer or by Bankak; cash is preset.
+    private bool isBankak;
+    public bool IsBankak { get => isBankak; set { if (SetProperty(ref isBankak, value)) { OnPropertyChanged(nameof(IsCash)); OnPropertyChanged(nameof(ExpectedCashText)); Recalc(); } } }
+    public bool IsCash { get => !isBankak; set { if (value) IsBankak = false; } }
 
     private string amountText = "";
     public string AmountText { get => amountText; set { if (SetProperty(ref amountText, value)) Recalc(); } }
@@ -32,7 +39,8 @@ public sealed partial class ExpensesViewModel(ShellViewModel shell) : ScreenView
 
     public string? Problem =>
         Fmt.Parse(AmountText) is not decimal a || a <= 0 ? "اكتب مبلغ المصروف"
-        : expectedCash is decimal c && a > c ? "المبلغ أكبر من النقد المتوقع في الدرج"
+        : !IsBankak && expectedCash is decimal c && a > c ? "المبلغ أكبر من النقد المتوقع في الدرج"
+        : IsBankak && expectedBankak is decimal b && a > b ? "المبلغ أكبر من بنكك المتوقع للتوريد"
         : Note.Trim().Length < 3 ? "اكتب وصف المصروف (3 أحرف على الأقل)"
         : null;
     public bool CanSave => Problem is null && !IsBusy;
@@ -46,6 +54,7 @@ public sealed partial class ExpensesViewModel(ShellViewModel shell) : ScreenView
             .OrderBy(e => e.OccurredAtUtc).Select(e => new ExpenseRow(e, ctx.UtcNow())));
         var preview = await ctx.Api.GetAsync<DailyClosingPreviewDto>($"api/branches/{ctx.Branch.Id}/daily-closings/preview");
         expectedCash = ClosingViewModel.ExpectedInDrawer(preview);
+        expectedBankak = preview.ExpectedBankak;
         OnPropertyChanged(nameof(TotalText)); OnPropertyChanged(nameof(ExpectedCashText)); Recalc();
     });
 
@@ -66,11 +75,12 @@ public sealed partial class ExpensesViewModel(ShellViewModel shell) : ScreenView
         var saved = await ctx.Api.PostAsync<ExpenseDto>($"api/branches/{ctx.Branch!.Id}/expenses", new CreateExpenseDto
         {
             ClientExpenseId = Guid.NewGuid(), Category = "Other", Amount = amount, OccurredAtUtc = ctx.UtcNow(),
-            Description = description, PaidFromDrawer = true
+            Description = description, PaidFromDrawer = true,
+            PaymentMethod = IsBankak ? MarketApp.Domain.Enums.PaymentMethod.Bankak : MarketApp.Domain.Enums.PaymentMethod.Cash
         });
         Shell.Sync.Record(new Operation(OperationKind.Expense, $"مصروف · {(description.Length > 30 ? description[..30] + "…" : description)}", amount, ctx.UtcNow(), false));
         Shell.ShowToast($"سُجّل المصروف {Fmt.Sdg(amount)}");
-        AmountText = ""; Note = "";
+        AmountText = ""; Note = ""; IsBankak = false;
         IsBusy = false;
         await ActivateAsync();
     }
@@ -81,5 +91,5 @@ public sealed record ExpenseRow(ExpenseDto Expense, DateTime Now)
     public decimal Amount => Expense.Amount;
     public string AmountText => Fmt.Money(Amount);
     public string Time => Fmt.DayTime(Expense.OccurredAtUtc, Now).Replace("اليوم ", "");
-    public string Note => Expense.Description;
+    public string Note => Expense.PaymentMethod == MarketApp.Domain.Enums.PaymentMethod.Bankak ? "بنكك · " + Expense.Description : Expense.Description;
 }

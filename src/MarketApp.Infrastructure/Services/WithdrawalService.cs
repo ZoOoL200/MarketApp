@@ -66,7 +66,7 @@ public sealed class WithdrawalService(AppDbContext db, ManagerLedgerService ledg
         var advance = w.AmountSdg > available;
         // BR-EXP-06: an advance is allowed, but only when the owner explicitly accepts it.
         if (advance && !r.AllowAdvance)
-            throw new ConflictException($"المبلغ أكبر من رصيد المدير المتاح ({available:0.##}). وافق على السلفة صراحة (AllowAdvance) أو ارفض الطلب.");
+            throw new ConflictException($"المبلغ أكبر من رصيد المدير المتاح ({available:0.##}). وافق على السحب فوق الرصيد صراحة (AllowAdvance) أو ارفض الطلب.");
         if (!await IsBranchManagerAsync(w.BranchId, w.ManagerUserId, ct))
             throw new ConflictException("صاحب الطلب لم يعد مديراً نشطاً لهذا الفرع.");
         w.LedgerEntryId = await ledger.DeductAsync(w.BranchId, w.ManagerUserId, ManagerLedgerService.WithdrawalKind, w.AmountSdg,

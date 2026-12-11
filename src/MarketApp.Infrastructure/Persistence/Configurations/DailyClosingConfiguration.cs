@@ -17,7 +17,7 @@ public sealed class DailyClosingConfiguration : IEntityTypeConfiguration<DailyCl
         b.HasIndex(x => new { x.BranchId, x.SubmittedAtUtc, x.Id });
         b.HasIndex(x => new { x.Status, x.SubmittedAtUtc });
         foreach (var amount in new[] { nameof(DailyClosing.CashSalesSdg), nameof(DailyClosing.BankakSalesSdg),
-                     nameof(DailyClosing.CashRefundsSdg), nameof(DailyClosing.BankakRefundsSdg), nameof(DailyClosing.DrawerExpensesSdg),
+                     nameof(DailyClosing.CashRefundsSdg), nameof(DailyClosing.BankakRefundsSdg), nameof(DailyClosing.DrawerExpensesSdg), nameof(DailyClosing.BankakExpensesSdg),
                      nameof(DailyClosing.DrawerWithdrawalsSdg), nameof(DailyClosing.ExpectedCashSdg), nameof(DailyClosing.ExpectedBankakSdg),
                      nameof(DailyClosing.CashDifferenceSdg) })
             b.Property(amount).HasPrecision(20, 7);
@@ -40,7 +40,7 @@ public sealed class DailyClosingConfiguration : IEntityTypeConfiguration<DailyCl
         {
             t.HasCheckConstraint("CK_DailyClosing_Amounts", """
                 "CashSalesSdg" >= 0 AND "BankakSalesSdg" >= 0 AND "CashRefundsSdg" >= 0 AND "BankakRefundsSdg" >= 0 AND
-                "DrawerExpensesSdg" >= 0 AND "DrawerWithdrawalsSdg" >= 0 AND "CashFloatSdg" >= 0 AND "HeldCashSdg" >= 0 AND "CountedCashSdg" >= 0 AND
+                "DrawerExpensesSdg" >= 0 AND "BankakExpensesSdg" >= 0 AND "DrawerWithdrawalsSdg" >= 0 AND "CashFloatSdg" >= 0 AND "HeldCashSdg" >= 0 AND "CountedCashSdg" >= 0 AND
                 "SalesCount" >= 0 AND "ReturnsCount" >= 0 AND "ExpensesCount" >= 0
                 """);
             t.HasCheckConstraint("CK_DailyClosing_Status", """

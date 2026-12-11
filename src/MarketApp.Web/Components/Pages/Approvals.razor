@@ -78,7 +78,7 @@
                                 </dl>
                                 @if (IsAdvance(w))
                                 {
-                                    <div class="wa-alert wa-alert-warn"><span class="wa-icon" aria-hidden="true">warning</span><span>المبلغ أكبر من رصيد المدير بـ @WaFormat.Sdg(w.Amount - w.AvailableBeforeSdg!.Value). اعتماده يعني سلفة تُخصم من حصته لاحقاً.</span></div>
+                                    <div class="wa-alert wa-alert-warn"><span class="wa-icon" aria-hidden="true">warning</span><span>المبلغ أكبر من رصيد المدير بـ @WaFormat.Sdg(w.Amount - w.AvailableBeforeSdg!.Value). اعتماده يعني أن الزيادة تُخصم من حصته لاحقاً.</span></div>
                                 }
                                 break;
                             case DailyClosingDto c:
@@ -91,6 +91,10 @@
                                         <dt>مرتجعات</dt><dd>− @WaFormat.Amount(c.Amounts.CashRefunds + c.Amounts.BankakRefunds)</dd>
                                     }
                                     <dt>مصروفات من الدرج</dt><dd>− @WaFormat.Amount(c.Amounts.DrawerExpenses)</dd>
+                                    @if (c.Amounts.BankakExpenses > 0)
+                                    {
+                                        <dt>مصروفات ببنكك</dt><dd>− @WaFormat.Amount(c.Amounts.BankakExpenses)</dd>
+                                    }
                                     <dt>سحوبات من الدرج</dt><dd>− @WaFormat.Amount(c.Amounts.DrawerWithdrawals)</dd>
                                     <dt class="wa-strong">النقد المطلوب</dt><dd class="wa-strong">@WaFormat.Amount(c.Amounts.ExpectedCash)</dd>
                                     <dt class="wa-strong">بنكك المطلوب</dt><dd class="wa-strong">@WaFormat.Amount(c.Amounts.ExpectedBankak)</dd>
@@ -263,7 +267,7 @@
     {
         (Dialog.Reject, ApprovalInbox.Closing) => $"إرجاع {item.Number} للعدّ",
         (Dialog.Reject, _) => $"رفض {item.Number}",
-        (Dialog.ApproveAdvance, _) => "اعتماد السحب كسلفة",
+        (Dialog.ApproveAdvance, _) => "اعتماد السحب فوق الرصيد",
         (_, ApprovalInbox.Closing) => "اعتماد الإقفال",
         _ => "اعتماد السحب"
     };
@@ -275,7 +279,7 @@
             case WithdrawalDto w when dialog is Dialog.Reject:
                 return $"لن يُصرف مبلغ {WaFormat.Sdg(w.Amount)}، ويصل السبب إلى {item.BranchName}.";
             case WithdrawalDto w when dialog is Dialog.ApproveAdvance:
-                return $"المبلغ {WaFormat.Sdg(w.Amount)} أكبر من رصيد المدير بـ {WaFormat.Sdg(w.Amount - w.AvailableBeforeSdg!.Value)}. سيُعتمد كسلفة تُخصم من حصته. هل تؤكد؟";
+                return $"المبلغ {WaFormat.Sdg(w.Amount)} أكبر من رصيد المدير بـ {WaFormat.Sdg(w.Amount - w.AvailableBeforeSdg!.Value)}. ستُخصم الزيادة من حصته لاحقاً. هل تؤكد؟";
             case WithdrawalDto w:
                 return $"سيُعتمد صرف {WaFormat.Sdg(w.Amount)} ويُخصم من رصيد المدير. هل تؤكد؟";
             case DailyClosingDto c when dialog is Dialog.Reject:
@@ -298,7 +302,7 @@
     {
         (Dialog.Reject, ApprovalInbox.Closing) => "أرجِع الإقفال",
         (Dialog.Reject, _) => "ارفض الطلب",
-        (Dialog.ApproveAdvance, _) => "نعم، اعتمد كسلفة",
+        (Dialog.ApproveAdvance, _) => "نعم، اعتمد السحب",
         (_, ApprovalInbox.Closing) => "نعم، اعتمد الإقفال",
         _ => "نعم، اعتمد السحب"
     };

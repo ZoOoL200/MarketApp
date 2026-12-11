@@ -39,6 +39,8 @@ public sealed class CashierRegisterConfiguration : IEntityTypeConfiguration<Cash
         b.Property(x => x.Name).HasMaxLength(100).IsRequired();
         b.Property(x => x.AppVersion).HasMaxLength(40);
         b.HasIndex(x => x.BranchId);
+        b.Property(x => x.Code).HasMaxLength(8);
+        b.HasIndex(x => new { x.BranchId, x.Code }).IsUnique().HasDatabaseName("UX_CashierRegister_Branch_Code");
         b.HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.LastUserId).OnDelete(DeleteBehavior.Restrict);
         b.ToTable("CashierRegisters", t => t.HasCheckConstraint("CK_CashierRegister_Pending", "\"PendingSales\" >= 0"));

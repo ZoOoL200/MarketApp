@@ -14,6 +14,8 @@ public class BranchExpense
     public string Description { get; set; } = "";
     // BR-CLS-02: paid in cash from the branch drawer, so it lowers the day's remittance.
     public bool PaidFromDrawer { get; set; }
+    // Paid in cash from the drawer, or by Bankak from the branch's Bankak takings; the closing lowers that side.
+    public MarketApp.Domain.Enums.PaymentMethod PaymentMethod { get; set; } = MarketApp.Domain.Enums.PaymentMethod.Cash;
     public Guid? DailyClosingId { get; set; }
     // BR-EXP-02/09: the owner turned this expense into a personal withdrawal of the manager.
     public Guid? ConvertedToWithdrawalId { get; set; }

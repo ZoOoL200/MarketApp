@@ -26,6 +26,10 @@ public class StockTransferLineConfiguration
                 "\"ShortQuantity\" >= 0 AND \"DamagedQuantity\" >= 0 AND \"ShortQuantity\" + \"DamagedQuantity\" <= \"Quantity\"");
 
             table.HasCheckConstraint(
+                "CK_StockTransferLines_Surplus",
+                "\"SurplusQuantity\" >= 0");
+
+            table.HasCheckConstraint(
                 "CK_StockTransferLines_BaselineUnitPrice",
                 "\"BaselineUnitPrice\" >= 0");
 
@@ -43,6 +47,7 @@ public class StockTransferLineConfiguration
 
         builder.Property(l => l.ShortQuantity).HasPrecision(18, 3);
         builder.Property(l => l.DamagedQuantity).HasPrecision(18, 3);
+        builder.Property(l => l.SurplusQuantity).HasPrecision(18, 3);
 
         builder.Property(l => l.BaselineUnitPrice)
             .HasPrecision(18, 4)

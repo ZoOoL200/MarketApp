@@ -13,6 +13,8 @@ public sealed class ReceiveStockTransferLineDto
     public Guid StockTransferLineId { get; set; }
     [Range(typeof(decimal), "0", "1000000000")] public decimal ShortQuantity { get; set; }
     [Range(typeof(decimal), "0", "1000000000")] public decimal DamagedQuantity { get; set; }
+    // More than sent arrived: recorded for the owner only, never added to stock.
+    [Range(typeof(decimal), "0", "1000000000")] public decimal SurplusQuantity { get; set; }
 }
 public sealed record TransferReviewPrice(Guid ProductId, decimal BaseUsd, decimal MinimumUsd, decimal SuggestedUsd);
 // CurrentBaseUsd/CurrentMinimumUsd: the destination branch price already set on the price board (prefill).

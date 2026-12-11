@@ -84,7 +84,7 @@
                                 <dt>السبب</dt><dd>@w.Note</dd>
                                 <dt>أُرسل</dt><dd>@WaFormat.When(w.RequestedAtUtc)</dd>
                                 @if (w.DecidedAtUtc is { } decided){<dt>القرار</dt><dd>@WaFormat.When(decided)@(string.IsNullOrWhiteSpace(w.DecisionNote) ? "" : " · " + w.DecisionNote)</dd>}
-                                @if (w.IsAdvance){<dt>ملاحظة</dt><dd class="wa-warn-text">سلفة فوق الرصيد المتاح</dd>}
+                                @if (w.IsAdvance){<dt>ملاحظة</dt><dd class="wa-warn-text">سحب فوق الرصيد المتاح</dd>}
                             </dl>
                             @if (w.Status == WithdrawalStatus.Pending)
                             {
@@ -150,7 +150,7 @@
             </div>
             @if (kind == "withdrawal")
             {
-                <p class="wa-muted wa-note">يُخصم من ثلثك بعد موافقة المالك. إذا زاد عن رصيدك يقرر المالك هل يقبله سلفة.</p>
+                <p class="wa-muted wa-note">يُخصم من ثلثك بعد موافقة المالك. إذا زاد عن رصيدك يقرر المالك هل يقبله ويُخصم من حصتك لاحقاً.</p>
                 <label class="wa-field">المبلغ (ج.س)<DecimalInput TValue="decimal" class="wa-input wa-input-lg" min="0" step="1" @bind-Value="withdrawal.Amount" /></label>
                 <label class="wa-field">السبب<input class="wa-input" @bind="withdrawal.Note" maxlength="1000" placeholder="مثال: مصاريف شخصية" /></label>
                 <label class="wa-check"><input type="checkbox" @bind="withdrawal.PaidFromDrawer" /> آخذه من درج الفرع بعد الموافقة</label>

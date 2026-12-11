@@ -66,7 +66,7 @@
                                 @foreach (var line in s.Lines.OrderBy(l => l.LineNumber))
                                 {
                                     var counted = Counted(s);
-                                    var diff = line.ShortQuantity + line.DamagedQuantity;
+                                    var diff = line.ShortQuantity + line.DamagedQuantity + line.SurplusQuantity;
                                     <div>
                                         <span>@ProductName(line.ProductId)</span>
                                         <span class="wa-num">@WaFormat.Quantity(line.Quantity)</span>
@@ -106,14 +106,15 @@
     private static string DiffText(StockTransferLineDto l) => string.Join(" · ", new[]
     {
         l.ShortQuantity > 0 ? $"ناقص {WaFormat.Quantity(l.ShortQuantity)}" : null,
-        l.DamagedQuantity > 0 ? $"تالف {WaFormat.Quantity(l.DamagedQuantity)}" : null
+        l.DamagedQuantity > 0 ? $"تالف {WaFormat.Quantity(l.DamagedQuantity)}" : null,
+        l.SurplusQuantity > 0 ? $"زيادة {WaFormat.Quantity(l.SurplusQuantity)} · خارج المخزون حتى تحويل تصحيحي" : null
     }.Where(x => x is not null));
 
     public static (string Label, string Tone) StatusOf(StockTransferDto t) => t.Status switch
     {
         "Draft" => ("مسودة", ""),
         "InTransit" => ("في الطريق", "info"),
-        "Received" when t.Lines.Any(l => l.ShortQuantity + l.DamagedQuantity > 0) => ("استُلمت بفرق", "warn"),
+        "Received" when t.Lines.Any(l => l.ShortQuantity + l.DamagedQuantity + l.SurplusQuantity > 0) => ("استُلمت بفرق", "warn"),
         "Received" => ("استُلمت", "ok"),
         "Cancelled" => ("ملغاة", ""),
         "ReturnRequested" => ("طلب إرجاع", "warn"),

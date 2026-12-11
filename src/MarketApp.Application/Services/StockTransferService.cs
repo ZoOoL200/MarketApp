@@ -276,11 +276,15 @@ public class StockTransferService : IStockTransferService
                 if (loss.ShortQuantity < 0 || loss.DamagedQuantity < 0 || loss.ShortQuantity + loss.DamagedQuantity > line.Quantity ||
                     decimal.Round(loss.ShortQuantity, 3) != loss.ShortQuantity || decimal.Round(loss.DamagedQuantity, 3) != loss.DamagedQuantity)
                     return Failure(StockTransferResultStatus.InvalidRequest, "النقص والتالف لا يتجاوزان كمية البند.");
-                line.ShortQuantity = loss.ShortQuantity; line.DamagedQuantity = loss.DamagedQuantity;
+                if (loss.SurplusQuantity < 0 || decimal.Round(loss.SurplusQuantity, 3) != loss.SurplusQuantity)
+                    return Failure(StockTransferResultStatus.InvalidRequest, "كمية الزيادة غير صحيحة.");
+                if (loss.SurplusQuantity > 0 && loss.ShortQuantity > 0)
+                    return Failure(StockTransferResultStatus.InvalidRequest, "لا يجتمع نقص وزيادة في البند نفسه.");
+                line.ShortQuantity = loss.ShortQuantity; line.DamagedQuantity = loss.DamagedQuantity; line.SurplusQuantity = loss.SurplusQuantity;
             }
             var note = string.IsNullOrWhiteSpace(receipt?.Note) ? null : receipt!.Note!.Trim();
-            if (losses.Any(l => l.ShortQuantity + l.DamagedQuantity > 0) && (note is null || note.Length < 3))
-                return Failure(StockTransferResultStatus.InvalidRequest, "اكتب ملاحظة توضح النقص أو التلف.");
+            if (losses.Any(l => l.ShortQuantity + l.DamagedQuantity + l.SurplusQuantity > 0) && (note is null || note.Length < 3))
+                return Failure(StockTransferResultStatus.InvalidRequest, "اكتب ملاحظة توضح النقص أو التلف أو الزيادة.");
             transfer.ReceiptNote = note; transfer.ReceivedByUserId = actorUserId;
         }
 
@@ -747,7 +751,7 @@ public class StockTransferService : IStockTransferService
                 l.ProductId,
                 l.Quantity,
                 l.BaselineUnitPrice,
-                l.Quantity * l.BaselineUnitPrice) { ShortQuantity = l.ShortQuantity, DamagedQuantity = l.DamagedQuantity })
+                l.Quantity * l.BaselineUnitPrice) { ShortQuantity = l.ShortQuantity, DamagedQuantity = l.DamagedQuantity, SurplusQuantity = l.SurplusQuantity })
             .ToList();
 
         return new StockTransferDto(
