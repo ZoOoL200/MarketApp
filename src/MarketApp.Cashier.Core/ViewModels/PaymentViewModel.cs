@@ -158,13 +158,13 @@ public sealed partial class ReceiptDialogViewModel(ShellViewModel shell, CashRec
     public CashReceipt Receipt { get; } = receipt;
     public ReceiptPreview Preview { get; } = new(receipt);
     public bool Queued { get; } = queued;
-    private string message = printed ? "طُبع الإيصال على طابعة الكاشير."
+    private string message = printed ? "أُرسل الإيصال إلى طابعة الكاشير. إن لم يخرج، اضغط إعادة الطباعة."
         : printError is not null ? $"لم يُطبع الإيصال: {printError}" : "لم تُطبع الفاتورة. يمكنك طباعتها الآن.";
     public string Message { get => message; private set => SetProperty(ref message, value); }
     public string? QueuedNote => Queued ? "حُفظت الفاتورة على الجهاز وتُرسل تلقائياً عند الاتصال." : null;
 
     [RelayCommand]
-    private void Reprint() => Message = shell.Printer.TryPrint(Receipt with { IsCopy = true }, out var e) ? "أُعيدت طباعة الإيصال." : $"لم يُطبع الإيصال: {e}";
+    private void Reprint() => Message = shell.Printer.TryPrint(Receipt with { IsCopy = true }, out var e) ? "أُرسلت نسخة الإيصال إلى الطابعة." : $"لم يُطبع الإيصال: {e}";
 
     public Task ConfirmAsync() { shell.Dialog = null; return Task.CompletedTask; }
     public Task CancelAsync() => ConfirmAsync();

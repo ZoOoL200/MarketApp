@@ -70,5 +70,7 @@ public record CatalogProductDto(Guid Id, string Name, string Sku,
     public string? CategoryName { get; init; }
 }
 public record CatalogStockDto(Guid ProductId, Guid InventoryLocationId, decimal Quantity);
+/// <summary>Quantity of a product on its way to a branch location in shipped (in-transit) transfers.</summary>
+public record CatalogIncomingDto(Guid ProductId, Guid InventoryLocationId, decimal Quantity);
 
 public record CatalogLocationDto(Guid Id, string Name, string Code);

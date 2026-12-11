@@ -89,7 +89,10 @@
         </DockPanel>
         <!-- selected request -->
         <DockPanel Visibility="{Binding Selected, Converter={StaticResource NotNullVisible}}">
-          <StackPanel DockPanel.Dock="Top">
+          <Button DockPanel.Dock="Bottom" Style="{StaticResource Danger}" Content="إلغاء الطلب" Command="{Binding CancelCommand}" VerticalAlignment="Bottom"
+                  Visibility="{Binding CanCancel, Converter={StaticResource Visible}}"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,0,12">
+          <StackPanel>
             <DockPanel>
               <ContentControl DockPanel.Dock="Right" Style="{StaticResource Badge}" Content="{Binding Selected.Status}" Tag="{Binding Selected.StatusTone}"/>
               <TextBlock Text="{Binding Selected.Number}" FontFamily="{StaticResource Mono}" FontSize="17"/>
@@ -111,8 +114,7 @@
               <TextBlock Text="{Binding Selected.Guidance}" Foreground="{DynamicResource BlueFgBrush}" FontFamily="{StaticResource BodySemi}" TextWrapping="Wrap" MaxWidth="280"/>
             </StackPanel>
           </StackPanel>
-          <Button DockPanel.Dock="Bottom" Style="{StaticResource Danger}" Content="إلغاء الطلب" Command="{Binding CancelCommand}" VerticalAlignment="Bottom"
-                  Visibility="{Binding CanCancel, Converter={StaticResource Visible}}"/>
+          </ScrollViewer>
         </DockPanel>
       </Grid>
     </Border>

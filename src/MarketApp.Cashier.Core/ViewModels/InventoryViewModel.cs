@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
-using MarketApp.Application.DTOs.StockTransfers;
+using MarketApp.Application.DTOs.Sales;
 using MarketApp.Cashier.Core.Sales;
 
 namespace MarketApp.Cashier.Core.ViewModels;
@@ -43,9 +43,8 @@ public sealed partial class InventoryViewModel : ScreenViewModel
         if (ctx.IsOnline)
         {
             await ctx.RefreshCatalogAsync();
-            var shipments = await ctx.Api.PagesAsync<StockTransferDto>("api/stock-transfers");
-            incoming = shipments.Where(t => t.DestinationLocationId == ctx.Store!.Id && t.Status == "InTransit")
-                .SelectMany(t => t.Lines).GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+            var shipments = await ctx.Api.GetAsync<List<CatalogIncomingDto>>($"api/branches/{ctx.Branch!.Id}/catalog/incoming?locationId={ctx.Store!.Id}");
+            incoming = shipments.GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
         }
         Apply();
         Selected ??= Rows.FirstOrDefault();
