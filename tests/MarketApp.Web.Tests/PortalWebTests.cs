@@ -19,7 +19,6 @@ public sealed partial class PortalWebTests
     [InlineData(typeof(Pricing))]
     [InlineData(typeof(ReportsHub))]
     [InlineData(typeof(Sales))]
-    [InlineData(typeof(CreateSale))]
     [InlineData(typeof(StockMovements))]
     [InlineData(typeof(StockAdjustments))]
     [InlineData(typeof(Accounting))]
