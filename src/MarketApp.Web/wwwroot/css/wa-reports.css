@@ -18,7 +18,7 @@
 .wa-print-head { display: none; }
 @media print {
     html, body { background: #fff !important; color: #000 !important; }
-    .wa-side, .wa-topbar, .wa-bottom, .wa-no-print, .wa-report-filters, #blazor-error-ui { display: none !important; }
+    .wa-side, .wa-topbar, .wa-bottom, .wa-no-print, .wa-report-filters, #blazor-error-ui, button, fieldset { display: none !important; }
     .wa-main, .wa-content { margin: 0 !important; padding: 0 !important; max-width: none !important; }
     .wa-print-head { display: flex; gap: 12px; align-items: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
     .wa-print-head img { height: 44px; }

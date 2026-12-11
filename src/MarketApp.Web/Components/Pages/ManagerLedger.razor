@@ -4,8 +4,10 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Finance
 @attribute [Authorize(Roles="FinanceManager,BranchManager")]
+@inject IJSRuntime JS
 <PageTitle>مستحقات المدير | ود الاستاذ</PageTitle>
-<div class="monitor-heading"><div><p class="market-eyebrow">الحساب المالي · جنيه سوداني</p><h1>مستحقات مدير الفرع</h1><p class="market-muted">ثلث الصافي الموجب بعد مصروفات الفرع والخسائر المرحلة. السحوبات تخصم من المستحق ولا تعتبر راتباً.</p></div></div>
+<div class="monitor-heading"><div><p class="market-eyebrow">الحساب المالي · جنيه سوداني</p><h1>مستحقات مدير الفرع</h1><p class="market-muted">ثلث الصافي الموجب بعد مصروفات الفرع والخسائر المرحلة. السحوبات تخصم من المستحق ولا تعتبر راتباً.</p></div><button type="button" class="wa-btn wa-btn-secondary wa-no-print" @onclick='() => JS.InvokeVoidAsync("marketReports.print").AsTask()'><span class="wa-icon" aria-hidden="true">print</span>طباعة كشف الحساب / PDF</button></div>
+<div class="wa-print-head"><img src="img/brand/logo-full.png" alt="" /><div><strong>كشف حساب مدير الفرع</strong><span>طُبع @WaFormat.Local(DateTime.UtcNow).ToString("dd/MM/yyyy HH:mm") (توقيت السودان)</span></div></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 @if(pending is not null)
 {
