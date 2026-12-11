@@ -1,0 +1,36 @@
+/* Reports catalog (approved 2026-12-11): shared report frame, period picker and print layout. */
+.wa-report-filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; padding: 14px 18px; }
+.wa-report-filters .wa-field { min-width: 160px; }
+.wa-period { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.wa-period-custom { display: flex; gap: 8px; align-items: flex-end; }
+.wa-report-note { font-size: 13px; color: var(--wa-text-3); margin: 0; }
+.wa-report-table td.num, .wa-report-table th.num { text-align: end; white-space: nowrap; }
+.wa-report-table tfoot td { font-weight: 700; background: var(--wa-table-head); border-top: 1px solid var(--wa-border); }
+.wa-delta-up { color: var(--wa-ok, #1E7B45); }
+.wa-delta-down { color: var(--wa-err); }
+.wa-badge-final { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--wa-brand-selected); color: var(--wa-brand-fg); }
+.wa-badge-estimate { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--wa-table-head); color: var(--wa-text-2); }
+.wa-report-hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.wa-report-hub a { display: flex; gap: 12px; align-items: flex-start; padding: 16px; text-decoration: none; color: var(--wa-text); }
+.wa-report-hub a:hover { border-color: var(--wa-disabled); }
+.wa-report-hub strong { display: block; margin-bottom: 4px; }
+.wa-report-hub small { color: var(--wa-text-3); }
+.wa-print-head { display: none; }
+@media print {
+    html, body { background: #fff !important; color: #000 !important; }
+    .wa-side, .wa-topbar, .wa-bottom, .wa-no-print, .wa-report-filters, #blazor-error-ui { display: none !important; }
+    .wa-main, .wa-content { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+    .wa-print-head { display: flex; gap: 12px; align-items: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+    .wa-print-head img { height: 44px; }
+    .wa-print-head div { display: flex; flex-direction: column; font-size: 12px; }
+    .wa-print-head strong { font-size: 16px; }
+    .wa-table-wrap { overflow: visible !important; border: 0 !important; }
+    .wa-table { font-size: 11px; }
+    .wa-table th, .wa-table td { padding: 4px 6px; border: 1px solid #999 !important; }
+    .wa-kpi, .wa-card { break-inside: avoid; border: 1px solid #999 !important; }
+    @page { size: A4; margin: 12mm; }
+}
+.wa-status { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.wa-status-err { background: var(--wa-err-bg); color: var(--wa-err); }
+.wa-status-warn { background: var(--wa-warn-bg); color: var(--wa-warn); }
+.wa-status-ok { background: var(--wa-ok-bg); color: var(--wa-ok); }

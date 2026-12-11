@@ -1,0 +1,12 @@
+@* Change between two amounts, as a percentage with an arrow; "جديد" when there was nothing before. *@
+@if (Before == 0 && Now == 0) { <span class="wa-muted">—</span> }
+else if (Before == 0) { <span class="wa-delta-up">جديد</span> }
+else
+{
+    var pct = (Now - Before) / Math.Abs(Before) * 100m;
+    <span class="@(pct >= 0 ? "wa-delta-up" : "wa-delta-down")" title="@WaFormat.Amount(Now - Before)">@(pct >= 0 ? "▲" : "▼") @Math.Abs(pct).ToString("N0")٪</span>
+}
+@code {
+    [Parameter] public decimal Now { get; set; }
+    [Parameter] public decimal Before { get; set; }
+}

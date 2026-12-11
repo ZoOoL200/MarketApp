@@ -1,0 +1,84 @@
+@using System.Security.Claims
+@inject IJSRuntime JS
+@* Reports catalog: one frame for every report — title, filters, Excel, print (A4, save as PDF) and a print header. *@
+<div class="wa-stack wa-report">
+    <div class="wa-page-head">
+        <div>
+            <h1>@Title @if (Badge is not null) { @Badge }</h1>
+            @if (Subtitle is not null) { <p>@Subtitle</p> }
+        </div>
+        <div class="wa-actions wa-no-print">
+            @Actions
+            @if (Excel is not null || ExcelAsync is not null)
+            {
+                <button type="button" class="wa-btn wa-btn-secondary" disabled="@(Busy || exporting || !CanExport)" @onclick="ExportAsync"><span class="wa-icon" aria-hidden="true">table_view</span>Excel</button>
+            }
+            <button type="button" class="wa-btn wa-btn-secondary" disabled="@(!CanExport)" @onclick="PrintAsync"><span class="wa-icon" aria-hidden="true">print</span>طباعة / PDF</button>
+        </div>
+    </div>
+    <div class="wa-print-head">
+        <img src="img/brand/logo-full.png" alt="" />
+        <div>
+            <strong>@Title</strong>
+            @foreach (var line in (FilterLines ?? []).Where(l => l.Length > 0)) { <span>@line</span> }
+            <span>طُبع بواسطة @PrintedBy · @WaFormat.Local(DateTime.UtcNow).ToString("dd/MM/yyyy HH:mm")</span>
+        </div>
+    </div>
+    @if (Filters is not null)
+    {
+        <div class="wa-card wa-report-filters" role="search">@Filters</div>
+    }
+    @if (Error is not null)
+    {
+        <div class="wa-alert wa-alert-err" role="alert"><span class="wa-icon" aria-hidden="true">error</span><span>@Error</span></div>
+    }
+    @if (Busy)
+    {
+        <div class="wa-alert wa-alert-info wa-no-print" role="status"><span class="wa-icon" aria-hidden="true">hourglass_top</span><span>جارٍ تحميل التقرير…</span></div>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? Auth { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public RenderFragment? Badge { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? Filters { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public IReadOnlyList<string>? FilterLines { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool CanExport { get; set; } = true;
+    [Parameter] public string? Error { get; set; }
+    // Returns the sheet: columns and rows exactly as shown on screen.
+    [Parameter] public Func<(IReadOnlyList<ReportColumn> Columns, IEnumerable<object?[]> Rows)>? Excel { get; set; }
+    // For reports with pages: reads every page before building the sheet.
+    [Parameter] public Func<Task<(IReadOnlyList<ReportColumn> Columns, IEnumerable<object?[]> Rows)>>? ExcelAsync { get; set; }
+    private bool exporting;
+    private string PrintedBy = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PrintedBy.Length == 0 && Auth is not null)
+        {
+            var user = (await Auth).User;
+            PrintedBy = user.FindFirst("full_name")?.Value ?? user.FindFirst(ClaimTypes.Name)?.Value ?? user.Identity?.Name ?? "";
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        if (exporting) return;
+        exporting = true;
+        try
+        {
+            var (columns, rows) = ExcelAsync is not null ? await ExcelAsync() : Excel!();
+            var bytes = ReportExcel.Build(Title, (FilterLines ?? []).Where(l => l.Length > 0), columns, rows);
+            await JS.InvokeVoidAsync("marketReports.download", ReportExcel.FileName(Title), Convert.ToBase64String(bytes));
+        }
+        finally { exporting = false; }
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("marketReports.print");
+}

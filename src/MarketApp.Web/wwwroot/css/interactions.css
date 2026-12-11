@@ -97,11 +97,6 @@ dialog.ux-drawer {
 .ux-dialog .validation-message,.ux-dialog .validation-errors { color:var(--danger-text); margin-top:.6rem; }
 .ux-dialog .audit-detail pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:32vh; text-align:left; }
 .ux-dialog .audit-detail textarea { min-height:7rem; }
-.market-content market-sales-report {
-    --paper:var(--market-surface); --wash:var(--panel-soft); --ink:var(--market-text); --muted:var(--market-muted);
-    --rule:var(--market-border); --brand:var(--market-primary); --focus:var(--market-primary); font-family:inherit;
-}
-.market-content :is(.sr-results,.sr-controls) { border-radius:14px; }
 .ux-period { gap:.4rem; }
 .ux-period button,.ux-day { border:1px solid var(--market-border); border-radius:8px; padding:.55rem .8rem; color:var(--market-text); background:var(--market-surface); min-height:42px; }
 .ux-period button:not(:disabled):hover,.ux-day:hover { background:var(--market-primary-soft); border-color:var(--market-primary); }

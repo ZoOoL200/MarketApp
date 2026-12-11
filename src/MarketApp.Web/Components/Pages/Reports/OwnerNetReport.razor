@@ -1,0 +1,86 @@
+@page "/reports/owner-net"
+@page "/finance-reports"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager")]
+<PageTitle>صافي ربح المالك | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="صافي ربح المالك" Subtitle="هامش المالك (الأساس − التكلفة) − تالف المركزي + ثلثا صافي الفروع − مصروفات المالك."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Badge>
+        @if (report is not null)
+        {
+            if (report.IsFinal) { <span class="wa-badge-final">نهائي — الشهر مُقفل</span> }
+            else { <span class="wa-badge-estimate" title="قد يتغير حتى يُقفل الشهر">تقديري</span> }
+        }
+    </Badge>
+    <Filters>
+        <PeriodPicker Value="period" ValueChanged="Changed" Disabled="Busy" />
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">هامش المالك</span><span class="wa-kpi-value">@WaFormat.Sdg(report.OwnerMarginSdg)</span>@if (report.OwnerMarginUsd is { } usd) { <span class="wa-kpi-sub">@WaFormat.Usd(usd)</span> }</div>
+                <div class="wa-kpi"><span class="wa-kpi-label">ثلثا صافي الفروع</span><span class="wa-kpi-value">@WaFormat.Sdg(report.OwnerShareSdg)</span><span class="wa-kpi-sub">من صافي @WaFormat.Sdg(report.BranchNetSdg)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">تالف المركزي ومصروفات المالك</span><span class="wa-kpi-value">@WaFormat.Sdg(report.CentralDamageSdg + report.OwnerExpensesSdg)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">صافي ربح المالك</span><span class="wa-kpi-value">@WaFormat.Sdg(report.OwnerNetSdg)</span></div>
+            </div>
+            @if (report.MissingCostEntries > 0)
+            {
+                <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>@report.MissingCostEntries قيد بدون تكلفة شراء؛ الهامش ناقص.</span></div>
+            }
+            <section class="wa-card">
+                <div class="wa-card-head"><h2>طريقة الحساب</h2></div>
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <tbody>
+                            <tr><td>هامش المالك (الأساس − تكلفة الشراء)</td><td class="num">@WaFormat.Sdg(report.OwnerMarginSdg)</td></tr>
+                            <tr><td>− تالف المخزن المركزي</td><td class="num">@WaFormat.Sdg(report.CentralDamageSdg)</td></tr>
+                            <tr><td>+ حصة المالك (ثلثا صافي الفروع بعد ترحيل الخسائر)</td><td class="num">@WaFormat.Sdg(report.OwnerShareSdg)</td></tr>
+                            <tr><td>− مصروفات المالك</td><td class="num">@WaFormat.Sdg(report.OwnerExpensesSdg)</td></tr>
+                        </tbody>
+                        <tfoot><tr><td>صافي ربح المالك</td><td class="num">@WaFormat.Sdg(report.OwnerNetSdg)</td></tr></tfoot>
+                    </table>
+                </div>
+                @if (report.PurchaseCorrectionsUsd != 0 || report.TransferLossUsd != 0)
+                {
+                    <p class="wa-report-note">تسويات بالدولار غير محسوبة في الصافي أعلاه: تصحيحات شراء @WaFormat.UsdSigned(report.PurchaseCorrectionsUsd)، فاقد تحويلات @WaFormat.Usd(report.TransferLossUsd).</p>
+                }
+                <p class="wa-report-note">حصة المدير من صافي الفروع: @WaFormat.Sdg(report.ManagerShareSdg).@(report.ClosedThroughUtc is { } c ? $" آخر شهر مُقفل حتى {WaFormat.Date(DateOnly.FromDateTime(WaFormat.Local(c).AddDays(-1)))}." : " لا يوجد شهر مُقفل بعد.")</p>
+            </section>
+            <section class="wa-card">
+                <div class="wa-card-head"><h2>حسب الفرع</h2></div>
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>الفرع</th><th class="num">هامش المالك</th><th class="num">صافي الفرع</th><th class="num">حصة المدير</th><th class="num">حصة المالك</th><th class="num">للمالك من الفرع</th></tr></thead>
+                        <tbody>
+                            @foreach (var b in report.Branches)
+                            {
+                                <tr><td>@b.BranchName</td><td class="num">@WaFormat.Amount(b.OwnerMarginSdg)</td><td class="num">@WaFormat.Amount(b.BranchNetSdg)</td><td class="num">@WaFormat.Amount(b.ManagerShareSdg)</td><td class="num">@WaFormat.Amount(b.OwnerShareSdg)</td><td class="num">@WaFormat.Amount(b.OwnerMarginSdg + b.OwnerShareSdg)</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private SudanPeriod period = SudanPeriod.Preset("month");
+    private OwnerNetDto? report;
+    private IReadOnlyList<string> Lines => ["الفترة: " + period.Text, report is null ? "" : report.IsFinal ? "الحالة: نهائي" : "الحالة: تقديري"];
+
+    protected override async Task LoadAsync() => report = await Api.GetAsync<OwnerNetDto>(SessionKey, "api/reports/owner-net?" + period.Query, Lifetime.Token);
+    private Task Changed(SudanPeriod p) { period = p; return RunAsync(LoadAsync); }
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet() =>
+        ([new("الفرع", false), new("هامش المالك ج.س"), new("صافي الفرع ج.س"), new("حصة المدير ج.س"), new("حصة المالك ج.س")],
+         report!.Branches.Select(b => new object?[] { b.BranchName, b.OwnerMarginSdg, b.BranchNetSdg, b.ManagerShareSdg, b.OwnerShareSdg })
+            .Append(["الإجمالي", report.OwnerMarginSdg, report.BranchNetSdg, report.ManagerShareSdg, report.OwnerShareSdg])
+            .Append(["تالف المركزي", -report.CentralDamageSdg, null, null, null])
+            .Append(["مصروفات المالك", -report.OwnerExpensesSdg, null, null, null])
+            .Append(["صافي ربح المالك", report.OwnerNetSdg, null, null, null]));
+}

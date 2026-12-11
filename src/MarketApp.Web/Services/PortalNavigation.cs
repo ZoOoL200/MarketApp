@@ -26,9 +26,13 @@ new("pricing","الأسعار","الأساس والحد الأدنى للبيع"
 new("sales","المبيعات والمرتجعات","الفواتير والمنتجات المرتجعة","Stakeholder,FinanceManager,BranchManager"),
 new("branch-expenses","مصروفات الفروع","رواتب البائعين والمصروفات التشغيلية","FinanceManager,BranchManager"),
 new("stakeholder-expenses","مصروفات المالك","سجل الإيجار ومصروفات المالك المستقلة","FinanceManager"),
-new("sales-reports","تقارير المبيعات","مبيعات الفرع اليومية والشهرية والمرتجعات","FinanceManager,BranchManager"),
-new("product-reports","تقارير المنتجات","تحليل المنتجات والتصنيفات والفروع عبر الفترات","FinanceManager,BranchManager"),
-new("reports","الأرباح والتقارير","نتائج المبيعات حسب الفترة والفرع","FinanceManager,BranchManager"),
+new("reports","التقارير","اليوم مقارنة بالأسبوع الماضي وفهرس كل التقارير","FinanceManager,BranchManager"),
+new("reports/owner-net","صافي ربح المالك","هامش المالك وثلثا صافي الفروع ومصروفات المالك","FinanceManager"),
+new("reports/branches","أداء الفروع","المبيعات والصافي وحصة المدير لكل فرع","FinanceManager,BranchManager"),
+new("product-reports","تحليل المبيعات","حسب المنتج أو التصنيف أو البائع أو طريقة الدفع","FinanceManager,BranchManager"),
+new("reports/stock-value","قيمة المخزون","قيمة البضاعة بالدولار والجنيه لكل موقع","FinanceManager"),
+new("reports/stock-cover","النواقص","أيام التغطية والكمية المقترحة","FinanceManager,BranchManager"),
+new("reports/closings","تقرير الإقفالات","النقد والعجز والزيادة والفروع المتأخرة","FinanceManager,BranchManager"),
 new("stock-adjustments","تسويات الجرد","تصحيح فروق الكميات مع السبب","Stakeholder,WarehouseOperator,BranchManager"),
 new("accounting","تكلفة المخزون","استكمال التكاليف الافتتاحية الناقصة","FinanceManager"),
 new("branches","الفروع","إدارة فروع المؤسسة","Stakeholder,SystemAdmin"),
@@ -41,7 +45,6 @@ new("purchase-costs","مراجعة المشتريات","اعتماد فواتي�
 new("bulk-pricing","التسعير الجماعي","معاينة واعتماد أسعار تصنيف أو جميع المنتجات","FinanceManager"),
 new("usd-pricing","الأسعار بالدولار","معاينة التفعيل وإدارة مراجع الأسعار","FinanceManager"),
 new("exchange-rates","سعر الصرف","اعتماد الدولار بالجنيه وسجل التغييرات","FinanceManager"),
-new("finance-reports","المراجعة المالية","تقارير مالية لجميع الفروع","FinanceManager"),
 new("account","حسابي","بيانات الحساب وتأكيد البريد","SystemAdmin,Stakeholder,PurchasingManager,WarehouseOperator,BranchManager,FinanceManager,SystemAuditor")];
 public static IEnumerable<Item> For(ClaimsPrincipal user)=>Items.Where(x => x.Roles.Split(',').Any(MarketApp.Application.Common.Security.OwnerAccess.Effective(user).IsInRole));
 }

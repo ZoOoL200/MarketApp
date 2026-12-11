@@ -1,0 +1,94 @@
+@page "/reports/stock-cover"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Branches
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager,BranchManager")]
+<PageTitle>النواقص وأيام التغطية | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="النواقص وأيام التغطية" Subtitle="أيام التغطية = الكمية ÷ متوسط البيع اليومي. الكمية المقترحة تغطي المدة المستهدفة."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Filters>
+        <label class="wa-field"><span>الفرع</span>
+            <select class="wa-select" value="@branchId" disabled="@Busy" @onchange="e => Set(() => branchId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null)">
+                @if (HasRole("FinanceManager")) { <option value="">كل الفروع</option> }
+                @foreach (var b in branches) { <option value="@b.Id">@b.Name</option> }
+            </select>
+        </label>
+        <label class="wa-field"><span>متوسط البيع خلال</span>
+            <select class="wa-select" value="@window" disabled="@Busy" @onchange="e => Set(() => window = int.Parse(e.Value!.ToString()!))">
+                <option value="7">آخر 7 أيام</option><option value="14">آخر 14 يوماً</option><option value="30">آخر 30 يوماً</option><option value="60">آخر 60 يوماً</option><option value="90">آخر 90 يوماً</option>
+            </select>
+        </label>
+        <label class="wa-field"><span>المخزون المستهدف</span>
+            <select class="wa-select" value="@target" disabled="@Busy" @onchange="e => Set(() => target = int.Parse(e.Value!.ToString()!))">
+                <option value="7">أسبوع</option><option value="14">أسبوعان</option><option value="30">شهر</option><option value="60">شهران</option>
+            </select>
+        </label>
+        <label class="wa-field"><span>العرض</span>
+            <select class="wa-select" value="@(all ? "1" : "0")" disabled="@Busy" @onchange='e => Set(() => all = e.Value?.ToString() == "1")'>
+                <option value="0">النواقص فقط</option><option value="1">كل الأصناف</option>
+            </select>
+        </label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            @if (report.Rows.Count == 0)
+            {
+                <div class="wa-empty"><span class="wa-icon" aria-hidden="true">check_circle</span><p>لا نواقص: كل الأصناف تكفي @report.TargetDays يوماً أو أكثر.</p></div>
+            }
+            else
+            {
+                <div class="wa-table-wrap">
+                    <table class="wa-table wa-report-table">
+                        <thead><tr><th>الصنف</th><th>الفرع</th><th>الحالة</th><th class="num">الكمية</th><th class="num">مبيع @report.WindowDays يوماً</th><th class="num">في اليوم</th><th class="num">أيام التغطية</th><th class="num">المقترح</th><th class="num">في فروع أخرى</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in report.Rows)
+                            {
+                                <tr>
+                                    <td>@r.ProductName <small class="wa-muted">@r.Sku</small></td><td>@r.BranchName</td>
+                                    <td><span class="wa-status @StatusClass(r.Status)">@r.Status</span></td>
+                                    <td class="num">@WaFormat.Quantity(r.Quantity)</td><td class="num">@WaFormat.Quantity(r.SoldInWindow)</td><td class="num">@r.AveragePerDay.ToString("0.##")</td>
+                                    <td class="num">@(r.DaysOfCover is { } d ? d.ToString("N0") : "—")</td><td class="num">@WaFormat.Quantity(r.SuggestedQuantity)</td><td class="num">@WaFormat.Quantity(r.AvailableElsewhere)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="wa-actions wa-no-print">
+                    <span class="wa-muted">@(((page - 1) * PageSize) + 1)–@(((page - 1) * PageSize) + report.Rows.Count) من @report.TotalCount</span>
+                    <button type="button" class="wa-btn wa-btn-secondary" disabled="@(Busy || page == 1)" @onclick="() => Go(page - 1)">السابق</button>
+                    <button type="button" class="wa-btn wa-btn-secondary" disabled="@(Busy || page * PageSize >= report.TotalCount)" @onclick="() => Go(page + 1)">التالي</button>
+                </div>
+            }
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private const int PageSize = 200;
+    private List<BranchDto> branches = [];
+    private Guid? branchId;
+    private int window = 30, target = 14, page = 1;
+    private bool all;
+    private StockCoverDto? report;
+    private IReadOnlyList<string> Lines =>
+        ["الفرع: " + (branchId is { } id ? branches.FirstOrDefault(b => b.Id == id)?.Name : "كل الفروع"), $"متوسط البيع: آخر {window} يوماً · المستهدف: {target} يوماً", all ? "كل الأصناف" : "النواقص فقط"];
+
+    protected override async Task LoadAsync()
+    {
+        branches = await Api.AllAsync<BranchDto>(SessionKey, HasRole("FinanceManager") ? "api/finance/branch-choices" : "api/branches", Lifetime.Token);
+        if (!HasRole("FinanceManager") && branches.Count > 0) branchId = branches[0].Id;
+        await FetchAsync();
+    }
+    private async Task FetchAsync() =>
+        report = await Api.GetAsync<StockCoverDto>(SessionKey, $"api/reports/stock-cover?windowDays={window}&targetDays={target}&all={(all ? "true" : "false")}&pageNumber={page}&pageSize={PageSize}" + (branchId is { } b ? $"&branchId={b}" : ""), Lifetime.Token);
+    private Task Set(Action change) { change(); page = 1; return RunAsync(FetchAsync); }
+    private Task Go(int p) { page = p; return RunAsync(FetchAsync); }
+    private static string StatusClass(string s) => s switch { "نفد" or "حرج" => "wa-status-err", "منخفض" => "wa-status-warn", _ => "wa-status-ok" };
+
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet() =>
+        ([new("الصنف", false), new("الرمز", false), new("الفرع", false), new("الحالة", false), new("الكمية"), new($"مبيع {window} يوماً"), new("في اليوم"), new("أيام التغطية"), new("المقترح"), new("في فروع أخرى")],
+         report!.Rows.Select(r => new object?[] { r.ProductName, r.Sku, r.BranchName, r.Status, r.Quantity, r.SoldInWindow, r.AveragePerDay, r.DaysOfCover, r.SuggestedQuantity, r.AvailableElsewhere }));
+}

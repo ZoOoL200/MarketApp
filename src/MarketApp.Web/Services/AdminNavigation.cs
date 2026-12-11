@@ -25,6 +25,13 @@ public static class AdminNavigation
     private static Link Rate => new("exchange-rates", "سعر الصرف", "currency_exchange", "الصرف");
     private static Link Users => new("users", "المستخدمون", "group");
     private static Link Audit => new("audit", "سجل التدقيق", "policy", "السجل");
+    // Reports catalog (approved 2026-12-11).
+    private static Link ReportsHub => new("reports", "كل التقارير", "monitoring", "التقارير");
+    private static Link OwnerNet => new("reports/owner-net", "صافي ربح المالك", "account_balance");
+    private static Link BranchPerformance => new("reports/branches", "أداء الفروع", "leaderboard");
+    private static Link SalesAnalysis => new("product-reports", "تحليل المبيعات", "query_stats");
+    private static Link StockCover => new("reports/stock-cover", "النواقص", "production_quantity_limits");
+    private static Link ClosingsReport => new("reports/closings", "تقرير الإقفالات", "point_of_sale");
 
     public static Persona For(ClaimsPrincipal user)
     {
@@ -55,13 +62,16 @@ public static class AdminNavigation
                 new("الإدارة", [Dash, Approvals, BranchMonitor, Sales]),
                 new("المخزون", [Products, Stock, Transfers]),
                 new("المشتريات", [PurchaseInvoices, Suppliers]),
+                new("التقارير", [ReportsHub, OwnerNet, BranchPerformance, SalesAnalysis]),
                 new("الإعدادات والرقابة", [Rate, Users, Audit])]);
         if (user.IsInRole(AppRoles.BranchManager))
             return new("manager", "مدير الفرع", [
-                new("فرعي", [Dash, new("my-requests", "طلباتي", "assignment", "طلباتي"), new("branch-stock", "مخزون الفرع", "inventory_2", "المخزون"), new("sales", "فواتير الفرع", "receipt_long", "الفواتير")])]);
+                new("فرعي", [Dash, new("my-requests", "طلباتي", "assignment", "طلباتي"), new("branch-stock", "مخزون الفرع", "inventory_2", "المخزون"), new("sales", "فواتير الفرع", "receipt_long", "الفواتير")]),
+                new("التقارير", [ReportsHub, BranchPerformance, SalesAnalysis, StockCover, new("manager-ledger", "كشف حسابي", "receipt_long")])]);
         if (user.IsInRole(AppRoles.FinanceManager))
             return new("accountant", "المحاسب", [
                 new("المالية", [Dash, new("closings", "الإقفالات والتوريد", "account_balance_wallet", "الإقفالات"), new("branch-expenses", "المصروفات", "payments"), Sales]),
+                new("التقارير", [ReportsHub, ClosingsReport, BranchPerformance, SalesAnalysis]),
                 new("الإعدادات", [Rate])]);
         if (user.IsInRole(AppRoles.WarehouseOperator))
             return new("keeper", "أمين المخزن", [
@@ -76,10 +86,11 @@ public static class AdminNavigation
     public static (string Section, string Page) Crumb(Persona persona, string relativePath)
     {
         var path = relativePath.Split('?', '#')[0].Trim('/');
-        foreach (var section in persona.Sections)
-            foreach (var item in section.Items)
-                if (item.Url.Length == 0 ? path.Length == 0 : path == item.Url || path.StartsWith(item.Url + "/", StringComparison.Ordinal))
-                    return (section.Label, item.Label);
+        foreach (var exact in new[] { true, false })
+            foreach (var section in persona.Sections)
+                foreach (var item in section.Items)
+                    if (item.Url.Length == 0 ? path.Length == 0 : path == item.Url || (!exact && path.StartsWith(item.Url + "/", StringComparison.Ordinal)))
+                        return (section.Label, item.Label);
         var other = PortalNavigation.Items.FirstOrDefault(i => path == i.Url || path.StartsWith(i.Url + "/", StringComparison.Ordinal));
         return ("", other?.Label ?? "");
     }
@@ -117,9 +128,13 @@ public static class AdminNavigation
         "sales" => "receipt_long",
         "branch-expenses" => "payments",
         "stakeholder-expenses" => "account_balance",
-        "sales-reports" => "bar_chart",
-        "product-reports" => "pie_chart",
-        "reports" => "trending_up",
+        "product-reports" => "query_stats",
+        "reports" => "monitoring",
+        "reports/owner-net" => "account_balance",
+        "reports/branches" => "leaderboard",
+        "reports/stock-value" => "inventory_2",
+        "reports/stock-cover" => "production_quantity_limits",
+        "reports/closings" => "point_of_sale",
         "stock-adjustments" => "tune",
         "accounting" => "calculate",
         "branches" => "storefront",
@@ -132,7 +147,6 @@ public static class AdminNavigation
         "bulk-pricing" => "sell",
         "usd-pricing" => "attach_money",
         "exchange-rates" => "currency_exchange",
-        "finance-reports" => "summarize",
         "admin/stakeholders" => "manage_accounts",
         _ => "chevron_left"
     };

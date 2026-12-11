@@ -1,0 +1,49 @@
+@page "/reports/stock-value"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@using MarketApp.Application.DTOs.Finance
+@attribute [Authorize(Roles="FinanceManager")]
+<PageTitle>قيمة المخزون | ود الاستاذ</PageTitle>
+
+<ReportFrame Title="قيمة المخزون" Subtitle="الكمية × متوسط تكلفة الشراء بالدولار، وبالجنيه بسعر الصرف المعتمد اليوم."
+             Busy="Busy" Error="@Error" CanExport="report is not null" FilterLines="Lines" Excel="Sheet">
+    <Actions>
+        <button type="button" class="wa-btn wa-btn-secondary" disabled="@Busy" @onclick="() => RunAsync(LoadAsync)"><span class="wa-icon" aria-hidden="true">refresh</span>تحديث</button>
+    </Actions>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <div class="wa-kpis">
+                <div class="wa-kpi"><span class="wa-kpi-label">القيمة بالدولار</span><span class="wa-kpi-value">@WaFormat.Usd(report.ValueUsd)</span></div>
+                <div class="wa-kpi"><span class="wa-kpi-label">القيمة بالجنيه</span><span class="wa-kpi-value">@(report.ValueSdg is { } s ? WaFormat.Sdg(s) : "لا يوجد سعر صرف")</span>@if (report.SdgPerUsd is { } rate) { <span class="wa-kpi-sub">بسعر @WaFormat.Amount(rate)</span> }</div>
+                <div class="wa-kpi"><span class="wa-kpi-label">عدد القطع</span><span class="wa-kpi-value">@WaFormat.Quantity(report.Quantity)</span></div>
+            </div>
+            @if (report.MissingCost > 0)
+            {
+                <div class="wa-alert wa-alert-warn" role="status"><span class="wa-icon" aria-hidden="true">warning</span><span>@report.MissingCost رصيد بدون تكلفة شراء؛ القيمة ناقصة.</span></div>
+            }
+            <div class="wa-table-wrap">
+                <table class="wa-table wa-report-table">
+                    <thead><tr><th>الموقع</th><th class="num">الكمية</th><th class="num">القيمة $</th><th class="num">القيمة ج.س</th><th class="num">النسبة</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in report.Rows)
+                        {
+                            <tr><td>@r.LocationName</td><td class="num">@WaFormat.Quantity(r.Quantity)</td><td class="num">@WaFormat.Usd(r.ValueUsd)</td><td class="num">@(r.ValueSdg is { } v ? WaFormat.Amount(v) : "—")</td><td class="num">@(report.ValueUsd == 0 ? "—" : (r.ValueUsd / report.ValueUsd * 100).ToString("N0") + "٪")</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><td>الإجمالي</td><td class="num">@WaFormat.Quantity(report.Quantity)</td><td class="num">@WaFormat.Usd(report.ValueUsd)</td><td class="num">@(report.ValueSdg is { } t ? WaFormat.Amount(t) : "—")</td><td></td></tr></tfoot>
+                </table>
+            </div>
+        }
+    </ChildContent>
+</ReportFrame>
+
+@code {
+    private StockValueDto? report;
+    private IReadOnlyList<string> Lines => ["حتى: " + (report is null ? "" : WaFormat.Local(report.GeneratedAtUtc).ToString("dd/MM/yyyy HH:mm")), report?.SdgPerUsd is { } r ? "سعر الصرف: " + WaFormat.Amount(r) : ""];
+    protected override async Task LoadAsync() => report = await Api.GetAsync<StockValueDto>(SessionKey, "api/reports/stock-value", Lifetime.Token);
+    private (IReadOnlyList<ReportColumn>, IEnumerable<object?[]>) Sheet() =>
+        ([new("الموقع", false), new("الكمية"), new("القيمة $"), new("القيمة ج.س"), new("بدون تكلفة")],
+         report!.Rows.Select(r => new object?[] { r.LocationName, r.Quantity, r.ValueUsd, r.ValueSdg, r.MissingCost })
+            .Append(["الإجمالي", report.Quantity, report.ValueUsd, report.ValueSdg, report.MissingCost]));
+}

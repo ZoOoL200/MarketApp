@@ -8,4 +8,8 @@
   </PropertyGroup>
 
 <ItemGroup><ProjectReference Include="../MarketApp.Application/MarketApp.Application.csproj" /></ItemGroup>
+
+<ItemGroup>
+  <PackageReference Include="ClosedXML" Version="0.105.1" />
+</ItemGroup>
 </Project>
