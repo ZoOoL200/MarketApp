@@ -335,20 +335,21 @@
 
                 @if (pending == StockTransferAction.Receive && _transfer is not null)
                 {
-                    <p>إذا وصلت كمية أقل أو تالفة سجّلها هنا قبل التأكيد، واترك الصفر إذا وصل كل شيء سليماً.</p>
-                    <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الصنف</th><th>المشحون</th><th>ناقص</th><th>تالف</th><th>المستلم</th></tr></thead><tbody>
+                    <p>إذا وصلت كمية أقل أو تالفة أو زائدة سجّلها هنا قبل التأكيد، واترك الصفر إذا وصل كل شيء سليماً. الزيادة لا تدخل المخزون: تُسجَّل للمالك ليرسل تحويلاً تصحيحياً.</p>
+                    <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>الصنف</th><th>المشحون</th><th>ناقص</th><th>تالف</th><th>زيادة</th><th>المستلم</th></tr></thead><tbody>
                     @foreach (var line in _transfer.Lines)
                     {
                         var diff = _receipt[line.Id];
                         <tr @key="line.Id"><td><bdi>@ProductName(line.ProductId)</bdi></td><td>@line.Quantity.ToString("N2")</td>
                         <td><DecimalInput TValue="decimal" min="0" step="any" aria-label="@($"الكمية الناقصة من {ProductName(line.ProductId)}")" disabled="@Busy" @bind-Value="diff.Short"/></td>
                         <td><DecimalInput TValue="decimal" min="0" step="any" aria-label="@($"الكمية التالفة من {ProductName(line.ProductId)}")" disabled="@Busy" @bind-Value="diff.Damaged"/></td>
+                        <td><DecimalInput TValue="decimal" min="0" step="any" aria-label="@($"الكمية الزائدة من {ProductName(line.ProductId)}")" disabled="@Busy" @bind-Value="diff.Surplus"/></td>
                         <td>@((line.Quantity - diff.Short - diff.Damaged).ToString("N2"))</td></tr>
                     }
                     </tbody></table></div>
-                    @if (_receipt.Values.Any(d => d.Short > 0 || d.Damaged > 0))
+                    @if (_receipt.Values.Any(d => d.Short > 0 || d.Damaged > 0 || d.Surplus > 0))
                     {
-                        <label class="market-field">ملاحظة عن النقص أو التلف * <textarea class="market-input" rows="2" maxlength="1000" disabled="@Busy" @bind="_receiptNote" @bind:event="oninput"></textarea></label>
+                        <label class="market-field">ملاحظة عن النقص أو التلف أو الزيادة * <textarea class="market-input" rows="2" maxlength="1000" disabled="@Busy" @bind="_receiptNote" @bind:event="oninput"></textarea></label>
                     }
                     @if (_receiptError is not null) { <p role="alert" class="market-error">@_receiptError</p> }
                     <p class="market-muted">
@@ -793,7 +794,7 @@
     }
 
     // BR-TRF: shortage or damage declared at receipt is the owner's loss (TransferLossUsd), not the branch's.
-    private sealed class ReceiptDiff { public decimal Short { get; set; } public decimal Damaged { get; set; } }
+    private sealed class ReceiptDiff { public decimal Short { get; set; } public decimal Damaged { get; set; } public decimal Surplus { get; set; } }
     private Dictionary<Guid, ReceiptDiff> _receipt = [];
     private string _receiptNote = string.Empty;
     private string? _receiptError;
@@ -831,25 +832,25 @@
         if (action == StockTransferAction.Receive)
         {
             var bad = _transfer.Lines.FirstOrDefault(l => _receipt.TryGetValue(l.Id, out var d)
-                && (d.Short < 0 || d.Damaged < 0 || d.Short + d.Damaged > l.Quantity));
+                && (d.Short < 0 || d.Damaged < 0 || d.Surplus < 0 || d.Short + d.Damaged > l.Quantity || (d.Surplus > 0 && d.Short > 0)));
             if (bad is not null)
             {
-                _receiptError = $"راجع {ProductName(bad.ProductId)}: الناقص والتالف لا يكونان سالبين ولا يتجاوزان الكمية المشحونة.";
+                _receiptError = $"راجع {ProductName(bad.ProductId)}: الناقص والتالف لا يكونان سالبين ولا يتجاوزان الكمية المشحونة، ولا يجتمع نقص وزيادة.";
                 return;
             }
-            var differences = _receipt.Where(x => x.Value.Short > 0 || x.Value.Damaged > 0).ToList();
+            var differences = _receipt.Where(x => x.Value.Short > 0 || x.Value.Damaged > 0 || x.Value.Surplus > 0).ToList();
             if (differences.Count > 0)
             {
                 if (_receiptNote.Trim().Length < 3)
                 {
-                    _receiptError = "اكتب ملاحظة توضّح النقص أو التلف.";
+                    _receiptError = "اكتب ملاحظة توضّح النقص أو التلف أو الزيادة.";
                     return;
                 }
                 receipt = new()
                 {
                     Note = _receiptNote.Trim(),
                     Lines = differences.Select(x => new MarketApp.Application.DTOs.StockTransfers.ReceiveStockTransferLineDto
-                        { StockTransferLineId = x.Key, ShortQuantity = x.Value.Short, DamagedQuantity = x.Value.Damaged }).ToList()
+                        { StockTransferLineId = x.Key, ShortQuantity = x.Value.Short, DamagedQuantity = x.Value.Damaged, SurplusQuantity = x.Value.Surplus }).ToList()
                 };
             }
         }

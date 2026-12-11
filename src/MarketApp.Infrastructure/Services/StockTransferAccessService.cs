@@ -150,7 +150,7 @@ public sealed class StockTransferAccessService
                 line.ProductId,
                 line.Quantity,
                 line.BaselineUnitPrice,
-                line.Quantity * line.BaselineUnitPrice) { ShortQuantity = line.ShortQuantity, DamagedQuantity = line.DamagedQuantity })
+                line.Quantity * line.BaselineUnitPrice) { ShortQuantity = line.ShortQuantity, DamagedQuantity = line.DamagedQuantity, SurplusQuantity = line.SurplusQuantity })
             .ToList();
 
         return new StockTransferDto(

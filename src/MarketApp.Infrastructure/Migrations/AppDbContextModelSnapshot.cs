@@ -832,6 +832,10 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasPrecision(24, 12)
                         .HasColumnType("numeric(24,12)");
 
+                    b.Property<decimal>("SurplusQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
                     b.Property<decimal?>("UnitCostUsdSnapshot")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)");
@@ -857,6 +861,8 @@ namespace MarketApp.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_StockTransferLines_Quantity", "\"Quantity\" > 0");
 
                             t.HasCheckConstraint("CK_StockTransferLines_ReceiptLoss", "\"ShortQuantity\" >= 0 AND \"DamagedQuantity\" >= 0 AND \"ShortQuantity\" + \"DamagedQuantity\" <= \"Quantity\"");
+
+                            t.HasCheckConstraint("CK_StockTransferLines_Surplus", "\"SurplusQuantity\" >= 0");
 
                             t.HasCheckConstraint("CK_TransferCost_Nonnegative", "\"UnitCostUsdSnapshot\" >= 0");
                         });
@@ -2129,6 +2135,9 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<bool>("PaidFromDrawer")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("PaymentMethod")
+                        .HasColumnType("integer");
+
                     b.Property<string>("RequestHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -2259,6 +2268,10 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid>("BranchId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Code")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<DateTime>("LastSeenAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -2279,6 +2292,10 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.HasIndex("LastUserId");
 
+                    b.HasIndex("BranchId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CashierRegister_Branch_Code");
+
                     b.ToTable("CashierRegisters", null, t =>
                         {
                             t.HasCheckConstraint("CK_CashierRegister_Pending", "\"PendingSales\" >= 0");
@@ -2290,6 +2307,10 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("BankakExpensesSdg")
+                        .HasPrecision(20, 7)
+                        .HasColumnType("numeric(20,7)");
 
                     b.Property<decimal>("BankakRefundsSdg")
                         .HasPrecision(20, 7)
@@ -2439,7 +2460,7 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.ToTable("DailyClosings", null, t =>
                         {
-                            t.HasCheckConstraint("CK_DailyClosing_Amounts", "\"CashSalesSdg\" >= 0 AND \"BankakSalesSdg\" >= 0 AND \"CashRefundsSdg\" >= 0 AND \"BankakRefundsSdg\" >= 0 AND\n\"DrawerExpensesSdg\" >= 0 AND \"DrawerWithdrawalsSdg\" >= 0 AND \"CashFloatSdg\" >= 0 AND \"HeldCashSdg\" >= 0 AND \"CountedCashSdg\" >= 0 AND\n\"SalesCount\" >= 0 AND \"ReturnsCount\" >= 0 AND \"ExpensesCount\" >= 0");
+                            t.HasCheckConstraint("CK_DailyClosing_Amounts", "\"CashSalesSdg\" >= 0 AND \"BankakSalesSdg\" >= 0 AND \"CashRefundsSdg\" >= 0 AND \"BankakRefundsSdg\" >= 0 AND\n\"DrawerExpensesSdg\" >= 0 AND \"BankakExpensesSdg\" >= 0 AND \"DrawerWithdrawalsSdg\" >= 0 AND \"CashFloatSdg\" >= 0 AND \"HeldCashSdg\" >= 0 AND \"CountedCashSdg\" >= 0 AND\n\"SalesCount\" >= 0 AND \"ReturnsCount\" >= 0 AND \"ExpensesCount\" >= 0");
 
                             t.HasCheckConstraint("CK_DailyClosing_Status", "(\"Status\" = 1 AND \"ConfirmedByUserId\" IS NULL AND \"ConfirmedAtUtc\" IS NULL AND \"ConfirmationNote\" IS NULL AND\n    \"ReturnedByUserId\" IS NULL AND \"ReturnedAtUtc\" IS NULL AND \"ReturnReason\" IS NULL AND \"ShortageLedgerEntryId\" IS NULL) OR\n(\"Status\" = 2 AND \"ConfirmedByUserId\" IS NOT NULL AND \"ConfirmedAtUtc\" IS NOT NULL AND \"ReturnedByUserId\" IS NULL AND\n    (\"CashDifferenceSdg\" >= 0 OR \"ShortageLedgerEntryId\" IS NOT NULL)) OR\n(\"Status\" = 3 AND \"ReturnedByUserId\" IS NOT NULL AND \"ReturnedAtUtc\" IS NOT NULL AND \"ReturnReason\" IS NOT NULL AND\n    \"ConfirmedByUserId\" IS NULL AND \"ShortageLedgerEntryId\" IS NULL)");
                         });

@@ -7,7 +7,8 @@ namespace MarketApp.Cashier.Core.ViewModels;
 
 /// <summary>
 /// Receiving a shipment into the branch store (manager). Each transfer is received in one go; the manager counts
-/// every item. A shortage is reported with a note and goes to the owner for review (BR-TRF).
+/// every item. A shortage or surplus is reported with a note and goes to the owner for review (BR-TRF). A surplus is
+/// not added to stock: the owner sends a corrective transfer for it.
 /// </summary>
 public sealed partial class ReceivingViewModel(ShellViewModel shell) : ScreenViewModel(shell)
 {
@@ -44,7 +45,11 @@ public sealed partial class ReceivingViewModel(ShellViewModel shell) : ScreenVie
     public bool IsOpen => Selected?.IsOpen == true;
     public int ItemCount => Lines.Count;
     public string SentTotal => Fmt.Qty(Lines.Sum(l => l.Sent)) + " وحدة";
-    public string ReceivedTotal => Fmt.Qty(Lines.Sum(l => l.Received ?? 0)) + " وحدة";
+    // Surplus never enters stock (approved 2026-12-11): the branch takes in at most what was sent.
+    public string ReceivedTotal => Fmt.Qty(Lines.Sum(l => Math.Min(l.Received ?? 0, l.Sent))) + " وحدة";
+    public bool HasSurplus => Lines.Any(l => l.Surplus > 0);
+    public string SurplusTotal => Fmt.Qty(Lines.Sum(l => l.Surplus)) + " وحدة";
+    public int SurplusCount => Lines.Count(l => l.Surplus > 0);
     public int DifferenceCount => Lines.Count(l => l.Received is decimal r && r != l.Sent);
     public bool HasDifference => DifferenceCount > 0;
     public int Uncounted => Lines.Count(l => l.Received is null);
@@ -58,7 +63,7 @@ public sealed partial class ReceivingViewModel(ShellViewModel shell) : ScreenVie
 
     internal void Recalc()
     {
-        foreach (var n in new[] { nameof(IsOpen), nameof(ItemCount), nameof(SentTotal), nameof(ReceivedTotal), nameof(DifferenceCount),
+        foreach (var n in new[] { nameof(IsOpen), nameof(ItemCount), nameof(SentTotal), nameof(ReceivedTotal), nameof(HasSurplus), nameof(SurplusTotal), nameof(DifferenceCount),
             nameof(HasDifference), nameof(Uncounted), nameof(Problem), nameof(CanConfirm) })
             OnPropertyChanged(n);
     }
@@ -88,7 +93,7 @@ public sealed partial class ReceivingViewModel(ShellViewModel shell) : ScreenVie
     {
         if (!CanConfirm) { Error = Problem; return; }
         Shell.Dialog = new ConfirmDialogViewModel(Shell, "تأكيد الاستلام",
-            HasDifference ? $"يوجد فرق في {DifferenceCount} صنف ويُرسل للمالك للمراجعة. بعد التأكيد تصبح الأصناف في مخزون الفرع ومسؤوليتك."
+            HasDifference ? $"يوجد فرق في {DifferenceCount} صنف ويُرسل للمالك للمراجعة." + (SurplusCount > 0 ? " الزيادة لا تدخل المخزون حتى يرسل المالك تحويلاً تصحيحياً؛ احفظها جانباً ولا تبعها." : "") + " بعد التأكيد تصبح الأصناف في مخزون الفرع ومسؤوليتك."
                           : "الكميات مطابقة للمرسل. بعد التأكيد تصبح الأصناف في مخزون الفرع ومسؤوليتك.",
             "المستلَم", ReceivedTotal,
             [("الشحنة", Selected!.Number), ("من", Selected.From), ("الأصناف", ItemCount.ToString())],
@@ -102,8 +107,8 @@ public sealed partial class ReceivingViewModel(ShellViewModel shell) : ScreenVie
         await ctx.Api.PostAsync<StockTransferDto>($"api/stock-transfers/{t.Id}/receive", new ReceiveStockTransferDto
         {
             Note = string.IsNullOrWhiteSpace(Note) ? null : Note.Trim(),
-            Lines = Lines.Where(l => l.Received < l.Sent).Select(l => new ReceiveStockTransferLineDto
-            { StockTransferLineId = l.LineId, ShortQuantity = l.Sent - l.Received!.Value }).ToList()
+            Lines = Lines.Where(l => l.Received != l.Sent).Select(l => new ReceiveStockTransferLineDto
+            { StockTransferLineId = l.LineId, ShortQuantity = Math.Max(l.Sent - l.Received!.Value, 0), SurplusQuantity = l.Surplus }).ToList()
         });
         Shell.Sync.Record(new Operation(OperationKind.Receipt, t.Number, null, ctx.UtcNow(), false));
         Shell.ShowToast($"استُلمت الشحنة {t.Number}");
@@ -131,7 +136,7 @@ public sealed partial class ReceiveLineViewModel : ObservableObject
     {
         this.owner = owner;
         LineId = line.Id; Name = name; Sku = sku; Sent = line.Quantity; IsOpen = open;
-        if (!open) receivedText = Fmt.Qty(line.ReceivedQuantity);
+        if (!open) receivedText = Fmt.Qty(line.ReceivedQuantity + line.SurplusQuantity);
     }
     public Guid LineId { get; }
     public string Name { get; }
@@ -147,9 +152,10 @@ public sealed partial class ReceiveLineViewModel : ObservableObject
         set { if (SetProperty(ref receivedText, value)) { Notify(); owner.Recalc(); } }
     }
     public decimal? Received => string.IsNullOrWhiteSpace(ReceivedText) ? null : Fmt.Parse(ReceivedText);
-    public string? Error => Received is decimal r && (r < 0 || r > Sent) ? $"المستلَم من {Name} لا يتجاوز المرسل ({SentText})"
+    public decimal Surplus => Received is decimal r && r > Sent ? r - Sent : 0;
+    public string? Error => Received is decimal r && r < 0 ? $"الكمية المستلمة من {Name} لا تكون سالبة"
         : !string.IsNullOrWhiteSpace(ReceivedText) && Received is null ? $"اكتب رقماً صحيحاً لـ {Name}" : null;
-    public string DifferenceText => Received is not decimal r ? "لم تُعدّ بعد" : r == Sent ? "مطابق" : r < Sent ? $"ناقص {Fmt.Qty(Sent - r)}" : "أكثر من المرسل";
-    public Tone DifferenceTone => Received is not decimal r ? Tone.Muted : r == Sent ? Tone.Ok : Tone.Error;
-    private void Notify() { OnPropertyChanged(nameof(Received)); OnPropertyChanged(nameof(Error)); OnPropertyChanged(nameof(DifferenceText)); OnPropertyChanged(nameof(DifferenceTone)); }
+    public string DifferenceText => Received is not decimal r ? "لم تُعدّ بعد" : r == Sent ? "مطابق" : r < Sent ? $"ناقص {Fmt.Qty(Sent - r)}" : $"زيادة {Fmt.Qty(r - Sent)} · للمالك، لا تدخل المخزون";
+    public Tone DifferenceTone => Received is not decimal r ? Tone.Muted : r == Sent ? Tone.Ok : r > Sent ? Tone.Warning : Tone.Error;
+    private void Notify() { OnPropertyChanged(nameof(Received)); OnPropertyChanged(nameof(Surplus)); OnPropertyChanged(nameof(Error)); OnPropertyChanged(nameof(DifferenceText)); OnPropertyChanged(nameof(DifferenceTone)); }
 }

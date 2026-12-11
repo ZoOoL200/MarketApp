@@ -118,16 +118,24 @@ public sealed class CashierRegisterService(AppDbContext db)
         else if (register.BranchId != branchId) throw new ConflictException("هذا الجهاز مسجّل لفرع آخر.");
         register.Name = r.Name.Trim(); register.AppVersion = r.AppVersion?.Trim(); register.PendingSales = r.PendingSales;
         register.LastUserId = actor; register.LastSeenAtUtc = now;
+        if (register.Code is null)
+        {
+            // Next free K-number in this branch; the unique index guards two registers registering at the same moment.
+            var used = await db.CashierRegisters.Where(x => x.BranchId == branchId && x.Code != null).Select(x => x.Code!).ToListAsync(ct);
+            var n = 1;
+            while (used.Contains($"K{n}")) n++;
+            register.Code = $"K{n}";
+        }
         await db.SaveChangesAsync(ct);
         var hours = await HoursAsync(ct);
-        return new(now, hours, now.AddHours(hours));
+        return new(now, hours, now.AddHours(hours)) { RegisterCode = register.Code };
     }
 
     public async Task<IReadOnlyList<CashierRegisterDto>> ListAsync(Guid? branchId, CancellationToken ct)
     {
         var since = DateTime.UtcNow - OnlineWindow;
         return await db.CashierRegisters.AsNoTracking().Where(x => branchId == null || x.BranchId == branchId).OrderBy(x => x.Name)
-            .Select(x => new CashierRegisterDto(x.Id, x.BranchId, x.Name, x.LastUserId, x.LastSeenAtUtc, x.AppVersion, x.PendingSales, x.LastSeenAtUtc >= since))
+            .Select(x => new CashierRegisterDto(x.Id, x.BranchId, x.Name, x.LastUserId, x.LastSeenAtUtc, x.AppVersion, x.PendingSales, x.LastSeenAtUtc >= since) { Code = x.Code })
             .ToListAsync(ct);
     }
 }

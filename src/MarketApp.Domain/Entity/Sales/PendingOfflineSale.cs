@@ -30,6 +30,8 @@ public sealed class CashierRegister
     public Guid Id { get; set; }
     public Guid BranchId { get; set; }
     public string Name { get; set; } = "";
+    // Short per-branch code (K1, K2…) printed in this register's offline receipt numbers; set on its first heartbeat.
+    public string? Code { get; set; }
     public Guid LastUserId { get; set; }
     public DateTime LastSeenAtUtc { get; set; }
     public string? AppVersion { get; set; }

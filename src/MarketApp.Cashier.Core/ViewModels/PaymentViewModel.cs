@@ -143,7 +143,9 @@ public sealed partial class PaymentViewModel : ObservableObject, IDialog
         var ctx = shell.Context;
         if (!ctx.CanSell) throw new InvalidOperationException("البيع متوقف: مرّت 24 ساعة دون اتصال. اتصل بالإنترنت لتحديث الأسعار.");
         var now = ctx.UtcNow();
-        string number = SaleReceiptNumber.OfflineReference(request.ClientSaleId, SaleReceiptNumber.BusinessDay(now));
+        var day = SaleReceiptNumber.BusinessDay(now);
+        // Final number with this register's code; a register that never got its code keeps the old provisional reference.
+        string number = ctx.Numbers.Next(ctx.Branch!.Id, ctx.Branch.Code, day) ?? SaleReceiptNumber.OfflineReference(request.ClientSaleId, day);
         request.Notes = SaleReceiptNumber.OfflineNotePrefix + number;
         var receipt = CashReceipt.ForQueuedSale(number, ctx.Branch!.Name, ctx.User!.Name, now, sale.Cart, draft);
         ctx.Outbox.Save(new QueuedSale(ctx.Branch.Id, ctx.User.Id, new SyncSaleDto { SoldAtUtc = now, Sale = request }, receipt));
@@ -178,7 +180,7 @@ public sealed class ReceiptPreview(CashReceipt r)
     public string Number => r.Number;
     public string When => $"{Fmt.Date(r.SoldAtUtc)} · {Fmt.Time(r.SoldAtUtc)}";
     public string Seller => r.Seller;
-    public string Title => string.Join(" · ", new[] { IsReturn ? "إيصال مرتجع" : "", r.IsCopy ? "نسخة" : "", r.Provisional ? "إيصال مؤقت · بانتظار المزامنة" : "" }.Where(t => t.Length > 0));
+    public string Title => string.Join(" · ", new[] { IsReturn ? "إيصال مرتجع" : "", r.IsCopy ? "نسخة" : "", r.Provisional ? "بانتظار المزامنة" : "" }.Where(t => t.Length > 0));
     public bool IsReturn => r.ReturnOf is not null;
     public string NumberLabel => IsReturn ? "المرتجع" : "الفاتورة";
     public string SellerLabel => IsReturn ? "المدير" : "البائع";

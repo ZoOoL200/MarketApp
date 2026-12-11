@@ -13,7 +13,7 @@ namespace MarketApp.Cashier.Core.ViewModels;
 /// </summary>
 public sealed partial class WithdrawalsViewModel(ShellViewModel shell) : ScreenViewModel(shell)
 {
-    public static readonly string[] Reasons = ["سلفة", "مصروف شخصي", "أخرى"];
+    public static readonly string[] Reasons = ["مصروف شخصي", "أخرى"];
 
     public override Screen Key => Screen.Withdrawals;
     public override string Title => "السحوبات";
@@ -127,7 +127,7 @@ public sealed record WithdrawalRow(WithdrawalDto Dto, DateTime Now)
     {
         WithdrawalStatus.Pending => "الطلب عند المالك. يصلك إشعار عند القرار.",
         WithdrawalStatus.Approved when Dto.DailyClosingId is null && Dto.PaidFromDrawer => "اعتمده المالك. خذ المبلغ نقداً من الدرج، ويُخصم في الإقفال اليومي.",
-        WithdrawalStatus.Approved => "اعتمده المالك" + (Dto.IsAdvance ? " كسلفة على حسابك." : "."),
+        WithdrawalStatus.Approved => "اعتمده المالك" + (Dto.IsAdvance ? " فوق رصيدك، ويُخصم من حصتك لاحقاً." : "."),
         WithdrawalStatus.Rejected => "رفض المالك الطلب" + (string.IsNullOrWhiteSpace(Dto.DecisionNote) ? "." : $": {Dto.DecisionNote}"),
         _ => "أُلغي الطلب."
     };

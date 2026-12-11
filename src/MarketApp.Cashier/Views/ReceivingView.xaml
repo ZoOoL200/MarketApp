@@ -82,7 +82,7 @@
                           <TextBlock Grid.Column="1" Text="{Binding SentText}" Style="{StaticResource Cell}"/>
                           <TextBox Grid.Column="2" x:Name="Received" Style="{StaticResource Quantity}" Text="{Binding ReceivedText, UpdateSourceTrigger=PropertyChanged}" Tag="عُدّ واكتب"
                                    IsEnabled="{Binding IsOpen}" Margin="0,0,24,0" PreviewKeyDown="ReceivedKeyDown"/>
-                          <TextBlock Grid.Column="3" Text="{Binding DifferenceText}" Style="{StaticResource ToneText}" Tag="{Binding DifferenceTone}" FontFamily="{StaticResource BodySemi}" FontSize="15"/>
+                          <TextBlock Grid.Column="3" Text="{Binding DifferenceText}" Style="{StaticResource ToneText}" Tag="{Binding DifferenceTone}" FontFamily="{StaticResource BodySemi}" FontSize="15" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </Grid>
                         <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,6,0,0" Visibility="{Binding Error, Converter={StaticResource NotNullVisible}}"/>
                       </StackPanel>
@@ -118,6 +118,7 @@
           <DockPanel Margin="0,0,0,14"><TextBlock Text="الأصناف" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding ItemCount}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="المرسل" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding SentTotal}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="المستلَم" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding ReceivedTotal}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
+          <DockPanel Margin="0,0,0,14" Visibility="{Binding HasSurplus, Converter={StaticResource Visible}}"><TextBlock Text="زيادة لا تدخل المخزون" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding SurplusTotal}" Style="{StaticResource Number}" Foreground="{DynamicResource AmberFgBrush}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,18"><TextBlock Text="أصناف بفروقات" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding DifferenceCount}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <Border Style="{StaticResource Divider}" Margin="0,0,0,18"/>
           <ContentControl Style="{StaticResource Notice}" Tag="{x:Static vm:Tone.Warning}" Visibility="{Binding HasDifference, Converter={StaticResource Visible}}" Margin="0,0,0,16">

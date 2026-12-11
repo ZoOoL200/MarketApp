@@ -10,6 +10,7 @@ public record StockTransferLineDto(
 {
     public decimal ShortQuantity { get; init; }
     public decimal DamagedQuantity { get; init; }
+    public decimal SurplusQuantity { get; init; }
     public decimal ReceivedQuantity => Quantity - ShortQuantity - DamagedQuantity;
 }
 

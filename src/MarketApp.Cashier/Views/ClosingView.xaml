@@ -48,6 +48,16 @@
               </StackPanel>
             </DockPanel>
           </Border>
+          <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,14" Visibility="{Binding HasBankakExpenses, Converter={StaticResource Visible}}">
+            <DockPanel>
+              <Border DockPanel.Dock="Left" Width="26" Margin="0,0,14,0"/>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding BankakExpenses}" FontSize="16" VerticalAlignment="Center"/>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="مصروفات دُفعت ببنكك" FontFamily="{StaticResource BodySemi}" FontSize="16"/>
+                <TextBlock Text="تُخصم من بنكك المطلوب توريده" Style="{StaticResource Muted}" FontSize="13"/>
+              </StackPanel>
+            </DockPanel>
+          </Border>
           <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,14" >
             <DockPanel>
               <Border DockPanel.Dock="Left" Width="26" Margin="0,0,14,0"/>

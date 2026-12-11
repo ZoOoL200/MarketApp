@@ -152,6 +152,48 @@ public sealed class SaleFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Offline_receipt_prints_its_final_number_with_the_register_code()
+    {
+        api.RegisterCode = "K2";
+        var shell = await SignedInShell();
+        Assert.True(await shell.Context.HeartbeatAsync(null));
+        api.Down = true;
+        var numbers = new List<string>();
+        for (int i = 0; i < 2; i++)
+        {
+            AddCharger(shell, "3,000");
+            shell.Sale.OpenPaymentCommand.Execute(null);
+            await ((PaymentViewModel)shell.Dialog!).ConfirmAsync();
+            var receipt = Assert.IsType<ReceiptDialogViewModel>(shell.Dialog);
+            Assert.True(receipt.Queued);
+            numbers.Add(receipt.Receipt.Number);
+            shell.Dialog = null;
+        }
+        Assert.Equal(["BH-K2-20261207-0001", "BH-K2-20261207-0002"], numbers);
+
+        api.Down = false;
+        await shell.Context.SyncOutboxAsync();
+        // The sale goes to the server with the same number it was printed with.
+        Assert.Equal(["BH-K2-20261207-0001", "BH-K2-20261207-0002"],
+            api.SyncedSales.Select(s => s.GetProperty("sale").GetProperty("notes").GetString()!.Replace(MarketApp.Application.Services.SaleReceiptNumber.OfflineNotePrefix, "")).Order().ToList());
+    }
+
+    [Fact]
+    public void Offline_numbers_continue_after_a_restart_and_start_again_each_day()
+    {
+        Guid branch = Guid.NewGuid(), other = Guid.NewGuid();
+        var day = new DateOnly(2026, 12, 11);
+        var numbers = new MarketApp.Cashier.Core.Offline.OfflineNumbers(root);
+        Assert.Null(numbers.Next(branch, "BR-001", day));            // no code from the server yet
+        numbers.SetCode(branch, "K1");
+        Assert.Equal("BR-001-K1-20261211-0001", numbers.Next(branch, "BR-001", day));
+        Assert.Null(numbers.Next(other, "BR-002", day));              // a code belongs to one branch only
+        var restarted = new MarketApp.Cashier.Core.Offline.OfflineNumbers(root);
+        Assert.Equal("BR-001-K1-20261211-0002", restarted.Next(branch, "BR-001", day));
+        Assert.Equal("BR-001-K1-20261212-0001", restarted.Next(branch, "BR-001", day.AddDays(1)));
+    }
+
+    [Fact]
     public async Task A_connect_timeout_while_still_online_saves_the_sale_on_the_PC()
     {
         var shell = await SignedInShell();
@@ -233,6 +275,7 @@ public sealed class SaleFlowTests : IDisposable
         private static readonly Guid Store = Guid.Parse("33333333-3333-3333-3333-333333333333");
         private static readonly Guid User = Guid.Parse("44444444-4444-4444-4444-444444444444");
         public bool Down { get; set; }
+        public string? RegisterCode { get; set; }
         /// <summary>The server stops answering: the connect timeout fires as a cancellation.</summary>
         public bool Silent { get; set; }
         public List<JsonElement> PostedSales { get; } = [];
@@ -254,7 +297,7 @@ public sealed class SaleFlowTests : IDisposable
                 _ when path.EndsWith("/catalog/locations") => Page(new { id = Store, name = "مخزن الفرع", code = "S1" }),
                 _ when path.EndsWith("/catalog/stock") => Page(new { productId = Charger, inventoryLocationId = Store, quantity = 10m }),
                 _ when path.EndsWith("/catalog") => Page(new { id = Charger, name = "شاحن USB مزدوج", sku = "CH-USB-2P", minimumSellingPrice = 3000m, priceRevision = 1, photos = Array.Empty<object>() }),
-                _ when path.EndsWith("/registers/heartbeat") => new RegisterHeartbeatResultDto(clock(), 24, clock().AddHours(24)),
+                _ when path.EndsWith("/registers/heartbeat") => new RegisterHeartbeatResultDto(clock(), 24, clock().AddHours(24)) { RegisterCode = RegisterCode },
                 _ when path.EndsWith("/sales/sync") => Sale(Record(SyncedSales, body).GetProperty("sale")),
                 _ when path.EndsWith("/sales") && request.Method == HttpMethod.Post => Sale(Record(PostedSales, body)),
                 "api/auth/logout" => new { },

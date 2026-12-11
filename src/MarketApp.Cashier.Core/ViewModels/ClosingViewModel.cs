@@ -41,6 +41,8 @@ public sealed partial class ClosingViewModel(ShellViewModel shell) : ScreenViewM
     public bool HasRefunds => (Preview?.CashRefunds ?? 0) + (Preview?.BankakRefunds ?? 0) > 0;
     public string Refunds => $"خُصمت منها مرتجعات: نقداً {Fmt.Money(Preview?.CashRefunds ?? 0)} · بنكك {Fmt.Money(Preview?.BankakRefunds ?? 0)}";
     public string Expenses => "- " + Fmt.Sdg(Preview?.DrawerExpenses ?? 0);
+    public bool HasBankakExpenses => (Preview?.BankakExpenses ?? 0) > 0;
+    public string BankakExpenses => "- " + Fmt.Sdg(Preview?.BankakExpenses ?? 0);
     public string Withdrawals => "- " + Fmt.Sdg(Preview?.DrawerWithdrawals ?? 0);
     public string TotalDue => Fmt.Sdg(Preview?.TotalDue ?? 0);
     public decimal Expected => Preview is null ? 0 : ExpectedInDrawer(Preview);
@@ -89,7 +91,7 @@ public sealed partial class ClosingViewModel(ShellViewModel shell) : ScreenViewM
     private void Recalc()
     {
         foreach (var n in new[] { nameof(Period), nameof(StatusText), nameof(StatusTone), nameof(WaitingForOwner), nameof(CashSales), nameof(BankakSales),
-            nameof(HasRefunds), nameof(Refunds), nameof(Expenses), nameof(Withdrawals), nameof(TotalDue), nameof(ExpectedText), nameof(ExpectedFormula),
+            nameof(HasRefunds), nameof(Refunds), nameof(Expenses), nameof(HasBankakExpenses), nameof(BankakExpenses), nameof(Withdrawals), nameof(TotalDue), nameof(ExpectedText), nameof(ExpectedFormula),
             nameof(FloatText), nameof(Counted), nameof(DifferenceText), nameof(DifferenceTitle), nameof(DifferenceNote), nameof(DifferenceTone),
             nameof(RemitText), nameof(Problem), nameof(CanSubmit) })
             OnPropertyChanged(n);

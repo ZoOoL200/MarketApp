@@ -51,7 +51,7 @@ public static class ManagerDesk
             WithdrawalStatus.Rejected => ("مرفوض", "err"),
             _ => ("ملغى", "")
         };
-        return new("سحب", w.Number, $"{(w.IsAdvance ? "سلفة" : "سحب")} · {WaFormat.Sdg(w.Amount)}", w.RequestedAtUtc, status, tone, w.Note, Withdrawal: w);
+        return new("سحب", w.Number, $"{(w.IsAdvance ? "سحب فوق الرصيد" : "سحب")} · {WaFormat.Sdg(w.Amount)}", w.RequestedAtUtc, status, tone, w.Note, Withdrawal: w);
     }
 
     public static Request Of(GoodsRequestDto g)

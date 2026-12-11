@@ -50,7 +50,7 @@ public static class NotificationRouting
    a.EntityType=="StockTransfer" && Assigned(a,"CentralReviewerId") ? "قبل المركزي طلب الشحن" :
   a.EntityType=="StockTransfer" && Assigned(a,"FinanceReviewerId") ? "تحويل معتمد من المالية" : a.EntityType=="StockTransfer" ? StatusAfter<StockTransferStatus>(a) switch{
   StockTransferStatus.InTransit=>"تحويل وارد بانتظار الاستلام",StockTransferStatus.ReturnRequested=>"طلب استرجاع شحنة",
-  StockTransferStatus.Received=>a.ChangesJson.Contains("\"ReceiptNote\"")?"استُلمت الشحنة مع ملاحظة نقص أو تلف":"تم استلام الشحنة",StockTransferStatus.Returned=>"عادت الشحنة إلى المصدر",
+  StockTransferStatus.Received=>a.ChangesJson.Contains("\"ReceiptNote\"")?"استُلمت الشحنة مع ملاحظة نقص أو تلف أو زيادة":"تم استلام الشحنة",StockTransferStatus.Returned=>"عادت الشحنة إلى المصدر",
   StockTransferStatus.Draft=>"طلب تحويل جديد",StockTransferStatus.Cancelled=>"أُلغيت مسودة التحويل",_=>"تحديث تحويل مخزون"} :
   a.EntityType=="PurchaseInvoice" && a.Action=="Added" ? "فاتورة مشتريات جديدة بانتظار موافقة المالية" :
   a.EntityType=="PurchaseInvoice" && ReviewDecision(a) is bool approved ? (approved ? "اعتمدت المالية فاتورة المشتريات · رحّلها إلى المخزن المركزي" : "أعادت المالية فاتورة المشتريات للتصحيح") :
@@ -96,8 +96,8 @@ public static class NotificationRouting
                  case StockTransferStatus.InTransit: Endpoint(places.Destination);break;
                  case StockTransferStatus.ReturnRequested: Endpoint(places.Source);break;
                  case StockTransferStatus.Received: Endpoint(places.Source);
-                     // BR-TRF: shortage or damage at receipt is the owner's loss, so finance hears of it.
-                     if(await db.StockTransferLines.AnyAsync(l=>l.StockTransferId==tid && l.ShortQuantity+l.DamagedQuantity>0,ct)) Finance(branchLink);
+                     // BR-TRF: shortage or damage at receipt is the owner's loss, and a surplus needs a corrective transfer, so finance hears of both.
+                     if(await db.StockTransferLines.AnyAsync(l=>l.StockTransferId==tid && l.ShortQuantity+l.DamagedQuantity+l.SurplusQuantity>0,ct)) Finance(branchLink);
                      break;
                  case StockTransferStatus.Returned: Endpoint(places.Destination);break;
                  case StockTransferStatus.Draft:

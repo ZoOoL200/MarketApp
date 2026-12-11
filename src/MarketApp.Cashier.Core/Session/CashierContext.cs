@@ -36,6 +36,7 @@ public sealed class CashierContext : IDisposable
         UtcNow = utcNow ?? (() => DateTime.UtcNow);
         DataFolder = device.DataFolder(api.Address);
         Outbox = new SaleOutbox(DataFolder);
+        Numbers = new OfflineNumbers(DataFolder);
         Window = new SellingWindow(Path.Combine(DataFolder, "heartbeat.json"), UtcNow, tickNow);
         RegisterId = device.RegisterId();
     }
@@ -44,6 +45,7 @@ public sealed class CashierContext : IDisposable
     public Func<DateTime> UtcNow { get; }
     public string DataFolder { get; }
     public SaleOutbox Outbox { get; }
+    public OfflineNumbers Numbers { get; }
     public SellingWindow Window { get; }
     public Guid RegisterId { get; }
     public string RegisterName { get; set; } = Environment.MachineName;
@@ -131,6 +133,7 @@ public sealed class CashierContext : IDisposable
     public async Task<bool> HeartbeatAsync(string? appVersion, CancellationToken ct = default)
     {
         if (Branch is null || !Api.SignedIn) return false;
+        var branchId = Branch.Id;
         try
         {
             var result = await Api.PostAsync<RegisterHeartbeatResultDto>($"api/branches/{Branch.Id}/registers/heartbeat", new RegisterHeartbeatDto
@@ -139,6 +142,7 @@ public sealed class CashierContext : IDisposable
                 AppVersion = appVersion, PendingSales = Outbox.Count(Branch.Id)
             }, ct);
             Window.Record(result);
+            Numbers.SetCode(branchId, result.RegisterCode);
             IsOnline = true;
             return true;
         }

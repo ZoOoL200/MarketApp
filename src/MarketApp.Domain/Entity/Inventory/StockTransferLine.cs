@@ -28,6 +28,9 @@ public class StockTransferLine
     // BR-TRF: declared by the receiver at receipt; the stock never arrives and the loss is the owner's.
     public decimal ShortQuantity { get; set; }
     public decimal DamagedQuantity { get; set; }
+    // Approved 2026-12-11: more arrived than was sent. It is NOT added to stock; the owner checks and sends a
+    // corrective transfer for the difference. Until then the surplus stays off-system.
+    public decimal SurplusQuantity { get; set; }
 
     public decimal BaselineUnitPrice { get; set; }
 

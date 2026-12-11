@@ -146,13 +146,26 @@ public sealed class SalesService(IUnitOfWork work) : ISalesService
             BankakAmountSdg = payment.Bankak, BankakReference = payment.Reference
         };
         var day = SaleReceiptNumber.BusinessDay(invoice.SoldAtUtc);
-        var sequence = await work.NextSaleSequenceAsync(branchId, branch.Code, day, ct);
         invoice.ReceiptBranchCode = branch.Code;
         invoice.ReceiptDay = day;
-        invoice.ReceiptSequence = sequence;
-        invoice.Number = SaleReceiptNumber.Format(branch.Code, day, sequence);
-        if (invoice.IsOffline)
-            invoice.OfflineReference = SaleReceiptNumber.PrintedReference(invoice.Notes, invoice.ClientSaleId, day);
+        // An offline receipt carries its final number (branch-register-day-sequence): keep it exactly as printed.
+        var final = reportedSoldAtUtc is DateTime printedAt
+            ? SaleReceiptNumber.FinalOfflineNumber(invoice.Notes, branch.Code, SaleReceiptNumber.BusinessDay(printedAt)) : null;
+        if (final is not null)
+        {
+            if (await work.SalesInvoices.AnyAsync(i => i.Number == final, ct))
+                throw Conflict($"رقم الإيصال {final} مستخدم لفاتورة أخرى.");
+            invoice.Number = final;
+            invoice.OfflineReference = final;
+        }
+        else
+        {
+            var sequence = await work.NextSaleSequenceAsync(branchId, branch.Code, day, ct);
+            invoice.ReceiptSequence = sequence;
+            invoice.Number = SaleReceiptNumber.Format(branch.Code, day, sequence);
+            if (invoice.IsOffline)
+                invoice.OfflineReference = SaleReceiptNumber.PrintedReference(invoice.Notes, invoice.ClientSaleId, day);
+        }
         foreach (var line in request.Lines.OrderBy(l => l.ProductId).ThenBy(Source))
         {
             var sourceId = Source(line);
