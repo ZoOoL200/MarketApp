@@ -276,7 +276,7 @@ public sealed partial class SalesApiTests : IDisposable
         {
             var source = new InventoryLocation { BranchId = _otherBranch, Name = "Central", Code = "C1" };
             db.InventoryLocations.Add(source);
-            var shipped = new StockTransfer { Number = "TR-IN", SourceLocationId = source.Id, DestinationLocationId = _location, Status = MarketApp.Domain.Enums.StockTransferStatus.InTransit };
+            var shipped = new StockTransfer { Number = "TR-IN", SourceLocationId = source.Id, DestinationLocationId = _location, Status = MarketApp.Domain.Enums.StockTransferStatus.InTransit, ShippedAtUtc = DateTime.UtcNow };
             shipped.Lines.Add(new() { LineNumber = 1, ProductId = _product, Quantity = 4 });
             var draft = new StockTransfer { Number = "TR-DRAFT", SourceLocationId = source.Id, DestinationLocationId = _location, Status = MarketApp.Domain.Enums.StockTransferStatus.Draft };
             draft.Lines.Add(new() { LineNumber = 1, ProductId = _product, Quantity = 9 });
