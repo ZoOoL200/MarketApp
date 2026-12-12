@@ -42,8 +42,9 @@ public sealed class StockTransferAccessService
 
         if (!string.IsNullOrEmpty(search))
         {
+            var number = search.ToUpperInvariant();
             query = query.Where(
-                transfer => transfer.Number.Contains(search));
+                transfer => transfer.Number.Contains(number));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);

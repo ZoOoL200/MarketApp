@@ -11,7 +11,7 @@ public sealed class PurchaseCorrectionConfiguration : IEntityTypeConfiguration<P
     public void Configure(EntityTypeBuilder<PurchaseCorrection> b)
     {
         b.HasKey(x => x.Id);
-        b.Property(x => x.Number).HasMaxLength(40).IsRequired(); b.HasIndex(x => x.Number).IsUnique();
+        b.Property(x => x.Number).HasMaxLength(64).IsRequired(); b.HasIndex(x => x.Number).IsUnique();
         b.Property(x => x.RequestHash).HasMaxLength(64).IsRequired(); b.HasIndex(x => x.ClientCorrectionId).IsUnique();
         b.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         b.Property(x => x.TotalChange).HasPrecision(24, 8);

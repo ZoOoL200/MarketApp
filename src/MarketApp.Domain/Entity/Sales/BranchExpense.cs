@@ -3,6 +3,8 @@ namespace MarketApp.Domain.Entity.Sales;
 public class BranchExpense
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    // Readable reference, e.g. EX-KRT-20261212-0001; Id stays the internal key.
+    public string Number { get; set; } = "";
     public Guid BranchId { get; set; }
     public Branch Branch { get; set; } = null!;
     public Guid ClientExpenseId { get; set; }

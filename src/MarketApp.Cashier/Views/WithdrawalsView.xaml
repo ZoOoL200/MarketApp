@@ -20,7 +20,7 @@
         </DockPanel>
         <Border DockPanel.Dock="Top" Style="{StaticResource HeaderRow}" Height="48">
           <Grid Margin="20,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="120"/><ColumnDefinition Width="200"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="120"/><ColumnDefinition Width="200"/></Grid.ColumnDefinitions>
             <TextBlock Text="الطلب" Style="{StaticResource ColumnHeader}"/>
             <TextBlock Grid.Column="1" Text="السبب" Style="{StaticResource ColumnHeader}"/>
             <TextBlock Grid.Column="2" Text="طُلب" Style="{StaticResource ColumnHeader}"/>
@@ -33,7 +33,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <Grid Height="54">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="120"/><ColumnDefinition Width="200"/></Grid.ColumnDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="120"/><ColumnDefinition Width="200"/></Grid.ColumnDefinitions>
                   <TextBlock Text="{Binding Number}" Style="{StaticResource Code}" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="1" Text="{Binding Reason}" Style="{StaticResource Cell}" TextTrimming="CharacterEllipsis"/>
                   <TextBlock Grid.Column="2" Text="{Binding Asked}" Style="{StaticResource Cell}" Foreground="{DynamicResource MutedBrush}"/>

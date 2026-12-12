@@ -5,6 +5,8 @@ namespace MarketApp.Domain.Entity.Accounting;
 public class StakeholderExpense
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    // Readable reference: EX-<branch>-yyyyMMdd-0001 for a branch expense, EX-yyyyMMdd-0001 for a general one.
+    public string Number { get; set; } = "";
     public Guid ClientExpenseId { get; set; }
     public string RequestHash { get; set; } = "";
     public Guid? BranchId { get; set; }

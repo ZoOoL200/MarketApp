@@ -11,6 +11,7 @@ public sealed class PurchaseReceiptConfiguration : IEntityTypeConfiguration<Purc
     {
         b.HasKey(x => x.Id);
         b.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
+        b.Property(x => x.Number).HasMaxLength(64).IsRequired(); b.HasIndex(x => x.Number).IsUnique();
         b.HasIndex(x => x.ClientReceiptId).IsUnique().HasDatabaseName("IX_PurchaseReceipts_ClientReceiptId");
         b.Property(x => x.ReceivedAtUtc).HasColumnType("timestamp with time zone");
         b.HasIndex(x => new { x.PurchaseInvoiceId, x.ReceivedAtUtc });

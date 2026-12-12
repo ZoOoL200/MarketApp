@@ -24,7 +24,7 @@ public sealed class StakeholderExpenseService(IUnitOfWork work) : IStakeholderEx
     public static StakeholderExpenseDto ToDto(StakeholderExpense e) => new(e.Id, e.ClientExpenseId, e.BranchId,
         e.Branch?.Name, e.Category, e.Amount, e.OccurredAtUtc, e.Description, e.PaidTo, e.ReferenceNumber,
         e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason)
-    { Currency = e.Currency, OriginalAmount = e.OriginalAmount, CurrencyPerUsd = e.CurrencyPerUsd, SdgPerUsd = e.SdgPerUsd, AmountUsd = e.AmountUsd };
+    { Currency = e.Currency, OriginalAmount = e.OriginalAmount, CurrencyPerUsd = e.CurrencyPerUsd, SdgPerUsd = e.SdgPerUsd, AmountUsd = e.AmountUsd, Number = e.Number };
 
     public async Task<StakeholderExpenseDto> CreateAsync(Guid actorId, CreateStakeholderExpenseDto request, CancellationToken ct)
     {
@@ -77,6 +77,8 @@ public sealed class StakeholderExpenseService(IUnitOfWork work) : IStakeholderEx
             CurrencyPerUsd = perUsd, SdgPerUsd = rate?.SdgPerUsd, AmountUsd = usd, OccurredAtUtc = AtDatabasePrecision(request.OccurredAtUtc),
             Description = request.Description.Trim(), PaidTo = Optional(request.PaidTo), ReferenceNumber = Optional(request.ReferenceNumber),
             CreatedByUserId = actorId, CreatedAtUtc = AtDatabasePrecision(DateTime.UtcNow) };
+        // One EX counter with branch expenses: EX-<branch>-day-0001 for branch rent, EX-day-0001 for a general expense.
+        expense.Number = await work.NextDocumentNumberAsync(DocumentNumber.Expense, branch?.Code, expense.CreatedAtUtc, ct);
         await work.StakeholderExpenses.AddAsync(expense, ct);
         await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(expense) with { BranchName = branch?.Name };

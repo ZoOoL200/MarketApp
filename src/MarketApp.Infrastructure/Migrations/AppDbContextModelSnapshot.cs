@@ -69,6 +69,11 @@ namespace MarketApp.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -115,6 +120,9 @@ namespace MarketApp.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
 
                     b.HasIndex("VoidedByUserId");
 
@@ -386,8 +394,8 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<string>("Number")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<bool>("PaidFromDrawer")
                         .HasColumnType("boolean");
@@ -476,8 +484,8 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<string>("Number")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("RequestHash")
                         .IsRequired()
@@ -756,8 +764,8 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<string>("Number")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid?>("ParentTransferId")
                         .HasColumnType("uuid");
@@ -974,6 +982,23 @@ namespace MarketApp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Categories", (string)null);
+                });
+
+            modelBuilder.Entity("MarketApp.Domain.Entity.Main.DocumentSequence", b =>
+                {
+                    b.Property<string>("Prefix")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("LastValue")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Prefix");
+
+                    b.ToTable("DocumentSequences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentSequences_LastValue", "\"LastValue\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("MarketApp.Domain.Entity.Main.InventoryLocation", b =>
@@ -1679,8 +1704,8 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<string>("Number")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<decimal>("OwnerAdjustmentUsd")
                         .HasPrecision(24, 8)
@@ -1868,8 +1893,8 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<string>("Number")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<bool>("PaidInFull")
                         .ValueGeneratedOnAdd()
@@ -2012,6 +2037,11 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid>("ClientReceiptId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid>("PurchaseInvoiceId")
                         .HasColumnType("uuid");
 
@@ -2031,6 +2061,9 @@ namespace MarketApp.Infrastructure.Migrations
                     b.HasIndex("ClientReceiptId")
                         .IsUnique()
                         .HasDatabaseName("IX_PurchaseReceipts_ClientReceiptId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
 
                     b.HasIndex("ReceivedByUserId");
 
@@ -2185,6 +2218,11 @@ namespace MarketApp.Infrastructure.Migrations
                     b.Property<Guid?>("EmployeeUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -2225,6 +2263,9 @@ namespace MarketApp.Infrastructure.Migrations
                     b.HasIndex("DailyClosingId");
 
                     b.HasIndex("EmployeeUserId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
 
                     b.HasIndex("VoidedByUserId");
 
@@ -2447,8 +2488,8 @@ namespace MarketApp.Infrastructure.Migrations
 
                     b.Property<string>("Number")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<decimal>("PendingOfflineCashSdg")
                         .HasPrecision(20, 7)

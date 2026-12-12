@@ -7,6 +7,7 @@ using MarketApp.Application.DTOs.StockTransfers;
 using MarketApp.Domain.Entity.Inventory;
 using MarketApp.Domain.Enums;
 using MarketApp.Infrastructure.Persistence;
+using MarketApp.Application.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketApp.Infrastructure.Services;
@@ -51,11 +52,12 @@ public sealed class GoodsRequestService(AppDbContext db)
             if (previous.RequestHash != hash) throw new ConflictException("This client identifier was already used with different data or a different user.");
             return (true, await GetAsync(previous.Id, ct));
         }
-        if (!await db.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw new RequestException(404, "الفرع غير موجود.");
+        var branchCode = await db.Branches.Where(b => b.Id == branchId && b.IsActive).Select(b => b.Code).SingleOrDefaultAsync(ct)
+            ?? throw new RequestException(404, "الفرع غير موجود.");
         var ids = r.Lines.Select(l => l.ProductId).ToList();
         if (await db.Products.CountAsync(p => ids.Contains(p.Id) && p.IsActive, ct) != ids.Count) throw new RequestException(400, "صنف غير موجود أو موقوف.");
         var request = new GoodsRequest { ClientRequestId = r.ClientRequestId, RequestHash = hash, BranchId = branchId, Note = note, CreatedByUserId = actor };
-        request.Number = $"GR-{request.Id:N}";
+        request.Number = await DocumentSequences.NextAsync(db, DocumentNumber.GoodsRequest, branchCode, request.CreatedAtUtc, ct);
         for (var i = 0; i < r.Lines.Count; i++)
             request.Lines.Add(new GoodsRequestLine { GoodsRequestId = request.Id, LineNumber = i + 1, ProductId = r.Lines[i].ProductId, Quantity = r.Lines[i].Quantity });
         db.GoodsRequests.Add(request);

@@ -65,6 +65,7 @@ public partial class AppDbContext
     public DbSet<MarketApp.Domain.Entity.Finance.MonthClose> MonthCloses => Set<MarketApp.Domain.Entity.Finance.MonthClose>();
     public DbSet<MarketApp.Domain.Entity.Finance.MonthCloseShare> MonthCloseShares => Set<MarketApp.Domain.Entity.Finance.MonthCloseShare>();
     public DbSet<RefreshToken> RefreshTokens=> Set<RefreshToken>();
+    public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
 
 
     // Add more DbSet properties for other entities as needed
@@ -93,6 +94,12 @@ public partial class AppDbContext
             b.Property(x => x.Note).HasMaxLength(300);
             b.HasOne<MarketApp.Domain.Entity.Finance.MonthClose>().WithMany().HasForeignKey(x => x.MonthCloseId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<MarketApp.Domain.Entity.Main.Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<DocumentSequence>(b =>
+        {
+            b.HasKey(x => x.Prefix);
+            b.Property(x => x.Prefix).HasMaxLength(64);
+            b.ToTable("DocumentSequences", t => t.HasCheckConstraint("CK_DocumentSequences_LastValue", "\"LastValue\" > 0"));
         });
         modelBuilder.Entity<MarketApp.Domain.Entity.Sales.RegisterPolicy>().Property(x => x.Id).ValueGeneratedNever();
         modelBuilder.ApplyConfigurationsFromAssembly(

@@ -11,7 +11,7 @@ public sealed class GoodsRequestConfiguration : IEntityTypeConfiguration<GoodsRe
     public void Configure(EntityTypeBuilder<GoodsRequest> b)
     {
         b.HasKey(x => x.Id);
-        b.Property(x => x.Number).HasMaxLength(40).IsRequired(); b.HasIndex(x => x.Number).IsUnique();
+        b.Property(x => x.Number).HasMaxLength(64).IsRequired(); b.HasIndex(x => x.Number).IsUnique();
         b.Property(x => x.RequestHash).HasMaxLength(64).IsRequired(); b.HasIndex(x => x.ClientRequestId).IsUnique();
         b.Property(x => x.Note).HasMaxLength(1000);
         b.Property(x => x.Status).HasMaxLength(20).IsRequired();

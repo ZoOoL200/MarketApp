@@ -21,6 +21,7 @@ public sealed class StakeholderExpenseConfiguration : IEntityTypeConfiguration<S
         b.Property(x => x.ReferenceNumber).HasMaxLength(100);
         b.Property(x => x.VoidReason).HasMaxLength(1000);
         b.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
+        b.Property(x => x.Number).HasMaxLength(64).IsRequired(); b.HasIndex(x => x.Number).IsUnique();
         b.HasIndex(x => x.ClientExpenseId).IsUnique();
         b.HasIndex(x => new { x.BranchId, x.OccurredAtUtc, x.Id });
         b.HasIndex(x => new { x.OccurredAtUtc, x.Id });

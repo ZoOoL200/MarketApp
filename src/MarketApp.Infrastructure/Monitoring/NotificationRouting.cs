@@ -62,6 +62,26 @@ public static class NotificationRouting
      return doc.RootElement.ValueKind==JsonValueKind.Object && doc.RootElement.TryGetProperty("FinanceApproved",out var change) && change.ValueKind==JsonValueKind.Object && change.TryGetProperty("after",out var after) &&
          after.ValueKind is JsonValueKind.True or JsonValueKind.False ? after.GetBoolean() : null;
  }
+ // The card names the document by its readable number (PO-…, TR-KRT-…), never by its internal identifier.
+ public static async Task<string> TitleWithNumberAsync(AppDbContext db,AuditEvent a,CancellationToken ct)
+ {
+     var title=Title(a);
+     var number=Guid.TryParse(a.EntityId,out var id)?await DocumentNumberAsync(db,a.EntityType,id,ct):null;
+     return string.IsNullOrEmpty(number)||title.Contains(number)?title:(title+" · "+number).Length<=300?title+" · "+number:title;
+ }
+ public static Task<string?> DocumentNumberAsync(AppDbContext db,string entityType,Guid id,CancellationToken ct)=>entityType switch{
+  "PurchaseInvoice"=>db.PurchaseInvoices.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "PurchaseReceipt"=>db.PurchaseReceipts.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "PurchaseCorrection"=>db.PurchaseCorrections.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "StockTransfer"=>db.StockTransfers.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "BranchExpense"=>db.BranchExpenses.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "StakeholderExpense"=>db.StakeholderExpenses.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "WithdrawalRequest"=>db.WithdrawalRequests.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "DailyClosing"=>db.DailyClosings.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "GoodsRequest"=>db.GoodsRequests.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "SalesInvoice"=>db.SalesInvoices.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  "SalesReturn"=>db.SalesReturns.Where(x=>x.Id==id).Select(x=>x.Number).SingleOrDefaultAsync(ct),
+  _=>Task.FromResult<string?>(null)};
  public static string Label(string t)=>t switch{"BulkPriceChange"=>"اعتماد أسعار جماعية","ApplicationUser"=>"حساب مستخدم","IdentityUserRole"=>"أدوار مستخدم","IdentityRole"=>"دور نظام","PurchaseCurrencySnapshot"=>"اعتماد عملة فاتورة شراء","PurchaseInvoice"=>"فاتورة مشتريات","StockTransfer"=>"تحويل مخزون","BranchExpense"=>"مصروف فرع","StakeholderExpense"=>"مصروف مالك","BranchProductPrice"=>"سعر منتج","PriceProtection"=>"رفض سعر دون الحد الآمن","UsdPricingActivation"=>"تفعيل الأسعار بالدولار","ExchangeRate"=>"اعتماد سعر الصرف","ManagerLedgerEntry"=>"مستحقات مدير الفرع","ManagerProfitShare"=>"حصة مدير","StockAdjustment"=>"تسوية مخزون","Product"=>"منتج","ProductPhoto"=>"صورة منتج","Category"=>"تصنيف","SalesInvoice"=>"فاتورة بيع","SalesInvoiceLine"=>"بند بيع","Access"=>"دخول وصلاحيات","BranchWatch"=>"متابعة الفروع","AuditExport"=>"تصدير سجل التدقيق","MonthClose"=>"إقفال شهر","MonthCloseShare"=>"تقسيم صافي الفرع عند إقفال الشهر","SupplierPayment"=>"دفعة لمورّد","BranchFinanceAccount"=>"حساب مالي لمدير فرع","Supplier"=>"مورّد","Branch"=>"فرع","InventoryLocation"=>"موقع مخزون","SalesReturn"=>"مرتجع مبيعات","DailyClosing"=>"إقفال يومي","WithdrawalRequest"=>"طلب سحب","GoodsRequest"=>"طلب بضاعة","PendingOfflineSale"=>"بيع معلّق بدون اتصال","PurchaseCorrection"=>"تصحيح فاتورة مشتريات","PurchaseReceipt"=>"استلام مشتريات","PurchaseCurrency"=>"عملة شراء","HeldCashMovement"=>"حركة أمانة نقدية","RegisterPolicy"=>"سياسة الكاشير","BranchRequest"=>"طلب فرع","ApplicationUserBranch"=>"ربط مستخدم بفرع","StockMovement"=>"حركة مخزون",_=>t};
  public static string ActionLabel(string a)=>a switch{"Added"=>"إضافة","Modified"=>"تعديل","Deleted"=>"حذف","LoginSucceeded"=>"دخول ناجح","PasswordReset"=>"كلمة مرور مؤقتة","PasswordChanged"=>"تغيير كلمة المرور","LoginFailed"=>"تعذر الدخول","LoggedOut"=>"خروج","Denied"=>"رفض الوصول","RejectedBelowFloor"=>"تنبيه مالي","Exported"=>"تصدير","ClosingOverdue"=>"فرع لم يقفل يومه","RegisterOffline"=>"كاشير غير متصل منذ أكثر من يوم",_=>a};
  // Read the state of this event, not the current state of the document:

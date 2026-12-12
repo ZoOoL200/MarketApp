@@ -9,6 +9,7 @@ using MarketApp.Application.DTOs.Finance;
 using MarketApp.Domain.Entity.Finance;
 using MarketApp.Domain.Enums;
 using MarketApp.Infrastructure.Persistence;
+using MarketApp.Application.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketApp.Infrastructure.Services;
@@ -46,10 +47,10 @@ public sealed class WithdrawalService(AppDbContext db, ManagerLedgerService ledg
         }
         var branch = await db.Branches.SingleOrDefaultAsync(b => b.Id == branchId && b.IsActive, ct) ?? throw new ConflictException("Branch is missing or inactive.");
         if (!await IsBranchManagerAsync(branchId, managerId, ct)) throw new RequestException(403, "Only the branch manager can request a withdrawal.");
-        var sequence = await db.WithdrawalRequests.CountAsync(w => w.BranchId == branchId, ct) + 1;
+        var now = DateTime.UtcNow;
         var value = new WithdrawalRequest { ClientRequestId = r.ClientRequestId, RequestHash = hash, BranchId = branchId,
             ManagerUserId = managerId, AmountSdg = r.Amount, PaidFromDrawer = r.PaidFromDrawer, Note = note,
-            RequestedAtUtc = DateTime.UtcNow, Number = $"WR-{branch.Code}-{sequence:D5}" };
+            RequestedAtUtc = now, Number = await DocumentSequences.NextAsync(db, DocumentNumber.Withdrawal, branch.Code, now, ct) };
         db.WithdrawalRequests.Add(value);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return (false, ToDto(value));
@@ -108,7 +109,9 @@ public sealed class WithdrawalService(AppDbContext db, ManagerLedgerService ledg
     public async Task<PagedResult<WithdrawalDto>> ListAsync(Guid? branchId, WithdrawalQuery q, CancellationToken ct)
     {
         if (q.PageNumber < 1 || q.PageSize is < 1 or > 100) throw Invalid("ترقيم الصفحة غير صحيح.");
-        var rows = db.WithdrawalRequests.AsNoTracking().Where(w => (branchId == null || w.BranchId == branchId) && (q.Status == null || w.Status == q.Status));
+        var search = string.IsNullOrWhiteSpace(q.Search) ? null : q.Search.Trim().ToUpperInvariant();
+        var rows = db.WithdrawalRequests.AsNoTracking().Where(w => (branchId == null || w.BranchId == branchId) && (q.Status == null || w.Status == q.Status)
+            && (search == null || w.Number.Contains(search)));
         var count = await rows.CountAsync(ct);
         var items = await rows.OrderByDescending(w => w.RequestedAtUtc).ThenByDescending(w => w.Id)
             .Skip((q.PageNumber - 1) * q.PageSize).Take(q.PageSize).ToListAsync(ct);

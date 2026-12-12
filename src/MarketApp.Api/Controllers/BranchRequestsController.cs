@@ -189,7 +189,9 @@ public sealed class BranchRequestsController(AppDbContext db) : ControllerBase
             stock.Quantity += delta;
         }
         if (input.Approve && row.BranchId is Guid branch && row.Amount > 0)
-            db.BranchExpenses.Add(new() { BranchId = branch, ClientExpenseId = id, Amount = row.Amount,
+            db.BranchExpenses.Add(new() { BranchId = branch, ClientExpenseId = id, Amount = row.Amount, CreatedAtUtc = now,
+                Number = await MarketApp.Infrastructure.Persistence.DocumentSequences.NextAsync(db, MarketApp.Application.Services.DocumentNumber.Expense,
+                    await db.Branches.Where(b => b.Id == branch).Select(b => b.Code).SingleAsync(ct), now, ct),
                 Description = (row.Kind switch { "Damage" => "تالف · ", "Count" => "عجز جرد · ", _ => "" }) + row.Reason, OccurredAtUtc = now,
                 CreatedByUserId = Actor, RequestHash = id.ToString("N") });
         row.Status = decision;

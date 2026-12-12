@@ -31,7 +31,7 @@
         <label class="wa-search wa-grow">
             <span class="wa-icon" aria-hidden="true">search</span>
             <span class="wa-sr">رقم الفاتورة أو المورّد</span>
-            <input class="wa-input" type="search" placeholder="رقم الفاتورة أو المورّد…" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200" />
+            <input class="wa-input" type="search" placeholder="رقم الفاتورة (PO-…) أو سند الاستلام (GR-…) أو المورّد…" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="200" />
         </label>
         <div class="wa-seg" role="group" aria-label="الحالة">
             @foreach (var (key, label) in Filters)
@@ -99,6 +99,16 @@
                                     <div class="wa-lines-total"><span>الإجمالي</span><span>@Money(total, s.Currency)@(s.TotalUsd is { } tu && s.Currency != "USD" ? " · ≈ " + WaFormat.Usd(tu) : "")</span></div>
                                 }
                             </div>
+                            @if (s.Receipts.Count > 0)
+                            {
+                                <div class="wa-lines wa-lines-3">
+                                    <div class="wa-lines-head"><span>سند الاستلام</span><span>الكمية</span><span>التاريخ</span></div>
+                                    @foreach (var receipt in s.Receipts)
+                                    {
+                                        <div><span><bdi class="wa-code" dir="ltr">@receipt.Number</bdi></span><span class="wa-num">@WaFormat.Quantity(receipt.Quantity)</span><span>@WaFormat.When(receipt.ReceivedAtUtc)</span></div>
+                                    }
+                                </div>
+                            }
                             @if (s.Status == "PartiallyReceived")
                             {
                                 var missing = s.Lines.Sum(l => l.OutstandingQuantity);

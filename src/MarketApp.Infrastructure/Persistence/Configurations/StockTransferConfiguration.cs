@@ -66,7 +66,7 @@ public class StockTransferConfiguration
 
         builder.Property(t => t.Number)
             .IsRequired()
-            .HasMaxLength(40);
+            .HasMaxLength(64);
 
         builder.HasIndex(t => t.Number)
             .IsUnique();

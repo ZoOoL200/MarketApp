@@ -22,6 +22,8 @@ public sealed class WithdrawalQuery
     [Range(1, 1000000)] public int PageNumber { get; set; } = 1;
     [Range(1, 100)] public int PageSize { get; set; } = 25;
     public WithdrawalStatus? Status { get; set; }
+    // Part of the readable number, e.g. WD-KRT-20261212.
+    [StringLength(100)] public string? Search { get; set; }
 }
 public record WithdrawalDto(Guid Id, string Number, Guid ClientRequestId, Guid BranchId, Guid ManagerUserId,
     decimal Amount, bool PaidFromDrawer, string Note, DateTime RequestedAtUtc, WithdrawalStatus Status,

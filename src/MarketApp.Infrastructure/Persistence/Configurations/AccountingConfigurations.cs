@@ -33,6 +33,7 @@ public sealed class BranchExpenseConfiguration : IEntityTypeConfiguration<Branch
         b.Property(x => x.Description).HasMaxLength(1000).IsRequired();
         b.Property(x => x.VoidReason).HasMaxLength(1000);
         b.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
+        b.Property(x => x.Number).HasMaxLength(64).IsRequired(); b.HasIndex(x => x.Number).IsUnique();
         b.HasIndex(x => new { x.BranchId, x.ClientExpenseId }).IsUnique();
         b.HasIndex(x => new { x.BranchId, x.OccurredAtUtc, x.Id });
         b.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);

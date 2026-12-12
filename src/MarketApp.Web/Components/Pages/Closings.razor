@@ -66,6 +66,14 @@
         </section>
     }
 
+    <form class="wa-sales-filters" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+        <label class="wa-search wa-grow">
+            <span class="wa-icon" aria-hidden="true">search</span>
+            <span class="wa-sr">رقم الإقفال</span>
+            <input class="wa-input" type="search" dir="ltr" placeholder="رقم الإقفال، مثل DC-KRT-20261212…" @bind="search" @bind:event="oninput" @bind:after="QueueSearch" maxlength="100" />
+        </label>
+    </form>
+
     <div class="wa-seg" role="group" aria-label="الحالة">
         @foreach (var (key, label) in Tabs)
         {
@@ -99,7 +107,7 @@
             </table>
             @if (data.Items.Count == 0)
             {
-                <div class="wa-empty">لا إقفالات@(status == "" ? "" : " بهذه الحالة").</div>
+                <div class="wa-empty">لا إقفالات@(status == "" ? "" : " بهذه الحالة")@(string.IsNullOrWhiteSpace(search) ? "" : " بهذا الرقم").</div>
             }
         </div>
         @if (data.TotalCount > PageSize)
@@ -118,8 +126,11 @@
     MonthCloseStatusDto? months;
     IReadOnlyList<MonthShareDto>? shares;
     List<BranchDto> branches = [];
-    string status = "";
+    string status = "", search = "";
     int pageNumber = 1;
+    Task QueueSearch() => ScheduleSearch(Search);
+    Task SubmitSearch() => SearchNow(Search);
+    Task Search() => RunAsync(async () => { pageNumber = 1; await Read(); });
 
     static (string, string) StatusOf(DailyClosingStatus s) => s switch
     {
@@ -155,7 +166,7 @@
     });
 
     async Task Read() =>
-        data = await Api.GetAsync<PagedResult<DailyClosingDto>>(SessionKey, $"api/daily-closings?PageNumber={pageNumber}&PageSize={PageSize}" + (status == "" ? "" : "&Status=" + status), Lifetime.Token);
+        data = await Api.GetAsync<PagedResult<DailyClosingDto>>(SessionKey, $"api/daily-closings?PageNumber={pageNumber}&PageSize={PageSize}&Search={Uri.EscapeDataString(search.Trim())}" + (status == "" ? "" : "&Status=" + status), Lifetime.Token);
 
     Task Refresh() => RunAsync(Read);
     Task Pick(string key) => RunAsync(async () => { status = key; pageNumber = 1; await Read(); });

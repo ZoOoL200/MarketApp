@@ -37,6 +37,8 @@ public sealed class DailyClosingQuery
     [Range(1, 1000000)] public int PageNumber { get; set; } = 1;
     [Range(1, 100)] public int PageSize { get; set; } = 25;
     public DailyClosingStatus? Status { get; set; }
+    // Part of the readable number, e.g. DC-KRT-20261212.
+    [StringLength(100)] public string? Search { get; set; }
 }
 
 // What the branch owes right now: everything that no earlier closing took (BR-CLS-10).

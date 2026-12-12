@@ -42,6 +42,7 @@ public record StakeholderExpenseDto(Guid Id, Guid ClientExpenseId, Guid? BranchI
     public decimal? CurrencyPerUsd { get; init; }
     public decimal? SdgPerUsd { get; init; }
     public decimal? AmountUsd { get; init; }
+    public string Number { get; init; } = "";
 }
 public record StakeholderExpensePageDto(IReadOnlyList<StakeholderExpenseDto> Items, int TotalCount,
     int PageNumber, int PageSize, decimal ActiveAmount)

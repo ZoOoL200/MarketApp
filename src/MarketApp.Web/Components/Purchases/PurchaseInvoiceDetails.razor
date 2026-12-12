@@ -22,6 +22,7 @@
     </section>
     <div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>المنتج</th><th>الكمية</th>@if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<th>تكلفة الوحدة (@Currency)</th><th>الإجمالي (@Currency)</th>}</tr></thead>
     <tbody>@foreach(var line in invoice.Lines){<tr><td>@(line.ProductName ?? "منتج غير متاح")</td><td>@(line.Quantity.ToString("N2"))</td>@if((HasRole("PurchasingManager") || HasRole("FinanceManager"))){<td>@(line.UnitCost?.ToString("N2"))</td><td>@Amount(line.LineAmount)</td>}</tr>}</tbody></table></div>
+    @if(invoice.Receipts.Count > 0){<div class="purchase-table-wrap"><table class="purchase-table"><thead><tr><th>سند الاستلام</th><th>التاريخ</th><th>الكمية</th></tr></thead><tbody>@foreach(var r in invoice.Receipts){<tr><td><bdi dir="ltr">@r.Number</bdi></td><td>@WaFormat.When(r.ReceivedAtUtc)</td><td>@(r.Quantity.ToString("N2"))</td></tr>}</tbody></table></div>}
     @if(invoice.Status == "Draft"){
         <p role="status">@(invoice.FinanceApproved switch { true => "اعتمدت المالية الفاتورة وأصبحت جاهزة للترحيل.", false => string.IsNullOrWhiteSpace(invoice.FinanceReviewReason) ? "أعادت المالية الفاتورة." : "أعادت المالية الفاتورة: " + invoice.FinanceReviewReason, _ => "بانتظار موافقة المالية على الفاتورة." })</p>
         @if(invoice.FinanceApproved==false && HasRole("PurchasingManager")){<a href="/purchase-invoices/new">إنشاء فاتورة مصححة</a>}

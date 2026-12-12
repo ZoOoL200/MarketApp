@@ -44,7 +44,7 @@ public class PurchaseInvoiceConfiguration
 
         builder.Property(i => i.Number)
             .IsRequired()
-            .HasMaxLength(40);
+            .HasMaxLength(64);
 
         builder.HasIndex(i => i.Number)
             .IsUnique();

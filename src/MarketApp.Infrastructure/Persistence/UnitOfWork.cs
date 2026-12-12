@@ -100,6 +100,9 @@ public class UnitOfWork : IUnitOfWork
         return checked(Math.Max(branchLast ?? 0, codeLast ?? 0) + 1);
     }
 
+    public Task<string> NextDocumentNumberAsync(string type, string? branchCode, DateTime atUtc, CancellationToken ct)
+        => DocumentSequences.NextAsync(_context, type, branchCode, atUtc, ct);
+
     public bool IsRetryableSaleConflict(Exception error)
     {
         for (Exception? cause = error; cause is not null; cause = cause.InnerException)
