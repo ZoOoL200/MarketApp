@@ -195,9 +195,11 @@
             Lines = counts.Select(c => new ReceivePurchaseLineDto(c.Line.Id, c.Value ?? 0)).ToList()
         };
         var result = await Api.PostAsync<PurchaseInvoiceDto>(SessionKey, $"api/purchase-invoices/{target.Id}/receive", body, Lifetime.Token);
-        Success = result?.Status == "PartiallyReceived"
+        var receipt = result?.Receipts.LastOrDefault()?.Number;
+        var receiptText = receipt is null ? "" : $" سند الاستلام {receipt}.";
+        Success = (result?.Status == "PartiallyReceived"
             ? $"استُلم ما وصل من {target.Number} وسُجّل الناقص. أبلغ المشتريات ليتابعوه مع المورّد."
-            : $"استُلمت {target.Number} ودخلت كمياتها المخزن.";
+            : $"استُلمت {target.Number} ودخلت كمياتها المخزن.") + receiptText;
         counts.Clear();
         await Read();
     });

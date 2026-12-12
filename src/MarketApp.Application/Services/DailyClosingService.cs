@@ -117,11 +117,10 @@ public sealed class DailyClosingService(IUnitOfWork work, IManagerLedgerPosting 
         var open = await OpenRecordsAsync(branchId, true, ct);
         var a = open.Amounts;
         var now = DateTime.UtcNow;
-        var sequence = (await work.DailyClosings.GetAllAsync(c => c.BranchId == branchId, cancellationToken: ct)).Count + 1;
         var closing = new DailyClosing
         {
             ClientClosingId = request.ClientClosingId, RequestHash = hash, BranchId = branchId,
-            Number = $"DC-{branch.Code}-{sequence:D5}",
+            Number = await work.NextDocumentNumberAsync(DocumentNumber.Closing, branch.Code, now, ct),
             SubmittedByUserId = actorId, SubmittedAtUtc = now,
             FirstRecordAtUtc = a.FirstRecordAtUtc, LastRecordAtUtc = a.LastRecordAtUtc,
             SalesCount = a.SalesCount, ReturnsCount = a.ReturnsCount, ExpensesCount = a.ExpensesCount,
@@ -259,9 +258,10 @@ public sealed class DailyClosingService(IUnitOfWork work, IManagerLedgerPosting 
     {
         Validate(query);
         var status = query.Status;
+        var search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim().ToUpperInvariant();
         var page = await work.DailyClosings.GetPageAsync(query.PageNumber, query.PageSize,
             q => q.OrderByDescending(c => c.SubmittedAtUtc).ThenByDescending(c => c.Id),
-            c => (branchId == null || c.BranchId == branchId) && (status == null || c.Status == status),
+            c => (branchId == null || c.BranchId == branchId) && (status == null || c.Status == status) && (search == null || c.Number.Contains(search)),
             cancellationToken: ct);
         return new(page.Items.Select(ToDto).ToList(), page.TotalCount, page.PageNumber, page.PageSize);
     }

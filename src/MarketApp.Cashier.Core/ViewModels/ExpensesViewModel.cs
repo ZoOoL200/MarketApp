@@ -79,8 +79,9 @@ public sealed partial class ExpensesViewModel(ShellViewModel shell) : ScreenView
             Description = description, PaidFromDrawer = true,
             PaymentMethod = IsBankak ? MarketApp.Domain.Enums.PaymentMethod.Bankak : MarketApp.Domain.Enums.PaymentMethod.Cash
         });
-        Shell.Sync.Record(new Operation(OperationKind.Expense, $"مصروف · {(description.Length > 30 ? description[..30] + "…" : description)}", amount, ctx.UtcNow(), false));
-        Shell.ShowToast($"سُجّل المصروف {Fmt.Sdg(amount)}");
+        var label = string.IsNullOrEmpty(saved.Number) ? $"مصروف · {(description.Length > 30 ? description[..30] + "…" : description)}" : saved.Number;
+        Shell.Sync.Record(new Operation(OperationKind.Expense, label, amount, ctx.UtcNow(), false));
+        Shell.ShowToast(string.IsNullOrEmpty(saved.Number) ? $"سُجّل المصروف {Fmt.Sdg(amount)}" : $"سُجّل المصروف {saved.Number} · {Fmt.Sdg(amount)}");
         AmountText = ""; Note = ""; IsBankak = false;
         IsBusy = false;
         await ActivateAsync();
@@ -89,6 +90,7 @@ public sealed partial class ExpensesViewModel(ShellViewModel shell) : ScreenView
 
 public sealed record ExpenseRow(ExpenseDto Expense, DateTime Now)
 {
+    public string Number => Expense.Number;
     public decimal Amount => Expense.Amount;
     public string AmountText => Fmt.Money(Amount);
     public string Time => Fmt.DayTime(Expense.OccurredAtUtc, Now).Replace("اليوم ", "");

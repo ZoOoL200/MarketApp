@@ -99,10 +99,12 @@ public sealed record OperationRow(Operation Op, bool Waiting)
 {
     public string Title => Op.Kind switch
     {
-        OperationKind.Sale => "فاتورة بيع", OperationKind.Return => "مرتجع", OperationKind.Expense => Op.Reference,
+        OperationKind.Sale => "فاتورة بيع", OperationKind.Return => "مرتجع", OperationKind.Expense => NumberedExpense ? "مصروف" : Op.Reference,
         OperationKind.Withdrawal => "طلب سحب", OperationKind.Closing => "إقفال يومي", _ => "استلام شحنة"
     };
-    public string Reference => Op.Kind == OperationKind.Expense ? "" : Op.Reference;
+    // Expenses recorded before readable numbers kept their description as the reference.
+    private bool NumberedExpense => Op.Reference.StartsWith("EX-", StringComparison.Ordinal);
+    public string Reference => Op.Kind == OperationKind.Expense && !NumberedExpense ? "" : Op.Reference;
     public string Time => Fmt.Time(Op.AtUtc);
     public string AmountText => Op.Amount is decimal a ? Fmt.Sdg(a) : "—";
     public string Glyph => Op.Kind switch

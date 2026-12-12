@@ -41,11 +41,16 @@ public sealed class ExpenseRegisterQuery
     public DateTime? FromUtc { get; set; }
     public DateTime? ToUtc { get; set; }
     public bool IncludeVoided { get; set; }
+    // Matches the readable number (EX-...) or the description.
+    [StringLength(100)] public string? Search { get; set; }
 }
 // BR-EXP-08: one register for every expense, with who bears it.
 public record ExpenseRegisterRowDto(Guid Id, string ChargedTo, Guid? BranchId, string? BranchName, string Category,
     decimal Amount, DateTime OccurredAtUtc, string Description, bool PaidFromDrawer, Guid CreatedByUserId,
-    DateTime CreatedAtUtc, DateTime? VoidedAtUtc, string? VoidReason, Guid? ConvertedToWithdrawalId);
+    DateTime CreatedAtUtc, DateTime? VoidedAtUtc, string? VoidReason, Guid? ConvertedToWithdrawalId)
+{
+    public string Number { get; init; } = "";
+}
 public sealed class VoidExpenseDto
 {
     [Required, StringLength(1000, MinimumLength = 3)] public string Reason { get; set; } = "";
@@ -59,6 +64,7 @@ public record ExpenseDto(Guid Id, Guid BranchId, Guid ClientExpenseId, string Ca
     public MarketApp.Domain.Enums.PaymentMethod PaymentMethod { get; init; } = MarketApp.Domain.Enums.PaymentMethod.Cash;
     public Guid? DailyClosingId { get; init; }
     public Guid? ConvertedToWithdrawalId { get; init; }
+    public string Number { get; init; } = "";
 }
 public record SaleAccountingLineDto(Guid Id, Guid ProductId, decimal Quantity, decimal ReturnedQuantity,
     decimal? UnitCostUsd, decimal BaselineUnitPrice, decimal SellingUnitPrice, decimal? StakeholderProfit,

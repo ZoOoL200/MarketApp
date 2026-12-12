@@ -39,7 +39,8 @@ public sealed class NotificationDispatcher(IServiceScopeFactory scopes,ILogger<N
       if (newer) users.Clear();
   }
   var existing=await db.UserNotifications.Where(x=>x.AuditEventId==a.Id).Select(x=>x.UserId).ToListAsync(ct);
-  foreach(var user in users.Keys.Except(existing))db.UserNotifications.Add(new(){UserId=user,AuditEventId=a.Id,Title=NotificationRouting.Title(a),Severity=a.Severity,Link=users[user],CreatedAtUtc=a.OccurredAtUtc});
+  var title=users.Count==0?"":await NotificationRouting.TitleWithNumberAsync(db,a,ct);
+  foreach(var user in users.Keys.Except(existing))db.UserNotifications.Add(new(){UserId=user,AuditEventId=a.Id,Title=title,Severity=a.Severity,Link=users[user],CreatedAtUtc=a.OccurredAtUtc});
   item.CompletedAtUtc=DateTime.UtcNow;item.LastErrorCode=null;await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
  }
 }

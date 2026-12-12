@@ -8,6 +8,8 @@ namespace MarketApp.Application.Persistence.Contracts;
 public interface IUnitOfWork
 {
     Task<long> NextSaleSequenceAsync(Guid branchId, string code, DateOnly day, CancellationToken ct);
+    /// <summary>Next readable number for a document (see DocumentNumber), advanced inside the current transaction.</summary>
+    Task<string> NextDocumentNumberAsync(string type, string? branchCode, DateTime atUtc, CancellationToken ct);
     bool IsRetryableSaleConflict(Exception error);
     void ClearRolledBackSale();
 

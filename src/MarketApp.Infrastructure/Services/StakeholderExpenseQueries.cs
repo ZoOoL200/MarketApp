@@ -37,7 +37,8 @@ public sealed class StakeholderExpenseQueries(AppDbContext db) : IStakeholderExp
         if (query.ToUtc.HasValue) q = q.Where(e => e.OccurredAtUtc < query.ToUtc);
         if (!query.IncludeVoided) q = q.Where(e => e.VoidedAtUtc == null);
         var search = query.Search?.Trim();
-        if (!string.IsNullOrEmpty(search)) q = q.Where(e => e.Description.Contains(search) ||
+        var upper = search?.ToUpperInvariant();
+        if (!string.IsNullOrEmpty(search)) q = q.Where(e => e.Number.Contains(upper!) || e.Description.Contains(search) ||
             (e.PaidTo != null && e.PaidTo.Contains(search)) || (e.ReferenceNumber != null && e.ReferenceNumber.Contains(search)));
         var count = await q.CountAsync(ct);
         decimal activeAmount = 0;

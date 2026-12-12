@@ -10,7 +10,7 @@ public sealed class DailyClosingConfiguration : IEntityTypeConfiguration<DailyCl
     public void Configure(EntityTypeBuilder<DailyClosing> b)
     {
         b.HasKey(x => x.Id);
-        b.Property(x => x.Number).HasMaxLength(40).IsRequired();
+        b.Property(x => x.Number).HasMaxLength(64).IsRequired();
         b.HasIndex(x => x.Number).IsUnique();
         b.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
         b.HasIndex(x => new { x.BranchId, x.ClientClosingId }).IsUnique();

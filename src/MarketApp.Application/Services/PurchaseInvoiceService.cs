@@ -39,6 +39,12 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         };
         // "Receivable": submitted invoices and those still waiting for a shortage, i.e. what the warehouse can receive.
         var receivable = query.Status == "Receivable";
+        // A receipt number (GR-...) finds the invoice it was received on.
+        var upperSearch = search.ToUpperInvariant();
+        var receiptInvoiceIds = search.StartsWith("gr-", StringComparison.Ordinal)
+            ? (await _unitOfWork.PurchaseReceipts.GetAllAsync(r => r.Number.Contains(upperSearch), cancellationToken: ct))
+                .Select(r => r.PurchaseInvoiceId).Distinct().ToList()
+            : [];
 
         var page = await _unitOfWork.PurchaseInvoices.GetPageAsync(
             pageNumber: query.PageNumber,
@@ -51,6 +57,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
                 && (!receivable || i.Status == PurchaseInvoiceStatus.Posted || i.Status == PurchaseInvoiceStatus.PartiallyReceived)
                 &&
                 (search == string.Empty ||
+                    receiptInvoiceIds.Contains(i.Id) ||
                     i.Number.ToLower().Contains(search) ||
                     (i.SupplierInvoiceNumber != null &&
                         i.SupplierInvoiceNumber.ToLower().Contains(search)) ||
@@ -65,6 +72,11 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             cancellationToken: ct);
 
         var items = await AddDisplayNamesAsync(page.Items, ct);
+        var ids = page.Items.Select(i => i.Id).ToList();
+        var receipts = (ids.Count == 0 ? [] : await _unitOfWork.PurchaseReceipts.GetAllAsync(r => ids.Contains(r.PurchaseInvoiceId),
+            includes: [r => r.Lines], cancellationToken: ct)).ToLookup(r => r.PurchaseInvoiceId);
+        items = items.Select(i => i with { Receipts = receipts[i.Id].OrderBy(r => r.ReceivedAtUtc).ThenBy(r => r.Number)
+            .Select(r => new PurchaseReceiptSummaryDto(r.Id, r.Number, r.ReceivedAtUtc, r.Lines.Sum(l => l.Quantity))).ToList() }).ToList();
 
         return new PagedResult<PurchaseInvoiceDto>(
             items,
@@ -106,7 +118,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         var invoice = new PurchaseInvoice
         {
             Id = id,
-            Number = $"PI-{id:N}",
+            Number = await _unitOfWork.NextDocumentNumberAsync(DocumentNumber.Purchase, null, now, cancellationToken),
             SupplierId = request.SupplierId,
             InventoryLocationId = request.InventoryLocationId,
             InvoiceDate = request.InvoiceDate,
@@ -192,8 +204,13 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
             [invoice],
             cancellationToken);
 
-        return items[0];
+        return items[0] with { Receipts = await ReceiptsAsync(invoice.Id, cancellationToken) };
     }
+
+    private async Task<IReadOnlyList<PurchaseReceiptSummaryDto>> ReceiptsAsync(Guid invoiceId, CancellationToken ct) =>
+        (await _unitOfWork.PurchaseReceipts.GetAllAsync(r => r.PurchaseInvoiceId == invoiceId, includes: [r => r.Lines], cancellationToken: ct))
+        .OrderBy(r => r.ReceivedAtUtc).ThenBy(r => r.Number)
+        .Select(r => new PurchaseReceiptSummaryDto(r.Id, r.Number, r.ReceivedAtUtc, r.Lines.Sum(l => l.Quantity))).ToList();
 
     public async Task<PurchaseInvoiceResult> PostAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -390,6 +407,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
         var now = DateTime.UtcNow;
         var receipt = new PurchaseReceipt
         {
+            Number = await _unitOfWork.NextDocumentNumberAsync(DocumentNumber.Receipt, null, now, cancellationToken),
             ClientReceiptId = clientReceiptId ?? Guid.NewGuid(),
             RequestHash = hash ?? string.Empty,
             PurchaseInvoiceId = invoice.Id,
@@ -434,7 +452,7 @@ public class PurchaseInvoiceService : IPurchaseInvoiceService
 
         return new(
             PurchaseInvoiceResultStatus.Success,
-            ToDto(invoice));
+            ToDto(invoice) with { Receipts = await ReceiptsAsync(invoice.Id, cancellationToken) });
     }
 
     // The supplier confirmed it will not send the rest: finance writes the outstanding quantity off the invoice.

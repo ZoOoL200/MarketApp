@@ -1,3 +1,4 @@
+using MarketApp.Application.Services;
 using System.Net;
 using System.Net.Http.Json;
 using MarketApp.Application.Common;
@@ -120,7 +121,7 @@ public sealed partial class SalesApiTests
         var request = new SubmitDailyClosingDto { ClientClosingId = Guid.NewGuid(), CountedCash = 700, Note = "ورقة 20 ناقصة" };
         var closing = await Close(request);
         Assert.Equal((-20m, 20m, 0m, DailyClosingStatus.Submitted), (closing.CashDifference, closing.Shortage, closing.Surplus, closing.Status));
-        Assert.Equal("DC-B1-00001", closing.Number);
+        Assert.Equal(DocumentNumber.Format(DocumentNumber.Prefix("DC", "B1", DateTime.UtcNow), 1), closing.Number);
         Assert.Equal(660m, closing.Amounts.TotalDue);
         // Replays are idempotent; the same id with other numbers is refused.
         Assert.Equal(closing.Id, (await Close(request, HttpStatusCode.OK)).Id);
@@ -214,7 +215,7 @@ public sealed partial class SalesApiTests
         var preview = await Preview();
         Assert.Equal((1, 150m), (preview.SalesCount, preview.ExpectedCash));
         var again = await Close(new SubmitDailyClosingDto { ClientClosingId = Guid.NewGuid(), CountedCash = 150 });
-        Assert.Equal((0m, "DC-B1-00002"), (again.CashDifference, again.Number));
+        Assert.Equal((0m, DocumentNumber.Format(DocumentNumber.Prefix("DC", "B1", DateTime.UtcNow), 2)), (again.CashDifference, again.Number));
     }
 
     [Fact]
@@ -254,7 +255,7 @@ public sealed partial class SalesApiTests
         var created = await _client.PostAsJsonAsync(Base + "/withdrawals", request);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var withdrawal = (await created.Content.ReadFromJsonAsync<WithdrawalDto>())!;
-        Assert.Equal(("WR-B1-00001", WithdrawalStatus.Pending), (withdrawal.Number, withdrawal.Status));
+        Assert.Equal((DocumentNumber.Format(DocumentNumber.Prefix("WD", "B1", DateTime.UtcNow), 1), WithdrawalStatus.Pending), (withdrawal.Number, withdrawal.Status));
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync(Base + "/withdrawals", request)).StatusCode);
         // A pending withdrawal does not touch the closing yet; the manager cannot approve his own.
         Assert.Equal(0m, (await Preview()).DrawerWithdrawals);

@@ -49,7 +49,6 @@ public class StockTransferService : IStockTransferService
         var transfer = new StockTransfer
         {
             Id = id,
-            Number = $"TR-{id:N}",
             SourceLocationId = request.SourceLocationId,
             DestinationLocationId = request.DestinationLocationId,
             Notes = string.IsNullOrWhiteSpace(request.Notes)
@@ -118,6 +117,11 @@ public class StockTransferService : IStockTransferService
         }
         if(rate is not null && source.BranchId == destination.BranchId)
             foreach(var line in transfer.Lines){line.BaselineUsd=UsdPriceMath.ToUsd(line.BaselineUnitPrice,rate.SdgPerUsd);line.ExchangeRateId=rate.Id;}
+        // TR-<source branch>-yyyyMMdd-0001; a transfer out of the central warehouse has no branch part.
+        var sourceBranchCode = source.BranchId is Guid sourceBranchId
+            ? (await _unitOfWork.Branches.FindAsync(b => b.Id == sourceBranchId, cancellationToken: cancellationToken))?.Code
+            : null;
+        transfer.Number = await _unitOfWork.NextDocumentNumberAsync(DocumentNumber.Transfer, sourceBranchCode, now, cancellationToken);
         await _unitOfWork.StockTransfers.AddAsync(
             transfer,
             cancellationToken);

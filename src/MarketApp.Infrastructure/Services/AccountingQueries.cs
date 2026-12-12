@@ -25,6 +25,8 @@ public sealed class AccountingQueries(AppDbContext db) : IAccountingQueries
     public async Task<PagedResult<ExpenseDto>> ExpensesAsync(Guid branchId, PageQuery page, bool includeRent, CancellationToken ct)
     {
         var q = db.BranchExpenses.AsNoTracking().Where(e => e.BranchId == branchId && (includeRent || e.Category != "Rent"));
+        var term = page.Search?.Trim();
+        if (!string.IsNullOrEmpty(term)) { var upper = term.ToUpperInvariant(); q = q.Where(e => e.Number.Contains(upper) || e.Description.Contains(term)); }
         var count = await q.CountAsync(ct);
         var items = await Page(q.OrderByDescending(e => e.OccurredAtUtc).ThenBy(e => e.Id), page).ToListAsync(ct);
         return new(items.Select(AccountingService.ToDto).ToList(), count, page.PageNumber, page.PageSize);
@@ -37,20 +39,22 @@ public sealed class AccountingQueries(AppDbContext db) : IAccountingQueries
                 && (query.IncludeVoided || e.VoidedAtUtc == null)
                 && (query.FromUtc == null || e.OccurredAtUtc >= query.FromUtc) && (query.ToUtc == null || e.OccurredAtUtc < query.ToUtc))
             .Select(e => new { e.Id, ChargedTo = "Branch", BranchId = (Guid?)e.BranchId, BranchName = (string?)e.Branch.Name, e.Category, e.Amount,
-                e.OccurredAtUtc, e.Description, e.PaidFromDrawer, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedAtUtc, e.VoidReason, e.ConvertedToWithdrawalId });
+                e.OccurredAtUtc, e.Description, e.PaidFromDrawer, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedAtUtc, e.VoidReason, e.ConvertedToWithdrawalId, e.Number });
         var owner = db.StakeholderExpenses.AsNoTracking()
             .Where(e => query.ChargedTo != "Branch" && (query.BranchId == null || e.BranchId == query.BranchId)
                 && (query.IncludeVoided || e.VoidedAtUtc == null)
                 && (query.FromUtc == null || e.OccurredAtUtc >= query.FromUtc) && (query.ToUtc == null || e.OccurredAtUtc < query.ToUtc))
             .Select(e => new { e.Id, ChargedTo = "Owner", e.BranchId, BranchName = e.Branch != null ? e.Branch.Name : null, e.Category, e.Amount,
-                e.OccurredAtUtc, e.Description, PaidFromDrawer = false, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedAtUtc, e.VoidReason, ConvertedToWithdrawalId = (Guid?)null });
+                e.OccurredAtUtc, e.Description, PaidFromDrawer = false, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedAtUtc, e.VoidReason, ConvertedToWithdrawalId = (Guid?)null, e.Number });
         var all = branch.Concat(owner);
+        var term = query.Search?.Trim();
+        if (!string.IsNullOrEmpty(term)) { var upper = term.ToUpperInvariant(); all = all.Where(e => e.Number.Contains(upper) || e.Description.Contains(term)); }
         var count = await all.CountAsync(ct);
         var rows = await all.OrderByDescending(e => e.OccurredAtUtc).ThenBy(e => e.Id)
             .Skip((query.PageNumber - 1) * query.PageSize).Take(query.PageSize).ToListAsync(ct);
         return new(rows.Select(e => new ExpenseRegisterRowDto(e.Id, e.ChargedTo, e.BranchId, e.BranchName, e.Category, e.Amount,
             e.OccurredAtUtc, e.Description, e.PaidFromDrawer, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedAtUtc, e.VoidReason,
-            e.ConvertedToWithdrawalId)).ToList(), count, query.PageNumber, query.PageSize);
+            e.ConvertedToWithdrawalId) { Number = e.Number }).ToList(), count, query.PageNumber, query.PageSize);
     }
     public async Task<IReadOnlyList<SaleAccountingLineDto>> SaleCostsAsync(Guid branchId, Guid saleId, CancellationToken ct)
     {

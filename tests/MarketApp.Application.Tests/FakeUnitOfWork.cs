@@ -11,6 +11,13 @@ namespace MarketApp.Application.Tests;
 // These fakes exercise application decisions, not database transactions or xmin.
 internal sealed class FakeUnitOfWork : IUnitOfWork
 {
+    private readonly Dictionary<string, long> documentSequences = [];
+    public Task<string> NextDocumentNumberAsync(string type, string? branchCode, DateTime atUtc, CancellationToken ct)
+    {
+        var prefix = MarketApp.Application.Services.DocumentNumber.Prefix(type, branchCode, atUtc);
+        documentSequences[prefix] = documentSequences.GetValueOrDefault(prefix) + 1;
+        return Task.FromResult(MarketApp.Application.Services.DocumentNumber.Format(prefix, documentSequences[prefix]));
+    }
     public async Task<long> NextSaleSequenceAsync(Guid branchId, string code, DateOnly day, CancellationToken ct)
     {
         var rows = await SalesInvoices.GetAllAsync(i => i.ReceiptDay == day && (i.BranchId == branchId || i.ReceiptBranchCode == code), cancellationToken: ct);

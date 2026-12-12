@@ -48,4 +48,8 @@ public record PurchaseInvoiceDto(
     public string? InventoryLocationName { get; init; }
     public bool PaidInFull { get; init; } = true;
     public decimal PaidUpfrontAmount { get; init; }
+    // Each delivery counted into stock, with its readable receipt number (GR-yyyyMMdd-0001), oldest first.
+    public IReadOnlyList<PurchaseReceiptSummaryDto> Receipts { get; init; } = [];
 }
+
+public record PurchaseReceiptSummaryDto(Guid Id, string Number, DateTime ReceivedAtUtc, decimal Quantity);

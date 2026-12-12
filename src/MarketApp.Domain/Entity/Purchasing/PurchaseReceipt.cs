@@ -4,6 +4,8 @@ namespace MarketApp.Domain.Entity.Purchasing;
 public class PurchaseReceipt
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    // Readable reference, e.g. GR-20261212-0001; Id stays the internal key.
+    public string Number { get; set; } = string.Empty;
     public Guid ClientReceiptId { get; set; }
     public string RequestHash { get; set; } = string.Empty;
     public Guid PurchaseInvoiceId { get; set; }

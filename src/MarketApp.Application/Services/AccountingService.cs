@@ -32,7 +32,7 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
     }
     public static ExpenseDto ToDto(BranchExpense e) => new(e.Id, e.BranchId, e.ClientExpenseId, e.Category, e.EmployeeUserId,
         e.Amount, e.OccurredAtUtc, e.Description, e.CreatedByUserId, e.CreatedAtUtc, e.VoidedByUserId, e.VoidedAtUtc, e.VoidReason)
-        { PaidFromDrawer = e.PaidFromDrawer, PaymentMethod = e.PaymentMethod, DailyClosingId = e.DailyClosingId, ConvertedToWithdrawalId = e.ConvertedToWithdrawalId };
+        { PaidFromDrawer = e.PaidFromDrawer, PaymentMethod = e.PaymentMethod, DailyClosingId = e.DailyClosingId, ConvertedToWithdrawalId = e.ConvertedToWithdrawalId, Number = e.Number };
     public async Task<StockCostDto> InitializeCostAsync(Guid actorId, InitializeStockCostDto request, CancellationToken ct)
     {
         Validate(request); Scale(request.UnitCostUsd!.Value, 6); Scale(request.ExpectedQuantity, 3); Reason(request.Reason);
@@ -82,7 +82,8 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
         await using var transaction = await work.BeginSerializableAsync(ct);
         var previous = await work.BranchExpenses.FindAsync(e => e.BranchId == branchId && e.ClientExpenseId == request.ClientExpenseId, cancellationToken: ct);
         if (previous is not null) { Replay(previous.RequestHash, hash); return ToDto(previous); }
-        if (!await work.Branches.AnyAsync(b => b.Id == branchId && b.IsActive, ct)) throw new ConflictException("Branch is missing or inactive.");
+        var expenseBranch = await work.Branches.FindAsync(b => b.Id == branchId && b.IsActive, cancellationToken: ct)
+            ?? throw new ConflictException("Branch is missing or inactive.");
         await MonthLock.EnsureOpenAsync(work, request.OccurredAtUtc, ct);
         // BR-EXP-01: the branch manager records one kind only, «مصروفات عامة», with an amount and a note.
         var byManager = await sales.IsAssignedUserAsync(branchId, actorId, AppRoles.BranchManager, ct);
@@ -100,6 +101,7 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
             Category = request.Category, EmployeeUserId = request.EmployeeUserId, Amount = request.Amount,
             OccurredAtUtc = request.OccurredAtUtc, Description = request.Description.Trim(), CreatedByUserId = actorId,
             PaidFromDrawer = request.PaidFromDrawer ?? byManager };
+        expense.Number = await work.NextDocumentNumberAsync(DocumentNumber.Expense, expenseBranch.Code, expense.CreatedAtUtc, ct);
         await work.BranchExpenses.AddAsync(expense, ct); await work.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
         return ToDto(expense);
     }
@@ -124,7 +126,6 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
         var branch = await work.Branches.FindAsync(b => b.Id == branchId, cancellationToken: ct) ?? throw new RequestException(404, "Branch not found.");
         var available = await ledger.AvailableAsync(branchId, ct);
         var bankak = expense.PaymentMethod == MarketApp.Domain.Enums.PaymentMethod.Bankak;
-        var count = (await work.WithdrawalRequests.GetAllAsync(w => w.BranchId == branchId, cancellationToken: ct)).Count;
         var now = DateTime.UtcNow;
         var withdrawal = new MarketApp.Domain.Entity.Finance.WithdrawalRequest
         {
@@ -132,7 +133,8 @@ public sealed class AccountingService(IUnitOfWork work, ISalesQueries sales, IMa
             // A Bankak expense left the Bankak takings, not the drawer: it stays in its closing (see DailyClosingService) and
             // the withdrawal only charges the manager.
             ManagerUserId = expense.CreatedByUserId, AmountSdg = expense.Amount, PaidFromDrawer = expense.PaidFromDrawer && !bankak,
-            Note = $"مصروف محوَّل: {expense.Description}", RequestedAtUtc = now, Number = $"WR-{branch.Code}-{count + 1:D5}",
+            Note = $"مصروف محوَّل: {expense.Description}", RequestedAtUtc = now,
+            Number = await work.NextDocumentNumberAsync(DocumentNumber.Withdrawal, branch.Code, now, ct),
             Status = MarketApp.Domain.Enums.WithdrawalStatus.Approved, DecidedByUserId = actorId, DecidedAtUtc = now,
             DecisionNote = reason, IsAdvance = expense.Amount > available,
             // Already inside a closing: that closing counted it as an expense, so it must not be counted again.
