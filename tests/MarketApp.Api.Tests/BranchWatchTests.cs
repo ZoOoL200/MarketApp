@@ -12,7 +12,8 @@ public sealed partial class SalesApiTests
     public async Task Owner_is_told_once_a_day_about_an_unclosed_day_and_a_silent_cashier()
     {
         var sale = await Post();
-        var now = DateTime.UtcNow;
+        // Midday UTC (14:00 Sudan): the +30 minute re-run must stay on the same Sudan day, whatever the clock says.
+        var now = DateTime.UtcNow.Date.AddHours(12);
         await using (var db = NewDb())
         {
             (await db.SalesInvoices.SingleAsync(s => s.Id == sale.Id)).SoldAtUtc = now.AddDays(-1).AddHours(-1);

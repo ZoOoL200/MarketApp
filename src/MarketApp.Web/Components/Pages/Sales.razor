@@ -197,7 +197,7 @@
             }
         </div>
         <div class="wa-dialog-actions">
-            <a class="wa-btn wa-btn-primary" href="@($"/sales/{open.BranchId}/{s.Id}")">@(HasRole("BranchManager") ? "التفاصيل والإرجاع" : "صفحة الفاتورة")</a>
+            <a class="wa-btn wa-btn-primary" href="@($"/sales/{open.BranchId}/{s.Id}")">@(HasRole("BranchManager") ? "التفاصيل" : "صفحة الفاتورة")</a>
             <button type="button" class="wa-btn wa-btn-secondary" data-close-dialog @onclick="Close">إغلاق</button>
         </div>
     </dialog>
