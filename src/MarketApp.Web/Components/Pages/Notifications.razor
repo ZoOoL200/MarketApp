@@ -6,7 +6,7 @@
 @using MarketApp.Application.Common
 @using MarketApp.Application.DTOs.Monitoring
 <PageTitle>مركز الإشعارات | ود الاستاذ</PageTitle>
-<div class="monitor-heading"><div><p class="market-eyebrow">ابقَ على اطلاع</p><h1>مركز الإشعارات</h1><p class="market-muted">قراءة التنبيه لا تعتمد العملية ولا تؤكد استلام البضائع.</p></div><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh"><MarketIcon Name="exchange" /> تحديث</button></div>
+<div class="monitor-heading"><div><p class="market-eyebrow">ابقَ على اطلاع</p><h1>مركز الإشعارات</h1><p class="market-muted">قراءة التنبيه لا تعتمد العملية ولا تؤكد استلام البضائع.</p></div><div class="monitor-actions notification-tools"><button class="market-button market-button-secondary" disabled="@Busy" @onclick="ReadAll"><MarketIcon Name="check" /> تحديد الكل كمقروء</button><button class="market-button market-button-secondary" disabled="@Busy" @onclick="Refresh"><MarketIcon Name="exchange" /> تحديث</button></div></div>
 <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
 <div class="monitor-tabs" role="group" aria-label="تصفية الإشعارات">@foreach(var f in Filters){<button class="@(filter==f.Key?"active":"")" aria-pressed="@(filter==f.Key ? "true" : "false")" disabled="@Busy" @onclick="()=>Filter(f.Key)">@f.Value</button>}</div>
 @if(data is not null){
@@ -33,7 +33,12 @@
 @code{
  static readonly Dictionary<string,string> Filters=new(){{"all","الواردة"},{"unread","غير المقروءة"},{"archived","المؤرشفة"}};PagedResult<NotificationDto>? data;string filter="all";int page=1;
  bool CanOpen(string link)=>link!="/notifications"&&PortalNavigation.For(User).Any(x=>link=="/"+x.Url||link.StartsWith("/"+x.Url+"/",StringComparison.Ordinal));
- protected override Task LoadAsync()=>Read();async Task Read()=>data=await Api.GetAsync<PagedResult<NotificationDto>>(SessionKey,$"api/notifications?filter={filter}&pageNumber={page}&pageSize=25",Lifetime.Token);
+ protected override Task LoadAsync(){Inbox.Changed+=Changed;return Read();}
+ protected override void OnDisposing()=>Inbox.Changed-=Changed;
+ // Changes made from the bell dropdown refresh this list; this page's own actions reload it themselves.
+ Task Changed()=>Busy||Lifetime.IsCancellationRequested?Task.CompletedTask:InvokeAsync(()=>RunAsync(async()=>{await Read();StateHasChanged();}));async Task Read()=>data=await Api.GetAsync<PagedResult<NotificationDto>>(SessionKey,$"api/notifications?filter={filter}&pageNumber={page}&pageSize=25",Lifetime.Token);
+ // Reading never acknowledges: important notices keep their own "تأكيد الاطلاع" button.
+ Task ReadAll()=>RunAsync(async()=>{var r=await Api.PostAsync<NotificationReadAllResult>(SessionKey,"api/notifications/read-all",null,Lifetime.Token);await Inbox.NotifyAsync();await Read();Success=r is {Marked:>0}?$"تم تمييز {r.Marked} إشعار كمقروء.":"لا توجد إشعارات غير مقروءة.";});
  Task Refresh()=>RunAsync(Read);Task Filter(string value)=>RunAsync(async()=>{filter=value;page=1;await Read();});Task Page(int value)=>RunAsync(async()=>{page=value;await Read();});
  Task OpenAudit(NotificationDto n)=>Open(n,$"/audit?eventId={n.AuditEventId}");
  Task Open(NotificationDto n,string target)=>RunAsync(async()=>{

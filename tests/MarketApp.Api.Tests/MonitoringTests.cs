@@ -63,6 +63,25 @@ public sealed partial class SalesApiTests
   await using(var db=NewDb()){await NotificationDispatcher.DispatchAsync(db,id);db.ChangeTracker.Clear();await NotificationDispatcher.DispatchAsync(db,id);}
   await using(var db=NewDb()){var e=(await db.NotificationOutbox.SingleAsync(x=>x.Id==id)).AuditEventId;var n=await db.UserNotifications.Where(x=>x.AuditEventId==e).ToListAsync();Assert.Equal(2,n.Count);Assert.Contains(n,x=>x.UserId==_owner);Assert.Contains(n,x=>x.UserId==_manager);Assert.DoesNotContain(n,x=>x.UserId==_seller||x.UserId==_otherSeller);}
  }
+ [Fact]public async Task Read_all_marks_only_the_callers_unread_cards_and_never_acknowledges(){
+  Guid mine,important,archived,others;await using(var db=NewDb()){
+   AuditEvent E(){var e=new AuditEvent{EntityType="BranchExpense",BranchId=_branch};db.AuditEvents.Add(e);return e;}
+   var a=new UserNotification{UserId=_manager,AuditEventId=E().Id,Title="Info",Severity="Information"};
+   var b=new UserNotification{UserId=_manager,AuditEventId=E().Id,Title="Warn",Severity="Warning"};
+   var c=new UserNotification{UserId=_manager,AuditEventId=E().Id,Title="Old",Severity="Information",ArchivedAtUtc=DateTime.UtcNow};
+   var d=new UserNotification{UserId=_owner,AuditEventId=E().Id,Title="Other",Severity="Information"};
+   mine=a.Id;important=b.Id;archived=c.Id;others=d.Id;db.UserNotifications.AddRange(a,b,c,d);await db.SaveChangesAsync();}
+  Role(AppRoles.BranchManager,_manager);
+  var res=await _client.PostAsync("/api/notifications/read-all",null);Assert.Equal(HttpStatusCode.OK,res.StatusCode);
+  Assert.Equal(2,(await res.Content.ReadFromJsonAsync<NotificationReadAllResult>())!.Marked);
+  Assert.Equal(0,(await _client.GetFromJsonAsync<NotificationCounts>("/api/notifications/counts"))!.Unread);
+  Assert.Equal(0,(await (await _client.PostAsync("/api/notifications/read-all",null)).Content.ReadFromJsonAsync<NotificationReadAllResult>())!.Marked);
+  await using(var db=NewDb()){
+   Assert.NotNull((await db.UserNotifications.SingleAsync(x=>x.Id==mine)).ReadAtUtc);
+   var w=await db.UserNotifications.SingleAsync(x=>x.Id==important);Assert.NotNull(w.ReadAtUtc);Assert.Null(w.AcknowledgedAtUtc);
+   Assert.Null((await db.UserNotifications.SingleAsync(x=>x.Id==archived)).ReadAtUtc);
+   Assert.Null((await db.UserNotifications.SingleAsync(x=>x.Id==others)).ReadAtUtc);}
+ }
  [Fact]public async Task Notifications_are_private_and_reading_does_not_acknowledge(){
   Guid id;await using(var db=NewDb()){var e=new AuditEvent{EntityType="BranchExpense",BranchId=_branch};db.AuditEvents.Add(e);var n=new UserNotification{UserId=_manager,AuditEventId=e.Id,Title="Private",Severity="Warning"};id=n.Id;db.UserNotifications.Add(n);await db.SaveChangesAsync();}
   Role(AppRoles.Seller,_seller);Assert.Empty((await _client.GetFromJsonAsync<PagedResult<NotificationDto>>("/api/notifications"))!.Items);Assert.Equal(HttpStatusCode.NotFound,(await _client.PostAsync($"/api/notifications/{id}/read",null)).StatusCode);
