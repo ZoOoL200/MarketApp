@@ -45,9 +45,20 @@ public sealed partial class SaleViewModel : ScreenViewModel
     /// <summary>Enter in the search box: an exact SKU/barcode adds at once, otherwise the highlighted result.</summary>
     public SaleLineViewModel? AddHighlighted()
     {
-        var exact = Shell.Context.Catalog.Values.FirstOrDefault(p => string.Equals(p.Sku, Query.Trim(), StringComparison.OrdinalIgnoreCase));
+        var exact = ScanCode.Find(Shell.Context.Catalog.Values, Query);
         var pick = exact ?? (Highlight < Results.Count ? Results[Highlight] : null);
         return pick is null ? null : Add(pick);
+    }
+
+    /// <summary>
+    /// A barcode scanned while a quantity or price box had focus (the view detects the fast key burst): the code is not a
+    /// number for that box. It adds the scanned product, or shows that the code is unknown.
+    /// </summary>
+    public SaleLineViewModel? AddScanned(string code)
+    {
+        if (ScanCode.Find(Shell.Context.Catalog.Values, code) is { } product) return Add(product);
+        Error = $"رمز غير معروف: {code.Trim()}";
+        return null;
     }
 
     [RelayCommand]

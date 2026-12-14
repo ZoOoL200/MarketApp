@@ -48,6 +48,22 @@ public sealed class SaleFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task A_code_scanned_into_a_price_box_adds_the_product_or_says_it_is_unknown()
+    {
+        var shell = await SignedInShell();
+        Assert.Null(shell.Sale.AddScanned("ZZ-404"));
+        Assert.Equal("رمز غير معروف: ZZ-404", shell.Sale.Error);
+        Assert.Empty(shell.Sale.Lines);
+
+        var line = shell.Sale.AddScanned("}أ-\u2018\u064Dلآ-2؛");   // "CH-USB-2P" typed on the Arabic layout
+        Assert.NotNull(line);
+        Assert.Null(shell.Sale.Error);
+        shell.Sale.AddScanned("CH-USB-2P");                       // a second scan adds one more
+        Assert.Single(shell.Sale.Lines);
+        Assert.Equal(2, shell.Sale.Lines[0].Line.Quantity);
+    }
+
+    [Fact]
     public async Task Invoices_screen_shows_my_shift_summary_without_profit()
     {
         var shell = await SignedInShell();

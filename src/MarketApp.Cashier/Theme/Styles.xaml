@@ -18,6 +18,13 @@
   <c:VisibleWhen x:Key="NullVisible" Invert="True"/>
   <c:VisibleWhen x:Key="PositiveVisible"/>
   <c:VisibleWhen x:Key="ZeroVisible" ZeroIsPresent="True"/>
+  <c:ProductPhoto x:Key="Photo"/>
+  <!-- Product photo frame: a neutral tile with an image icon, covered by the photo once it is saved on this PC. -->
+  <Style x:Key="PhotoFrame" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource NeutralBgBrush}"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="ClipToBounds" Value="True"/>
+  </Style>
   <c:Equals x:Key="Is"/>
   <c:Not x:Key="Not"/>
   <c:IsNotNull x:Key="IsNotNull"/>

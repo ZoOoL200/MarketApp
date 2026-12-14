@@ -24,7 +24,7 @@
           <TextBlock Text="F2" Style="{StaticResource KeyCapText}"/>
         </Border>
         <Popup x:Name="ResultsPopup" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" AllowsTransparency="True" StaysOpen="True"
-               Width="{Binding ActualWidth, ElementName=SearchBox}" FlowDirection="RightToLeft">
+               FlowDirection="RightToLeft">
           <Border Style="{StaticResource Card}" Margin="0,4,0,12">
             <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity=".16"/></Border.Effect>
             <StackPanel>
@@ -34,16 +34,25 @@
                   <DataTemplate>
                     <Grid Height="58">
                       <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="140"/>
                         <ColumnDefinition Width="150"/>
                       </Grid.ColumnDefinitions>
-                      <StackPanel VerticalAlignment="Center">
+                      <Border Style="{StaticResource PhotoFrame}" Width="46" Height="46" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <Grid>
+                          <TextBlock Style="{StaticResource Icon}" Text="&#xe3f4;" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <Image Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                            <Image.Source><MultiBinding Converter="{StaticResource Photo}" ConverterParameter="96"><Binding/></MultiBinding></Image.Source>
+                          </Image>
+                        </Grid>
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" Style="{StaticResource CellStrong}"/>
                         <TextBlock Text="{Binding Sku}" Style="{StaticResource Code}"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="1" Style="{StaticResource Cell}" Text="{Binding Available, StringFormat=متاح {0:#,0.###}}"/>
-                      <TextBlock Grid.Column="2" Style="{StaticResource Cell}" Foreground="{DynamicResource MutedBrush}" Text="{Binding MinimumPrice, StringFormat=الحد الأدنى {0:#,0.##}}"/>
+                      <TextBlock Grid.Column="2" Style="{StaticResource Cell}" Text="{Binding Available, StringFormat=متاح {0:#,0.###}}"/>
+                      <TextBlock Grid.Column="3" Style="{StaticResource Cell}" Foreground="{DynamicResource MutedBrush}" Text="{Binding MinimumPrice, StringFormat=الحد الأدنى {0:#,0.##}}"/>
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>

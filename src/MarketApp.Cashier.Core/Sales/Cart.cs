@@ -4,10 +4,15 @@ namespace MarketApp.Cashier.Core.Sales;
 
 /// <summary>A product as the register sells it: catalog data plus stock at the branch's single store (Ahmed 2026-12-06: one store per branch for now).</summary>
 public sealed record SellableProduct(Guid Id, string Name, string Sku, decimal? MinimumPrice, int PriceRevision,
-    decimal Available, string? Category = null)
+    decimal Available, string? Category = null, Guid? PhotoId = null, string? PhotoHash = null)
 {
-    public static SellableProduct From(CatalogProductDto product, decimal available) =>
-        new(product.Id, product.Name, product.Sku, product.MinimumSellingPrice, product.PriceRevision, available, product.CategoryName);
+    /// <summary>The display photo is the first ready photo (the API already orders them by SortOrder, then Id).</summary>
+    public static SellableProduct From(CatalogProductDto product, decimal available)
+    {
+        var photo = product.Photos?.FirstOrDefault();
+        return new(product.Id, product.Name, product.Sku, product.MinimumSellingPrice, product.PriceRevision, available, product.CategoryName,
+            photo?.Id, photo?.ContentHash);
+    }
 
     /// <summary>A product with no approved minimum price cannot be sold (BR: pricing set by finance).</summary>
     public bool CanSell => MinimumPrice is > 0 && Available > 0;

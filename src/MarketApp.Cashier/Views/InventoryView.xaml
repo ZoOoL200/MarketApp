@@ -45,10 +45,25 @@
                 <DataTemplate>
                   <Grid Height="68">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="150"/><ColumnDefinition Width="90"/><ColumnDefinition Width="130"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Name}" Style="{StaticResource CellStrong}"/>
-                      <TextBlock Text="{Binding Sku}" Style="{StaticResource Code}"/>
-                    </StackPanel>
+                    <DockPanel VerticalAlignment="Center">
+                      <Border DockPanel.Dock="Left" Style="{StaticResource PhotoFrame}" Width="48" Height="48" Margin="0,0,12,0">
+                        <Grid>
+                          <TextBlock Style="{StaticResource Icon}" Text="&#xe3f4;" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <Image Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                            <Image.Source>
+                              <MultiBinding Converter="{StaticResource Photo}" ConverterParameter="96">
+                                <Binding Path="Product"/>
+                                <Binding Path="DataContext.Window.PhotoVersion" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                              </MultiBinding>
+                            </Image.Source>
+                          </Image>
+                        </Grid>
+                      </Border>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource CellStrong}"/>
+                        <TextBlock Text="{Binding Sku}" Style="{StaticResource Code}"/>
+                      </StackPanel>
+                    </DockPanel>
                     <TextBlock Grid.Column="1" Text="{Binding AvailableText}" Style="{StaticResource CellStrong}"/>
                     <TextBlock Grid.Column="2" Text="{Binding MinimumText}" Style="{StaticResource Cell}"/>
                     <TextBlock Grid.Column="3" Text="{Binding IncomingText}" Style="{StaticResource Cell}"/>
@@ -84,6 +99,24 @@
           <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,0,10">
           <StackPanel>
             <TextBlock Text="تفاصيل الصنف" Style="{StaticResource PanelTitle}" FontSize="17" Margin="0,0,0,16"/>
+            <Border Style="{StaticResource PhotoFrame}" Height="170" Margin="0,0,0,16">
+              <Grid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xe3f4;" FontSize="40" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center"/>
+                  <TextBlock Text="لا توجد صورة" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                </StackPanel>
+                <Border Background="{DynamicResource SurfaceBrush}" Visibility="{Binding Source, ElementName=DetailPhoto, Converter={StaticResource NotNullVisible}}">
+                  <Image x:Name="DetailPhoto" Stretch="Uniform" Margin="6" RenderOptions.BitmapScalingMode="HighQuality">
+                    <Image.Source>
+                      <MultiBinding Converter="{StaticResource Photo}" ConverterParameter="480">
+                        <Binding Path="Selected.Product"/>
+                        <Binding Path="Window.PhotoVersion"/>
+                      </MultiBinding>
+                    </Image.Source>
+                  </Image>
+                </Border>
+              </Grid>
+            </Border>
             <TextBlock Text="{Binding Selected.Name}" Style="{StaticResource ScreenTitle}" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding Selected.Sku}" Style="{StaticResource Code}" Margin="0,4,0,16"/>
             <Border Style="{StaticResource Well}" Padding="18,16">

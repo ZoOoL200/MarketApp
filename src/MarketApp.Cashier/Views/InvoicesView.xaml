@@ -84,10 +84,10 @@
       <Grid>
         <DockPanel Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
           <StackPanel DockPanel.Dock="Top" Margin="20,18">
-            <DockPanel>
-              <ContentControl DockPanel.Dock="Right" Style="{StaticResource Badge}" Content="{Binding Selected.Status}" Tag="{Binding Selected.StatusTone}"/>
-              <TextBlock Text="{Binding Selected.Number}" FontFamily="{StaticResource Mono}" FontSize="18" HorizontalAlignment="Left" FlowDirection="LeftToRight"/>
-            </DockPanel>
+            <!-- Number on its own line: a long offline number (KRT-K1-20261211-0001) no longer runs under the status badge. -->
+            <TextBlock Text="{Binding Selected.Number}" ToolTip="{Binding Selected.Number}" FontFamily="{StaticResource Mono}" FontSize="18"
+                       HorizontalAlignment="Left" FlowDirection="LeftToRight" TextWrapping="Wrap"/>
+            <ContentControl Style="{StaticResource Badge}" Content="{Binding Selected.Status}" Tag="{Binding Selected.StatusTone}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
             <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0">
               <Run Text="{Binding Selected.Day, Mode=OneWay}"/> · <Run Text="{Binding Selected.Time, Mode=OneWay}"/> · <Run Text="{Binding Selected.MethodText, Mode=OneWay}"/>
             </TextBlock>

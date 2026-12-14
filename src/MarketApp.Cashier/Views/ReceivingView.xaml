@@ -112,29 +112,30 @@
             <TextBlock Text="تأكيد الاستلام"/>
           </DockPanel>
         </Button>
+        <!-- The note sits just above the confirm button so it stays visible on a 1366×768 screen when the summary grows (surplus row). -->
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,12" Visibility="{Binding IsOpen, Converter={StaticResource Visible}}">
+          <TextBlock Text="ملاحظة (مطلوبة لوجود فرق)" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+          <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Tag="مثل: كرتونة ناقصة"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding Problem, Converter={StaticResource NotNullVisible}}">
+          <TextBlock Style="{StaticResource Icon}" Text="&#xe88e;" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Top"/>
+          <TextBlock Text="{Binding Problem}" Style="{StaticResource Muted}" TextWrapping="Wrap" MaxWidth="250"/>
+        </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,0,12">
         <StackPanel>
-          <TextBlock Text="ملخص الاستلام" Style="{StaticResource PanelTitle}" Margin="0,0,0,20"/>
+          <TextBlock Text="ملخص الاستلام" Style="{StaticResource PanelTitle}" Margin="0,0,0,16"/>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="الأصناف" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding ItemCount}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="المرسل" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding SentTotal}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,14"><TextBlock Text="المستلَم" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding ReceivedTotal}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,14" Visibility="{Binding HasSurplus, Converter={StaticResource Visible}}"><TextBlock Text="زيادة لا تدخل المخزون" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding SurplusTotal}" Style="{StaticResource Number}" Foreground="{DynamicResource AmberFgBrush}" HorizontalAlignment="Right"/></DockPanel>
           <DockPanel Margin="0,0,0,18"><TextBlock Text="أصناف بفروقات" Style="{StaticResource Muted}" FontSize="15"/><TextBlock Text="{Binding DifferenceCount}" Style="{StaticResource Number}" HorizontalAlignment="Right"/></DockPanel>
           <Border Style="{StaticResource Divider}" Margin="0,0,0,18"/>
-          <ContentControl Style="{StaticResource Notice}" Tag="{x:Static vm:Tone.Warning}" Visibility="{Binding HasDifference, Converter={StaticResource Visible}}" Margin="0,0,0,16">
+          <ContentControl Style="{StaticResource Notice}" Tag="{x:Static vm:Tone.Warning}" Visibility="{Binding HasDifference, Converter={StaticResource Visible}}" Margin="0,0,0,4">
             <StackPanel Orientation="Horizontal">
               <TextBlock Style="{StaticResource Icon}" Text="&#xe002;" Foreground="{DynamicResource AmberFgBrush}" Margin="0,0,8,0" VerticalAlignment="Top"/>
               <TextBlock Text="يوجد فرق في الكميات · يُرسل للمالك للمراجعة بعد التأكيد" TextWrapping="Wrap" MaxWidth="240"/>
             </StackPanel>
           </ContentControl>
-          <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource Visible}}">
-            <TextBlock Text="ملاحظة (مطلوبة لوجود فرق)" Style="{StaticResource Label}" Margin="0,0,0,8"/>
-            <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Tag="مثل: كرتونة ناقصة"/>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Margin="0,14,0,0" Visibility="{Binding Problem, Converter={StaticResource NotNullVisible}}">
-            <TextBlock Style="{StaticResource Icon}" Text="&#xe88e;" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Top"/>
-            <TextBlock Text="{Binding Problem}" Style="{StaticResource Muted}" TextWrapping="Wrap" MaxWidth="250"/>
-          </StackPanel>
         </StackPanel>
         </ScrollViewer>
       </DockPanel>

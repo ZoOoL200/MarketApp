@@ -32,6 +32,25 @@ public partial class MainWindow : Window
         heartbeat.Start(); clock.Start();
         ShowPrinter();
         Loaded += (_, _) => FocusLater();
+        SizeChanged += (_, _) => FitToScreen();
+    }
+
+    // ---- Small screens ----
+    // The screens are laid out for at least DesignWidth × DesignHeight (device-independent units). On a smaller work area
+    // (e.g. 1366×768 at 125% Windows scaling ≈ 1093×582) the whole window content is scaled down evenly instead of being cut off.
+    // Larger screens are not scaled up: they get more room (Windows scaling already enlarges text on 4K screens).
+    private const double DesignWidth = 1180, DesignHeight = 700, SmallestScale = 0.7;
+
+    /// <summary>The current content scale (1 on normal and large screens). Popups use it to match the window.</summary>
+    public static double UiScale { get; private set; } = 1;
+
+    private void FitToScreen()
+    {
+        double scale = Math.Clamp(Math.Min(ActualWidth / DesignWidth, ActualHeight / DesignHeight), SmallestScale, 1);
+        if (Math.Abs(scale - UiScale) < 0.005 && Root.LayoutTransform is not null) return;
+        UiScale = scale;
+        Root.LayoutTransform = scale < 0.995 ? new ScaleTransform(scale, scale) : Transform.Identity;
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome) chrome.CaptionHeight = 44 * scale;
     }
 
     private sealed class WpfDispatcher(Dispatcher dispatcher) : IUiDispatcher

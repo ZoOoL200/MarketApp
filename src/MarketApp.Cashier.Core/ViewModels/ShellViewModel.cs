@@ -27,7 +27,15 @@ public sealed partial class ShellViewModel : ObservableObject
         All = [Sale, Return, Invoices, Inventory, Receiving, Expenses, Withdrawals, Close, Sync];
         current = Sale;
         Sale.IsCurrent = true;
+        context.Photos.PhotosChanged += () => Dispatcher.Post(() => PhotoVersion++);
     }
+
+    private int photoVersion;
+    /// <summary>Goes up when new product photos were saved, so photo bindings look again.</summary>
+    public int PhotoVersion { get => photoVersion; private set => SetProperty(ref photoVersion, value); }
+
+    /// <summary>The saved photo file of a product, or null (the views show a placeholder).</summary>
+    public string? PhotoPath(Sales.SellableProduct? product) => Context.Photos.PathFor(product);
 
     public CashierContext Context { get; }
     public IReceiptPrinter Printer { get; }
