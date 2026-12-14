@@ -6,12 +6,11 @@ public sealed class ProductionConfigurationTests
 {
     private static Dictionary<string, string?> Valid() => new()
     {
-        ["AllowedHosts"] = "api.example.com", ["Email:Provider"] = "Smtp", ["Email:Host"] = "smtp.example.com",
-        ["Email:From"] = "market@example.com", ["DataProtection:KeysPath"] = Path.GetFullPath("keys"),
+        ["AllowedHosts"] = "api.example.com", ["DataProtection:KeysPath"] = Path.GetFullPath("keys"),
         ["PhotoStorage:LocalRoot"] = Path.GetFullPath("photos"), ["Cors:AllowedOrigins:0"] = "https://manager.example.com"
     };
     [Theory]
-    [InlineData("AllowedHosts", "*")] [InlineData("Email:Provider", "Development")] [InlineData("Email:From", "invalid")]
+    [InlineData("AllowedHosts", "*")] 
     [InlineData("DataProtection:KeysPath", "")] [InlineData("PhotoStorage:LocalRoot", "")]
     [InlineData("Cors:AllowedOrigins:0", "https://manager.example.com/")] [InlineData("Cors:AllowedOrigins:0", "http://manager.example.com")]
     [InlineData("ReverseProxy:KnownProxies:0", "*")]

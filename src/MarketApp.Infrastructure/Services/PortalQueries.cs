@@ -113,6 +113,6 @@ public sealed class PortalQueries(AppDbContext db):IPortalQueries
         // Served by IX_AuditEvents_ActorId_OccurredAtUtc; one page of users at a time.
         var logins=await db.AuditEvents.AsNoTracking().Where(a=>a.ActorId!=null&&userIds.Contains(a.ActorId.Value)&&a.EntityType=="Access"&&a.Action=="LoginSucceeded")
             .GroupBy(a=>a.ActorId!.Value).Select(g=>new{UserId=g.Key,At=g.Max(a=>a.OccurredAtUtc)}).ToDictionaryAsync(x=>x.UserId,x=>x.At,ct);
-        return new(users.Select(u=>new UserDetailsDto(u.Id,u.UserName!,u.FullName,u.Email!,u.IsActive,u.EmailConfirmed,u.CreatedAtUtc,roles.Where(x=>x.UserId==u.Id).Select(x=>x.Name!).Order().ToArray(),branches.Where(x=>x.UserId==u.Id).Select(x=>x.BranchId).ToArray()){LastLoginAtUtc=logins.TryGetValue(u.Id,out var at)?at:null}).ToList(),count,page.PageNumber,page.PageSize);
+        return new(users.Select(u=>new UserDetailsDto(u.Id,u.UserName!,u.FullName,u.Email ?? string.Empty,u.IsActive,u.EmailConfirmed,u.CreatedAtUtc,roles.Where(x=>x.UserId==u.Id).Select(x=>x.Name!).Order().ToArray(),branches.Where(x=>x.UserId==u.Id).Select(x=>x.BranchId).ToArray()){LastLoginAtUtc=logins.TryGetValue(u.Id,out var at)?at:null}).ToList(),count,page.PageNumber,page.PageSize);
     }
 }

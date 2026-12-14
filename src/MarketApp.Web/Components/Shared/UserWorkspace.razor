@@ -67,11 +67,11 @@
                         @if (CanEdit(u))
                         {
                             <button type="button" class="wa-btn wa-btn-secondary wa-btn-sm" aria-label="@($"صلاحيات {u.FullName}")" disabled="@Busy" @onclick="() => Edit(u)">الصلاحيات</button>
-                            @if (!u.Roles.Contains("Stakeholder") && u.IsActive)
+                            @if (u.IsActive)
                             {
-                                <ConfirmButton Class="wa-btn wa-btn-secondary wa-btn-sm" Disabled="@Busy" Title="@($"كلمة مرور جديدة لـ {u.FullName}؟")"
-                                               Message="تُستبدل كلمة مروره الحالية بكلمة مؤقتة تظهر لك مرة واحدة فقط، وتنتهي جلساته على كل الأجهزة. أعطه الكلمة بنفسك، واطلب منه تغييرها من «حسابي»."
-                                               AcceptLabel="إنشاء كلمة مؤقتة" OnConfirmed="() => NewPassword(u)">كلمة مرور جديدة</ConfirmButton>
+                                <ConfirmButton Class="wa-btn wa-btn-secondary wa-btn-sm" Disabled="@Busy" Title="@($"رمز استعادة كلمة المرور لـ {u.FullName}؟")"
+                                               Message="يظهر الرمز لك مرة واحدة فقط ويصلح ساعة واحدة. أرسله له بنفسك (واتساب أو مباشرة). كلمة مروره الحالية تبقى تعمل حتى يستخدم الرمز."
+                                               AcceptLabel="إصدار الرمز" OnConfirmed="() => NewPassword(u)">رمز استعادة</ConfirmButton>
                             }
                             @if (!u.Roles.Contains("Stakeholder"))
                             {
@@ -99,13 +99,13 @@
 {
     <dialog class="ux-dialog wa-dialog" aria-labelledby="pw-title">
         <div class="wa-dialog-body wa-stack">
-            <h2 id="pw-title" tabindex="-1">كلمة المرور المؤقتة لـ @shown.Name</h2>
-            <p>أعطه الكلمة بنفسك. لا تظهر مرة أخرى، ولا تُرسل في رسالة. يدخل بها ثم يغيّرها من «حسابي».</p>
+            <h2 id="pw-title" tabindex="-1">رمز استعادة كلمة المرور لـ @shown.Name</h2>
+            <p>أرسل الرمز له بنفسك. لا يظهر مرة أخرى ويصلح حتى @shown.Expires. يفتح «نسيت كلمة المرور؟» في شاشة الدخول ويكتب اسمه والرمز وكلمة مرور جديدة.</p>
             <div class="wa-secret"><bdi dir="ltr">@shown.Password</bdi></div>
             <p class="wa-muted wa-note">اسم المستخدم: <bdi dir="ltr" class="wa-code">@shown.UserName</bdi></p>
         </div>
         <div class="wa-dialog-actions">
-            <button type="button" class="wa-btn wa-btn-primary" data-close-dialog @onclick="() => issued = null">أعطيته الكلمة</button>
+            <button type="button" class="wa-btn wa-btn-primary" data-close-dialog @onclick="() => issued = null">أرسلت الرمز</button>
         </div>
     </dialog>
 }
@@ -125,7 +125,7 @@
                 <div class="wa-grid-fields">
                     <label class="wa-field">الاسم الكامل<InputText class="wa-input" @bind-Value="model.FullName" maxlength="150"/></label>
                     <label class="wa-field">اسم المستخدم (إنجليزي)<InputText class="wa-input" dir="ltr" @bind-Value="model.UserName" maxlength="256"/></label>
-                    <label class="wa-field">البريد الإلكتروني<InputText class="wa-input" type="email" dir="ltr" @bind-Value="model.Email"/></label>
+                    <label class="wa-field">البريد الإلكتروني (اختياري)<InputText class="wa-input" type="email" dir="ltr" @bind-Value="model.Email"/></label>
                     <label class="wa-field">كلمة المرور<InputText class="wa-input" type="password" autocomplete="new-password" @bind-Value="model.Password"/></label>
                 </div>
                 @RoleFields
@@ -222,15 +222,15 @@
         : u.Roles.Contains("WarehouseOperator") ? "المخزن المركزي"
         : u.Roles.Count == 0 ? "—" : "الإدارة";
 
-    sealed record Issued(string Name, string UserName, string Password);
+    sealed record Issued(string Name, string UserName, string Password, string Expires);
     Issued? issued;
 
     Task NewPassword(UserDetailsDto user) => RunAsync(async () =>
     {
-        var result = await Api.PostAsync<TemporaryPasswordDto>(SessionKey, $"api/users/{user.Id}/temporary-password", null, Lifetime.Token);
-        if (result is null || string.IsNullOrEmpty(result.TemporaryPassword)) { Error = "لم تصل كلمة المرور. أعد المحاولة."; return; }
-        issued = new(user.FullName, user.UserName, result.TemporaryPassword);
-        Success = $"انتهت جلسات {user.FullName} وأصبحت كلمة مروره المؤقتة فعّالة.";
+        var result = await Api.PostAsync<MarketApp.Application.DTOs.Authentication.ResetCodeDto>(SessionKey, $"api/users/{user.Id}/reset-code", null, Lifetime.Token);
+        if (result is null || string.IsNullOrEmpty(result.Code)) { Error = "لم يصل الرمز. أعد المحاولة."; return; }
+        issued = new(user.FullName, user.UserName, result.Code, WaFormat.When(result.ExpiresAtUtc));
+        Success = $"صدر رمز استعادة لـ {user.FullName}.";
     });
 
     void PickType(string type) { if (accountType == type) return; accountType = type; ClearSelection(); }
@@ -311,7 +311,7 @@
         model.OperationalRoles = IsOwner ? selection.Roles.ToList() : [];
         object request = IsOwner ? model : new CreateUserRequestDto
         {
-            UserName = model.UserName, FullName = model.FullName, Email = model.Email,
+            UserName = model.UserName, FullName = model.FullName, Email = string.IsNullOrWhiteSpace(model.Email) ? null : model.Email,
             Password = model.Password, Roles = selection.Roles.ToList(), BranchIds = selection.Branches.ToList()
         };
         try

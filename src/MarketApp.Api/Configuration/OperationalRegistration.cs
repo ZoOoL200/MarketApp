@@ -205,42 +205,6 @@ public static class OperationalRegistration
             }
         }
         if (environment.IsDevelopment()) return;
-        var emailProvider = configuration["Email:Provider"];
-
-        if (!MailAddress.TryCreate(configuration["Email:From"], out _))
-        {
-            throw new InvalidOperationException(
-                "Outside Development, Email:From must be a valid email address.");
-        }
-
-        if (string.Equals(
-                emailProvider,
-                "Brevo",
-                StringComparison.OrdinalIgnoreCase))
-        {
-            if (string.IsNullOrWhiteSpace(configuration["Email:ApiKey"]))
-            {
-                throw new InvalidOperationException(
-                    "Email:ApiKey is required for Brevo.");
-            }
-        }
-        else if (string.Equals(
-                     emailProvider,
-                     "Smtp",
-                     StringComparison.OrdinalIgnoreCase))
-        {
-            if (string.IsNullOrWhiteSpace(configuration["Email:Host"])
-                || configuration.GetValue("Email:Port", 587) is < 1 or > 65535)
-            {
-                throw new InvalidOperationException(
-                    "SMTP requires Email:Host and a valid Email:Port.");
-            }
-        }
-        else
-        {
-            throw new InvalidOperationException(
-                "Outside Development, Email:Provider must be Brevo or Smtp.");
-        }
         var usesDatabaseKeys = string.Equals(
             configuration["DataProtection:Provider"],
             "Database",

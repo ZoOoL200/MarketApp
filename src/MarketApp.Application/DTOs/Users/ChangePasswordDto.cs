@@ -11,4 +11,3 @@ public sealed class ChangePasswordDto
     public string NewPassword { get; set; } = string.Empty;
 }
 
-public sealed record TemporaryPasswordDto(string TemporaryPassword);

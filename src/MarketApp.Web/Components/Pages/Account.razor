@@ -4,7 +4,7 @@
 @attribute [Authorize(Roles=PortalRoles.All)]
 @using MarketApp.Application.DTOs.Users
 <PageTitle>حسابي | ود الاستاذ</PageTitle><h1>حسابي</h1><PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
-@if(profile is not null){<section class="purchase-panel"><h2><MarketIcon Name="user" /> @profile.FullName</h2><dl class="ux-profile"><dt>اسم المستخدم</dt><dd dir="ltr">@profile.UserName</dd><dt>البريد الإلكتروني</dt><dd dir="ltr">@profile.Email</dd><dt>حالة البريد</dt><dd>@(profile.EmailConfirmed?"مؤكد":"غير مؤكد")</dd></dl>@if(!profile.EmailConfirmed){<button class="market-button" disabled="@Busy" @onclick="Verify">إرسال رابط تأكيد البريد</button>}<a class="market-button market-button-secondary" href="/account/forgot-password">إعادة تعيين كلمة المرور</a><button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>RunAsync(LoadAsync)"><MarketIcon Name="exchange" /> تحديث البيانات</button></section>}
+@if(profile is not null){<section class="purchase-panel"><h2><MarketIcon Name="user" /> @profile.FullName</h2><dl class="ux-profile"><dt>اسم المستخدم</dt><dd dir="ltr">@profile.UserName</dd></dl><button class="market-button market-button-secondary" disabled="@Busy" @onclick="()=>RunAsync(LoadAsync)"><MarketIcon Name="exchange" /> تحديث البيانات</button></section>}
 @if(profile is not null && !changed)
 {
     <section class="purchase-panel" aria-labelledby="pw-change"><h2 id="pw-change">تغيير كلمة المرور</h2>
@@ -25,4 +25,4 @@
         <form method="post" action="/account/logout" data-enhance="false"><AntiforgeryToken/><button type="submit" class="market-button">تسجيل الدخول من جديد</button></form></section>
 }
 @code{UserDetailsDto? profile;ChangePasswordDto change=new();string repeat="";bool changed;
-Task ChangePassword()=>RunAsync(async()=>{if(repeat!=change.NewPassword){Error="تأكيد كلمة المرور لا يطابق.";return;}await Api.PostAsync<System.Text.Json.JsonElement?>(SessionKey,"api/auth/change-password",change,Lifetime.Token);changed=true;change=new();repeat="";});protected override async Task LoadAsync()=>profile=await Api.GetAsync<UserDetailsDto>(SessionKey,"api/auth/profile",Lifetime.Token);Task Verify()=>RunAsync(async()=>{await Api.PostAsync<System.Text.Json.JsonElement>(SessionKey,"api/auth/request-email-verification",null,Lifetime.Token);Success="إذا كان البريد يحتاج للتأكيد فستصلك رسالة تحتوي رابط التأكيد.";});}
+Task ChangePassword()=>RunAsync(async()=>{if(repeat!=change.NewPassword){Error="تأكيد كلمة المرور لا يطابق.";return;}await Api.PostAsync<System.Text.Json.JsonElement?>(SessionKey,"api/auth/change-password",change,Lifetime.Token);changed=true;change=new();repeat="";});protected override async Task LoadAsync()=>profile=await Api.GetAsync<UserDetailsDto>(SessionKey,"api/auth/profile",Lifetime.Token);}

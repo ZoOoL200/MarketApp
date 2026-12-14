@@ -43,7 +43,7 @@ public sealed partial class PortalWebTests
         Assert.Contains(">إيقاف<", html);
         Assert.Contains(">تفعيل<", html);                 // the suspended seller can be reactivated
         Assert.Contains("4 حساب", html);
-        Assert.Contains("كلمة مرور جديدة", html);            // staff only, never the owner row
+        Assert.Contains("رمز استعادة", html);               // issued by the system admin, no e-mail
         Assert.DoesNotContain("تعذر", html);
         Write(await RenderScope<MainLayout>(stub, OwnerAdmin, new() { { "Body", (RenderFragment)(b => { b.OpenComponent<UserWorkspace>(0); b.CloseComponent(); }) } }, uri: "/users"), "users");
     }

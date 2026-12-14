@@ -13,10 +13,10 @@ public class CreateUserRequestDto : IValidatableObject
     [StringLength(150)]
     public string FullName { get; set; } = string.Empty;
 
-    [Required]
+    // Optional: there is no e-mail recovery, so staff need no e-mail address.
     [EmailAddress]
     [StringLength(256)]
-    public string Email { get; set; } = string.Empty;
+    public string? Email { get; set; }
 
     [Required]
     [StringLength(1024, MinimumLength = 4)]

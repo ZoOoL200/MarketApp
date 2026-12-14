@@ -9,7 +9,7 @@ public sealed class AuthApiClient(HttpClient httpClient)
 {
     public async Task<bool> AccountActionAsync(string action,object body,CancellationToken ct=default)
     {
-        if(action is not ("forgot-password" or "reset-password" or "confirm-email"))throw new ArgumentOutOfRangeException(nameof(action));
+        if(action is not "reset-with-code")throw new ArgumentOutOfRangeException(nameof(action));
         using var response=await httpClient.PostAsJsonAsync("api/auth/"+action,body,ct);
         if(response.StatusCode==HttpStatusCode.BadRequest)return false;
         response.EnsureSuccessStatusCode();return true;

@@ -66,18 +66,20 @@ public sealed partial class SalesApiTests
         Role(AppRoles.SystemAdmin, _owner);
         var created = await _client.PostAsJsonAsync("/api/users", new CreateUserRequestDto { UserName = "newstaff", FullName = "New Staff", Email = "new@example.com", Password = "1234", Role = AppRoles.Seller, BranchIds = [_branch] });
         Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
-        var token = await Login(); string encoded;
-        using (var scope = _host.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<MarketApp.Infrastructure.Identity.ApplicationUser>>();
-            var user = (await users.FindByIdAsync(_seller.ToString()))!;
-            encoded = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(System.Text.Encoding.UTF8.GetBytes(await users.GeneratePasswordResetTokenAsync(user)));
-        }
-        var reset = new ResetPasswordRequestDto { UserId = _seller, Token = encoded, NewPassword = "5678", ConfirmPassword = "5678" };
-        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsJsonAsync("/api/auth/reset-password", reset)).StatusCode);
+        // E-mail is optional: a second staff member with no address is accepted.
+        var noEmail = await _client.PostAsJsonAsync("/api/users", new CreateUserRequestDto { UserName = "nomail", FullName = "No Mail", Password = "1234", Role = AppRoles.Seller, BranchIds = [_branch] });
+        Assert.True(noEmail.StatusCode == HttpStatusCode.Created, await noEmail.Content.ReadAsStringAsync());
+        var token = await Login();
+        _client.DefaultRequestHeaders.Authorization = null; await CreateTestAdministratorAsync(); await LoginAsTestAdministratorAsync();
+        var issuedResponse = await _client.PostAsync($"/api/users/{_seller}/reset-code", null);
+        Assert.True(issuedResponse.IsSuccessStatusCode, await issuedResponse.Content.ReadAsStringAsync());
+        var issued = (await issuedResponse.Content.ReadFromJsonAsync<MarketApp.Application.DTOs.Authentication.ResetCodeDto>())!;
+        _client.DefaultRequestHeaders.Authorization = null;
+        var reset = new MarketApp.Application.DTOs.Authentication.ResetWithCodeRequestDto { UserName = _seller.ToString(), Code = issued.Code, NewPassword = "5678", ConfirmPassword = "5678" };
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsJsonAsync("/api/auth/reset-with-code", reset)).StatusCode);
         _client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(Base + "/catalog")).StatusCode); _client.DefaultRequestHeaders.Authorization = null;
-        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/auth/reset-password", reset)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/auth/reset-with-code", reset)).StatusCode);
     }
     [Fact]
     public async Task Management_lists_enforce_their_page_limits_and_deny_sellers()

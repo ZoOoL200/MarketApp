@@ -12,7 +12,7 @@ dotnet publish src/MarketApp.Api -c Release -o .\publish
 
 `production.example.json` is a review template and is not loaded automatically. Replace its placeholders and configure the target host using environment variables/its secret store or an uncommitted `appsettings.Production.json`. Do not put actual passwords, tokens, or signing keys in Git. Preserve the working Development settings for your local tests.
 
-ASP.NET configuration uses double underscores in environment names, for example `ConnectionStrings__MarketDatabase`, `Jwt__SigningKeyBase64`, `Email__Password`, and `Cors__AllowedOrigins__0`. Set `ASPNETCORE_ENVIRONMENT=Production` on the deployed host.
+ASP.NET configuration uses double underscores in environment names, for example `ConnectionStrings__MarketDatabase`, `Jwt__SigningKeyBase64`, and `Cors__AllowedOrigins__0`. Set `ASPNETCORE_ENVIRONMENT=Production` on the deployed host.
 
 | Setting | Purpose |
 |---|---|
@@ -21,9 +21,7 @@ ASP.NET configuration uses double underscores in environment names, for example 
 | `Jwt:SigningKeyBase64` | At least 32 random bytes encoded as Base64, kept stable across API instances. Rotating it invalidates existing access tokens; plan a fresh-login window. |
 | `Jwt:AccessTokenMinutes` | 1–60 minutes; default 30. Refresh sessions last seven days. |
 | `AllowedHosts` | Explicit API host names separated by semicolons; no `*` outside Development. |
-| `Email:Provider`, `Host`, `Port`, `From` | `Smtp`, provider hostname, usually 587, verified sender. Non-development startup validates these values. |
-| `Email:UserName`, `Password` | SMTP credentials where required. Adapter always requires STARTTLS. Providers requiring OAuth or implicit TLS need a separate adapter; do not assume port 465 works. |
-| `DataProtection:KeysPath` | Absolute persistent private directory for email/reset token protection keys. Required outside Development. Back it up; share it between instances of the same app. |
+| `DataProtection:KeysPath` | Absolute persistent private directory for token protection keys. Required outside Development. Back it up; share it between instances of the same app. |
 | `DataProtection:CertificatePath`, `CertificatePassword` | Optional PFX certificate for encrypting persisted protection keys. If used, retain its private key for recovery. Without it, use strict filesystem ACLs and encrypted storage. |
 | `PhotoStorage:Provider` | `Local` or `S3`. |
 | `PhotoStorage:LocalRoot` | Absolute persistent private photo directory, outside the public web root. Required for Local outside Development. Windows example: `C:\MarketAppData\photos`; Linux example: `/var/lib/marketapp/photos`. |
@@ -58,19 +56,18 @@ Production adds HSTS and HTTPS redirection. CORS uses bearer Authorization heade
 
 ## Mail, sessions, and maintenance
 
-In Development, mail is written under the current OS user's LocalApplicationData/MarketApp/DevelopmentMail unless `Email:Provider=Smtp` is explicitly selected. In Production, requests use real SMTP. The reset endpoint intentionally returns a generic response even when delivery fails; monitor server logs for delivery failures, without logging email bodies or tokens. Mail currently contains user ID and token; the desktop/web UI must provide the verification/reset forms.
-
-The consistent Data Protection application name introduced here can invalidate reset/verification tokens generated before the update; request a new email if an old token fails. Password reset updates the security stamp, invalidating old authenticated sessions. Disabling/reassigning staff revokes their sessions; reactivation requires a fresh login.
+There is no e-mail. A forgotten password is replaced by a one-time code issued by the system admin (valid one hour; stored only as a hash). 
+Password reset with a code ends all of the user's sessions. Disabling/reassigning staff revokes their sessions; reactivation requires a fresh login.
 
 Authentication routes allow 30 requests per minute per client IP; password recovery/verification requests allow 10 per 10 minutes per IP. Rate counters are in-memory per instance. Multi-instance deployments need suitable gateway/distributed limits and the same persistent Data Protection keys/JWT configuration. These limits do not replace account lockout.
 
-`/health/live` only proves the process can respond. `/health/ready` checks database connectivity, not schema currency, mail delivery, S3 permissions, or disk capacity. It is stakeholder-protected; use a protected monitoring probe with appropriate credentials or monitor connectivity from the deployment system. OpenAPI is likewise stakeholder-protected.
+`/health/live` only proves the process can respond. `/health/ready` checks database connectivity, not schema currency, S3 permissions, or disk capacity. It is stakeholder-protected; use a protected monitoring probe with appropriate credentials or monitor connectivity from the deployment system. OpenAPI is likewise stakeholder-protected.
 
 ## Backup and recovery
 
 Back up PostgreSQL, the local photo directory or private S3 objects, and the Data Protection key directory/certificate. Test restoring them together to a separate environment. Keep backups access-controlled. No automatic backup job is created by this patch.
 
-Monitor failed logins, mail delivery failures, 409 conflicts, 500 responses, storage capacity, photo cleanup failures, and database availability. Store logs with access controls and retention; never enable request-body logging for authentication endpoints. Photo deletion is staged so the cleanup worker can retry storage failures. Retain an older release and a tested backup; rolling a migration down after new records exist can remove business data.
+Monitor failed logins, 409 conflicts, 500 responses, storage capacity, photo cleanup failures, and database availability. Store logs with access controls and retention; never enable request-body logging for authentication endpoints. Photo deletion is staged so the cleanup worker can retry storage failures. Retain an older release and a tested backup; rolling a migration down after new records exist can remove business data.
 
 ## External checks not performed by automated SQLite tests
 

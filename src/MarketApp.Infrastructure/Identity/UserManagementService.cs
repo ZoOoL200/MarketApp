@@ -45,7 +45,7 @@ public class UserManagementService : IUserManagementService
         return await CreateAccountAsync(
             request.UserName.Trim(),
             request.FullName.Trim(),
-            request.Email.Trim(),
+            string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
             request.Password,
             request.GetRequestedRoles(),
             request.BranchIds.ToArray(),
@@ -84,7 +84,7 @@ public class UserManagementService : IUserManagementService
         return await CreateAccountAsync(
             request.UserName.Trim(),
             request.FullName.Trim(),
-            request.Email.Trim(),
+            string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
             request.Password,
             [AppRoles.Stakeholder, ..request.OperationalRoles],
             Array.Empty<Guid>(),
@@ -324,47 +324,6 @@ public class UserManagementService : IUserManagementService
         return (await GetByIdAsync(userId, ct))!;
     }
 
-    // Unambiguous characters only (no 0/O, 1/l/I) so it can be read out or written down without mistakes.
-    private const string TemporaryAlphabet = "23456789abcdefghjkmnpqrstuvwxyz";
-
-    public async Task<string> SetTemporaryPasswordAsync(Guid userId, Guid actorId, CancellationToken ct = default)
-    {
-        var actor = await _context.Users.SingleOrDefaultAsync(u => u.Id == actorId, ct);
-        if (actor is null || !actor.IsActive || !await _userManager.IsInRoleAsync(actor, AppRoles.SystemAdmin))
-            throw new RequestException(403, "An active SystemAdmin account is required.");
-        var user = await _context.Users.SingleOrDefaultAsync(u => u.Id == userId, ct)
-            ?? throw new RequestException(404, "User not found.");
-        var roles = await _userManager.GetRolesAsync(user);
-        // Same reach as access changes: other staff only. Owners and admins use the e-mail reset link.
-        if (user.Id == actorId || roles.Count == 0 || !roles.All(IsStaffRole))
-            throw new RequestException(400, "كلمة المرور المؤقتة للموظفين فقط. المالك يستخدم رابط إعادة التعيين على بريده.");
-        if (!user.IsActive) throw new RequestException(409, "فعّل الحساب أولاً.");
-
-        var password = string.Create(10, 0, (chars, _) =>
-        {
-            for (var i = 0; i < chars.Length; i++)
-                chars[i] = TemporaryAlphabet[System.Security.Cryptography.RandomNumberGenerator.GetInt32(TemporaryAlphabet.Length)];
-        });
-
-        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
-        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-        var reset = await _userManager.ResetPasswordAsync(user, token, password);
-        if (!reset.Succeeded) throw new RequestException(409, "تعذّر تعيين كلمة المرور. حاول مجدداً.");
-        await _userManager.SetLockoutEndDateAsync(user, null);
-        await _userManager.ResetAccessFailedCountAsync(user);
-        var now = DateTime.UtcNow;
-        await _context.AuthSessions.Where(s => s.UserId == userId && s.RevokedAtUtc == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(s => s.RevokedAtUtc, now), ct);
-        // The password itself is never written to the audit log.
-        var audit = _context.CreateAuditEvent("ApplicationUser", "PasswordReset");
-        audit.EntityId = userId.ToString();
-        audit.ChangesJson = System.Text.Json.JsonSerializer.Serialize(new { UserName = user.UserName, TemporaryPassword = true });
-        _context.AuditEvents.Add(audit);
-        await _context.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return password;
-    }
-
     public async Task ChangeOwnPasswordAsync(Guid userId, ChangePasswordDto request, CancellationToken ct = default)
     {
         var user = await _context.Users.SingleOrDefaultAsync(u => u.Id == userId && u.IsActive, ct)
@@ -390,7 +349,7 @@ public class UserManagementService : IUserManagementService
     private async Task<UserManagementResult> CreateAccountAsync(
         string userName,
         string fullName,
-        string email,
+        string? email,
         string password,
         string[] roles,
         Guid[] branchIds,
@@ -414,7 +373,7 @@ public class UserManagementService : IUserManagementService
                 Error: "This username is already in use.");
         }
 
-        if (await _userManager.FindByEmailAsync(email) is not null)
+        if (email is not null && await _userManager.FindByEmailAsync(email) is not null)
         {
             return new UserManagementResult(
                 UserManagementResultStatus.Conflict,
@@ -489,7 +448,7 @@ public class UserManagementService : IUserManagementService
                 user.Id,
                 user.UserName!,
                 user.FullName,
-                user.Email!,
+                user.Email ?? string.Empty,
                 user.IsActive,
                 user.EmailConfirmed,
                 user.CreatedAtUtc,
