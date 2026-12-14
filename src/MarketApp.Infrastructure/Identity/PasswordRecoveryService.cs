@@ -1,141 +1,128 @@
-using Microsoft.Extensions.Configuration;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using MarketApp.Application.Common.Exceptions;
+using MarketApp.Application.Common.Security;
 using MarketApp.Application.DTOs.Authentication;
 using MarketApp.Application.Interfaces.Services;
+using MarketApp.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 
 namespace MarketApp.Infrastructure.Identity;
 
+/// <summary>
+/// Password recovery without e-mail (Ahmed 2026-12-14). The system admin issues a one-time code and passes it on
+/// outside the app (for example WhatsApp). Only a hash is stored (in the Identity token table), valid one hour,
+/// removed after use or after five wrong attempts.
+/// </summary>
 public class PasswordRecoveryService : IPasswordRecoveryService
 {
+    private const string Provider = "MarketApp";
+    private const string TokenName = "ResetCode";
+    private const int MaxAttempts = 5;
+    private const string Alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // no 0/O/1/I/L
+    private static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
+
+    private readonly AppDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
-    private readonly IApplicationEmailSender _emailSender;
-    private readonly IConfiguration? _configuration;
-    private readonly ILogger<PasswordRecoveryService> _logger;
 
-    public PasswordRecoveryService(
-        UserManager<ApplicationUser> userManager,
-        IApplicationEmailSender emailSender,
-        ILogger<PasswordRecoveryService> logger,IConfiguration? configuration=null)
+    public PasswordRecoveryService(AppDbContext context, UserManager<ApplicationUser> userManager)
     {
+        _context = context;
         _userManager = userManager;
-        _emailSender = emailSender;
-        _configuration=configuration;
-        _logger = logger;
     }
 
-    public async Task RequestAsync(
-        string userName,
-        CancellationToken cancellationToken = default)
+    public async Task<ResetCodeDto> IssueCodeAsync(Guid userId, Guid actorId, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(userName)
-            || userName.Length > 256)
-        {
-            return;
-        }
+        var actor = await _userManager.FindByIdAsync(actorId.ToString());
+        if (actor is null || !actor.IsActive || !await _userManager.IsInRoleAsync(actor, AppRoles.SystemAdmin))
+            throw new RequestException(403, "An active SystemAdmin account is required.");
+        if (userId == actorId)
+            throw new RequestException(400, "لا تصدر رمزاً لحسابك. اطلبه من مدير نظام آخر.");
+        var user = await _userManager.FindByIdAsync(userId.ToString())
+            ?? throw new RequestException(404, "User not found.");
+        if (!user.IsActive) throw new RequestException(409, "فعّل الحساب أولاً.");
 
-        var user = await _userManager.FindByNameAsync(userName.Trim());
+        var chars = new char[8];
+        for (var i = 0; i < chars.Length; i++)
+            chars[i] = Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)];
+        var code = new string(chars);
+        var expires = DateTime.UtcNow.Add(Lifetime);
 
-        if (user is null
-            || !user.IsActive
-            || !user.EmailConfirmed
-            || string.IsNullOrWhiteSpace(user.Email))
-        {
-            return;
-        }
-
-        var token =
-            await _userManager.GeneratePasswordResetTokenAsync(user);
-
-        var encodedToken = WebEncoders.Base64UrlEncode(
-            Encoding.UTF8.GetBytes(token));
-
-        var body = $"""
-            A password reset was requested for your MarketApp account.
-
-            This reset token expires after one hour.
-
-            UserId:
-            {user.Id}
-
-            Token:
-            {encodedToken}
-
-            If you did not request this, ignore this message.
-            Your password has not been changed.
-            """;
-
-        var link=AccountEmailLink.Create(_configuration,"account/reset-password",user.Id,encodedToken);
-        if(link is not null)body=$"لـإعادة تعيين كلمة المرور في ماركت، افتح الرابط التالي:\n\n{link}\n\nتنتهي صلاحية الرابط بعد ساعة. إذا لم تطلب الرسالة فتجاهلها.";
-
-        try
-        {
-            await _emailSender.SendAsync(
-                user.Email,
-                "Reset your MarketApp password",
-                body,
-                cancellationToken);
-        }
-        catch (Exception exception)
-            when (exception is not OperationCanceledException)
-        {
-            // Preserve the generic public response.
-            // Do not log the token, password, or email body.
-            _logger.LogError(
-                "Password recovery email delivery failed. Error type: {ErrorType}",
-                exception.GetType().Name);
-        }
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var stored = await _userManager.SetAuthenticationTokenAsync(user, Provider, TokenName, Encode(user.Id, code, expires, 0));
+        if (!stored.Succeeded) throw new RequestException(409, "تعذّر إصدار الرمز. حاول مجدداً.");
+        var audit = _context.CreateAuditEvent("ApplicationUser", "PasswordResetCodeIssued");
+        audit.EntityId = userId.ToString();
+        audit.ChangesJson = System.Text.Json.JsonSerializer.Serialize(new { user.UserName, ExpiresAtUtc = expires });
+        _context.AuditEvents.Add(audit);
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new ResetCodeDto(code, expires, user.UserName!, user.FullName);
     }
 
-    public async Task<bool> ResetAsync(
-        ResetPasswordRequestDto request)
+    public async Task<bool> ResetWithCodeAsync(ResetWithCodeRequestDto request, CancellationToken cancellationToken = default)
     {
-        var validationResults = new List<ValidationResult>();
+        var results = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(request, new ValidationContext(request), results, true)) return false;
 
-        if (!Validator.TryValidateObject(
-                request,
-                new ValidationContext(request),
-                validationResults,
-                validateAllProperties: true)
-            || request.UserId == Guid.Empty)
+        var user = await _userManager.FindByNameAsync(request.UserName.Trim());
+        if (user is null || !user.IsActive) return false;
+        var raw = await _userManager.GetAuthenticationTokenAsync(user, Provider, TokenName);
+        if (raw is null || !TryDecode(raw, out var hash, out var expires, out var attempts)) return false;
+
+        var code = request.Code.Trim().Replace(" ", "").Replace("-", "").ToUpperInvariant();
+        if (expires <= DateTime.UtcNow || attempts >= MaxAttempts)
         {
+            await _userManager.RemoveAuthenticationTokenAsync(user, Provider, TokenName);
+            return false;
+        }
+        if (!CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(hash), Hash(user.Id, code)))
+        {
+            // Count the miss; the fifth wrong guess burns the code.
+            if (attempts + 1 >= MaxAttempts) await _userManager.RemoveAuthenticationTokenAsync(user, Provider, TokenName);
+            else await _userManager.SetAuthenticationTokenAsync(user, Provider, TokenName, Encode(hash, expires, attempts + 1));
             return false;
         }
 
-        var user = await _userManager.FindByIdAsync(
-            request.UserId.ToString());
-
-        if (user is null
-            || !user.IsActive
-            || !user.EmailConfirmed
-            || string.IsNullOrWhiteSpace(user.Email))
-        {
-            return false;
-        }
-
-        string decodedToken;
-
-        try
-        {
-            decodedToken = Encoding.UTF8.GetString(
-                WebEncoders.Base64UrlDecode(request.Token));
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-
-        var result = await _userManager.ResetPasswordAsync(
-            user,
-            decodedToken,
-            request.NewPassword);
-
-        if(!result.Succeeded)return false;
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var reset = await _userManager.ResetPasswordAsync(user, token, request.NewPassword);
+        if (!reset.Succeeded) return false; // Code stays valid so the user can pick another password.
+        await _userManager.RemoveAuthenticationTokenAsync(user, Provider, TokenName);
+        await _userManager.SetLockoutEndDateAsync(user, null);
         await _userManager.ResetAccessFailedCountAsync(user);
-        if(_userManager.SupportsUserLockout)await _userManager.SetLockoutEndDateAsync(user,null);
+        var now = DateTime.UtcNow;
+        await _context.AuthSessions.Where(s => s.UserId == user.Id && s.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.RevokedAtUtc, now), cancellationToken);
+        var audit = _context.CreateAuditEvent("ApplicationUser", "PasswordReset");
+        audit.EntityId = user.Id.ToString();
+        audit.ChangesJson = System.Text.Json.JsonSerializer.Serialize(new { user.UserName, ResetCode = true });
+        _context.AuditEvents.Add(audit);
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    private static byte[] Hash(Guid userId, string code)
+        => SHA256.HashData(Encoding.UTF8.GetBytes(userId.ToString("N") + ":" + code));
+
+    private static string Encode(Guid userId, string code, DateTime expires, int attempts)
+        => Encode(Convert.ToBase64String(Hash(userId, code)), expires, attempts);
+
+    private static string Encode(string hash, DateTime expires, int attempts)
+        => string.Join('|', expires.Ticks.ToString(CultureInfo.InvariantCulture), attempts.ToString(CultureInfo.InvariantCulture), hash);
+
+    private static bool TryDecode(string raw, out string hash, out DateTime expires, out int attempts)
+    {
+        hash = ""; expires = default; attempts = 0;
+        var parts = raw.Split('|');
+        if (parts.Length != 3 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out attempts)) return false;
+        expires = new DateTime(ticks, DateTimeKind.Utc);
+        hash = parts[2];
         return true;
     }
 }

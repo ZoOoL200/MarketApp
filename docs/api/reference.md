@@ -29,10 +29,7 @@ Roles within a group mean any one; AND requires every group. Active sessions and
 | POST /api/auth/refresh | Rotate tokens | body: RefreshRequestDto | 200 AuthResponseDto | Rotate tokens | Anonymous |
 | POST /api/auth/logout | End current session | None | 204 no body | End current session | Signed-in user |
 | GET /api/auth/me | Read session identity | None | 200 CurrentUserResponse | Read session identity | Signed-in user |
-| POST /api/auth/request-email-verification | Send confirmation email | None | 200 MessageResponse | Send confirmation email | Signed-in user |
-| POST /api/auth/confirm-email | Confirm email | body: ConfirmEmailRequestDto | 204 no body | Confirm email | Anonymous |
-| POST /api/auth/forgot-password | Request recovery email | body: ForgotPasswordRequestDto | 200 MessageResponse | Request recovery email | Anonymous |
-| POST /api/auth/reset-password | Set new password | body: ResetPasswordRequestDto | 204 no body | Set new password | Anonymous |
+| POST /api/auth/reset-with-code | Set new password with a one-time code from the system admin | body: ResetWithCodeRequestDto | 204 no body | Set new password | Anonymous |
 
 ## BranchExpenses
 

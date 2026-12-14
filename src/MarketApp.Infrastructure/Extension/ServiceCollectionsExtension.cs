@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using MarketApp.Application.Interfaces.Services;
 using MarketApp.Application.Persistence.Contracts;
-using MarketApp.Infrastructure.Email;
 using MarketApp.Infrastructure.Identity;
 using MarketApp.Infrastructure.Persistence;
 using MarketApp.Infrastructure.Repositories;
@@ -36,7 +35,8 @@ public static class ServiceCollectionsExtension
 
         services.AddIdentityCore<ApplicationUser>(options =>
         {
-            options.User.RequireUniqueEmail = true;
+            // E-mail is optional (no e-mail recovery); duplicates are still rejected when one is given.
+            options.User.RequireUniqueEmail = false;
 
             options.Password.RequiredLength = 4;
             options.Password.RequireUppercase = false;
@@ -110,65 +110,7 @@ public static class ServiceCollectionsExtension
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IAuthSessionService, AuthSessionService>();
 
-        services.AddHttpClient<BrevoEmailSender>(client =>
-        {
-            client.Timeout = TimeSpan.FromSeconds(30);
-        })
-        .RedactLoggedHeaders(new[] { "api-key" });
-
-        services.AddScoped<IApplicationEmailSender>(provider =>
-        {
-            var environment =
-                provider.GetRequiredService<IHostEnvironment>();
-
-            var emailProvider = configuration["Email:Provider"]
-                ?? (environment.IsDevelopment() ? "Development" : "");
-
-            if (string.Equals(
-                    emailProvider,
-                    "Brevo",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return provider.GetRequiredService<BrevoEmailSender>();
-            }
-
-            if (string.Equals(
-                    emailProvider,
-                    "Smtp",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return ActivatorUtilities
-                    .CreateInstance<SmtpEmailSender>(provider);
-            }
-
-            if (environment.IsDevelopment()
-                && string.Equals(
-                    emailProvider,
-                    "Development",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return ActivatorUtilities
-                    .CreateInstance<DevelopmentEmailSender>(provider);
-            }
-
-            throw new InvalidOperationException(
-                "Email:Provider must be Brevo or Smtp. "
-                + "Development is allowed only in the Development environment.");
-        });
-
-        services.AddScoped<
-            IEmailVerificationService,
-            EmailVerificationService>();
-
-        services.Configure<DataProtectionTokenProviderOptions>(
-            options =>
-            {
-                options.TokenLifespan = TimeSpan.FromHours(1);
-            });
-
-        services.AddScoped<
-            IPasswordRecoveryService,
-            PasswordRecoveryService>();
+        services.AddScoped<IPasswordRecoveryService, PasswordRecoveryService>();
 
         services.AddScoped<
             IUserManagementService,

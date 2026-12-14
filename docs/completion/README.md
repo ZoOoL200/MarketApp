@@ -58,13 +58,7 @@ dotnet run --project src/MarketApp.Web --launch-profile https
 
 Use the actual HTTPS addresses printed by your launch profiles if they differ. Trust the local development certificate with `dotnet dev-certs https --trust` if needed.
 
-For clickable account emails, set this **on the API**, using your existing API user-secrets:
-
-```powershell
-dotnet user-secrets set "WebApp:PublicUrl" "https://localhost:7244/" --project src/MarketApp.Api
-```
-
-The API's existing email provider must also be configured. In staging, `WebApp__PublicUrl` must be the real HTTPS Web URL, not localhost. Missing configuration preserves the old raw-token email format for compatibility. Email confirmation uses a confirmation button after opening the link; password recovery requires a previously verified email. Resetting a password invalidates existing API sessions.
+There is no e-mail in the system (Ahmed 2026-12-14). A forgotten password is replaced by a one-time code: the system admin issues it from the Users screen (`POST /api/users/{id}/reset-code`, valid one hour, stored only as a hash, five wrong attempts burn it) and passes it on outside the app. The user opens «نسيت كلمة المرور؟» on the login page and sets a new password; all their sessions end.
 
 Users with only Stakeholder can review purchasing/transfers but cannot perform those operational actions. Use SystemAdmin to assign PurchasingManager/WarehouseOperator to a stakeholder when that same person also performs those jobs. Existing users are not silently promoted. A receiving manager also needs a destination branch assignment.
 

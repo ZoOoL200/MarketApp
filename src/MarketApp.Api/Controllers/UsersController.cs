@@ -47,12 +47,12 @@ public class UsersController : ControllerBase
         => Ok(await _userManagementService.UpdateAccessAsync(id,
             Guid.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value), request, ct));
 
-    // Ahmed 2026-12-08: a forgotten password is replaced by a temporary one that the admin hands over in person.
-    [HttpPost("{id:guid}/temporary-password")]
-    [ProducesResponseType(typeof(TemporaryPasswordDto), 200)]
-    public async Task<IActionResult> TemporaryPassword(Guid id, CancellationToken ct)
-        => Ok(new TemporaryPasswordDto(await _userManagementService.SetTemporaryPasswordAsync(id,
-            Guid.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value), ct)));
+    // Ahmed 2026-12-14: no e-mail. The admin issues a one-time code and hands it over outside the app (WhatsApp, in person).
+    [HttpPost("{id:guid}/reset-code")]
+    [ProducesResponseType(typeof(MarketApp.Application.DTOs.Authentication.ResetCodeDto), 200)]
+    public async Task<IActionResult> ResetCode(Guid id, [FromServices] IPasswordRecoveryService recovery, CancellationToken ct)
+        => Ok(await recovery.IssueCodeAsync(id,
+            Guid.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value), ct));
 
     [HttpPost]
     [ProducesResponseType(typeof(MarketApp.Application.DTOs.Users.UserDetailsDto), 201)]

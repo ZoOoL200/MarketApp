@@ -15,18 +15,15 @@ public class AuthController : ControllerBase
 {
     private readonly IIdentityService _identityService;
     private readonly IAuthSessionService _authSessionService;
-    private readonly IEmailVerificationService _emailVerificationService;
     private readonly IPasswordRecoveryService _passwordRecoveryService;
 
     public AuthController(
         IIdentityService identityService,
         IAuthSessionService authSessionService,
-        IEmailVerificationService emailVerificationService,
         IPasswordRecoveryService passwordRecoveryService)
     {
         _identityService = identityService;
         _authSessionService = authSessionService;
-        _emailVerificationService = emailVerificationService;
         _passwordRecoveryService = passwordRecoveryService;
     }
 
@@ -138,88 +135,21 @@ public class AuthController : ControllerBase
             detail: "The credentials or session are invalid or unavailable.");
     }
 
-    [Authorize(Policy = "AuthenticatedUser")]
-    [EnableRateLimiting("PasswordRecovery")]
-    [HttpPost("request-email-verification")]
-    [ProducesResponseType(typeof(MarketApp.Api.Models.MessageResponse), 200)]
-    public async Task<IActionResult> RequestEmailVerification(
-    CancellationToken cancellationToken)
-    {
-        if (!Guid.TryParse(
-                User.FindFirstValue(ClaimTypes.NameIdentifier),
-                out var userId))
-        {
-            return Unauthorized();
-        }
-
-        await _emailVerificationService.RequestAsync(
-            userId,
-            cancellationToken);
-
-        return Ok(new
-        {
-            message = "If your email needs verification, "
-                + "a verification message has been sent."
-        });
-    }
-
+    // Ahmed 2026-12-14: the user sets a new password with the one-time code the system admin gave them.
     [AllowAnonymous]
-    [EnableRateLimiting("Authentication")]
-    [HttpPost("confirm-email")]
+    [EnableRateLimiting("PasswordRecovery")]
+    [HttpPost("reset-with-code")]
     [ProducesResponseType(204)]
-    public async Task<IActionResult> ConfirmEmail(
-        [FromBody] ConfirmEmailRequestDto request)
+    public async Task<IActionResult> ResetWithCode(
+        [FromBody] ResetWithCodeRequestDto request,
+        CancellationToken cancellationToken)
     {
-        var succeeded =
-            await _emailVerificationService.ConfirmAsync(request);
-
-        if (!succeeded)
-        {
-            return Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Email verification failed",
-                detail: "The verification details are invalid or expired.");
-        }
-
-        return NoContent();
-    }
-
-    [AllowAnonymous]
-    [EnableRateLimiting("PasswordRecovery")]
-    [HttpPost("forgot-password")]
-    [ProducesResponseType(typeof(MarketApp.Api.Models.MessageResponse), 200)]
-    public async Task<IActionResult> ForgotPassword(
-    [FromBody] ForgotPasswordRequestDto request,
-    CancellationToken cancellationToken)
-    {
-        await _passwordRecoveryService.RequestAsync(
-            request.UserName,
-            cancellationToken);
-
-        return Ok(new
-        {
-            message = "If the account is eligible for password recovery, "
-                + "a reset message will be sent to its verified email."
-        });
-    }
-
-    [AllowAnonymous]
-    [EnableRateLimiting("PasswordRecovery")]
-    [HttpPost("reset-password")]
-    [ProducesResponseType(204)]
-    public async Task<IActionResult> ResetPassword(
-        [FromBody] ResetPasswordRequestDto request)
-    {
-        var succeeded =
-            await _passwordRecoveryService.ResetAsync(request);
-
-        if (!succeeded)
+        if (!await _passwordRecoveryService.ResetWithCodeAsync(request, cancellationToken))
         {
             return Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Password reset failed",
-                detail: "The reset details are invalid or expired, "
-                    + "or the new password does not meet the requirements.");
+                detail: "The code is invalid, used or expired, or the new password does not meet the requirements.");
         }
 
         return NoContent();

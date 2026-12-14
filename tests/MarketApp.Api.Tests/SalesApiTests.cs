@@ -106,10 +106,8 @@ public sealed partial class SalesApiTests : IDisposable
             services.AddScoped<IIdentityService, IdentityService>();
             services.AddScoped<IAuthSessionService, AuthSessionService>();
             services.AddScoped<IAccessTokenService, JwtAccessTokenService>();
-            services.AddScoped<IEmailVerificationService, EmailVerificationService>();
             services.AddScoped<IPasswordRecoveryService, PasswordRecoveryService>();
             services.AddScoped<IUserManagementService, UserManagementService>();
-            services.AddSingleton<IApplicationEmailSender, TestEmail>();
             services.AddAuthorization(options =>
             {
                 options.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireRole(AppRoles.Stakeholder).Build();
@@ -336,11 +334,6 @@ public sealed partial class SalesApiTests : IDisposable
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", replacement.AccessToken);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(Base + "/catalog")).StatusCode);
     }
-    private sealed class TestEmail : IApplicationEmailSender
-    {
-        public Task SendAsync(string recipient, string subject, string body, CancellationToken cancellationToken = default) => Task.CompletedTask;
-    }
-
     [PostgresFact]
     public async Task Concurrent_sales_cannot_oversell()
     {

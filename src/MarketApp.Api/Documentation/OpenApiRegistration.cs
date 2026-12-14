@@ -32,8 +32,7 @@ public static class OpenApiRegistration
             document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
             { Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT" };
             document.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("Bearer", document)] = [] }];
-            string[] anonymous = ["/api/auth/login", "/api/auth/refresh", "/api/auth/forgot-password",
-                "/api/auth/reset-password", "/api/auth/confirm-email", "/health/live"];
+            string[] anonymous = ["/api/auth/login", "/api/auth/refresh", "/api/auth/reset-with-code", "/health/live"];
             foreach (var path in document.Paths)
                 if (anonymous.Contains(path.Key) && path.Value.Operations is not null)
                     foreach (var operation in path.Value.Operations.Values) operation.Security = [];

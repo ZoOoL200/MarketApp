@@ -1,12 +1,12 @@
-﻿using MarketApp.Application.DTOs.Authentication;
+using MarketApp.Application.DTOs.Authentication;
 
 namespace MarketApp.Application.Interfaces.Services;
 
 public interface IPasswordRecoveryService
 {
-    Task RequestAsync(
-        string userName,
-        CancellationToken cancellationToken = default);
+    // The system admin issues a one-time code (valid one hour). It is returned once and stored only as a hash.
+    Task<ResetCodeDto> IssueCodeAsync(Guid userId, Guid actorId, CancellationToken cancellationToken = default);
 
-    Task<bool> ResetAsync(ResetPasswordRequestDto request);
+    // The user sets a new password with the code. False for any invalid, used or expired code.
+    Task<bool> ResetWithCodeAsync(ResetWithCodeRequestDto request, CancellationToken cancellationToken = default);
 }
