@@ -482,3 +482,8 @@ $RECYCLE.BIN/
 *.swp
 # local test  files
 *.local.http
+# Guide videos/audio and local backups (large media, keep out of git)
+cashier-guides/
+_cleanup-backup-*/
+*.dump
+*.patch
