@@ -68,6 +68,18 @@ public sealed partial class SalesApiTests
         Assert.Equal(1, JsonSerializer.Deserialize<SaleDto>(body, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Lines[0].ReturnedQuantity);
     }
     [Fact]
+    public async Task Returns_are_numbered_per_branch_and_business_day()
+    {
+        var sale = await Post(); Role(AppRoles.BranchManager, _manager);
+        var first = (await (await ReturnSale(sale, ReturnRequest(sale))).Content.ReadFromJsonAsync<ReturnDto>())!;
+        var second = (await (await ReturnSale(sale, ReturnRequest(sale))).Content.ReadFromJsonAsync<ReturnDto>())!;
+        string code; await using (var db = NewDb()) code = (await db.Branches.SingleAsync(b => b.Id == sale.BranchId)).Code;
+        // Like sale numbers with R before the day's count, e.g. BR-001-20261208-R001.
+        string prefix = MarketApp.Application.Services.SaleReceiptNumber.Format(code,
+            MarketApp.Application.Services.SaleReceiptNumber.BusinessDay(first.CreatedAtUtc), 0)[..^4] + "R";
+        Assert.Equal((prefix + "001", prefix + "002"), (first.Number, second.Number));
+    }
+    [Fact]
     public async Task Return_limits_payload_reuse_and_multi_line_failure_leave_no_partial_changes()
     {
         var sale = await Post(); Role(AppRoles.BranchManager, _manager);
