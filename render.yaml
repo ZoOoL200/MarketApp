@@ -1,0 +1,60 @@
+# Render Blueprint for the TRIAL deployment (API + Web). Secrets are not stored here:
+# every `sync: false` value is typed once in the Render dashboard (see docs/deployment/render-trial.md).
+# Nothing here is Render-specific in the code: the same variables work on any host that runs the two Dockerfiles.
+services:
+  - type: web
+    name: marketapp-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: frankfurt
+    plan: starter            # always on: cashiers sync and send heartbeats; a sleeping API makes branches slow
+    healthCheckPath: /health/live
+    autoDeploy: false        # deploy by hand: a release with a migration needs the SQL script applied first
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__MarketDatabase
+        sync: false          # Supabase Session pooler string, SSL Mode=Require
+      - key: Jwt__Issuer
+        value: MarketApp.Api
+      - key: Jwt__Audience
+        value: MarketApp.Clients
+      - key: Jwt__SigningKeyBase64
+        sync: false          # 32 random bytes, Base64 (tools/New-DeploymentSecrets.ps1)
+      - key: AllowedHosts
+        sync: false          # the API host name only, e.g. marketapp-api.onrender.com (no *)
+      - key: ReverseProxy__UseRenderClientIp
+        value: "true"
+      - key: Cors__AllowedOrigins__0
+        sync: false          # the web origin, e.g. https://marketapp-web.onrender.com (no trailing slash)
+      - key: DataProtection__Provider
+        value: Database      # keys live in the database: Render's disk is wiped on every deploy
+      - key: DataProtection__CertificateBase64
+        sync: false
+      - key: DataProtection__CertificatePassword
+        sync: false
+      - key: PhotoStorage__Provider
+        value: S3
+      - key: PhotoStorage__BucketName
+        value: product-photos
+      - key: PhotoStorage__Region
+        value: eu-central-1
+      - key: PhotoStorage__ServiceUrl
+        sync: false          # https://<project-ref>.supabase.co/storage/v1/s3
+      - key: PhotoStorage__AccessKeyId
+        sync: false
+      - key: PhotoStorage__SecretAccessKey
+        sync: false
+
+  - type: web
+    name: marketapp-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile.Web
+    region: frankfurt
+    plan: free               # may sleep; sessions are in memory, so a restart signs users out. Raise to starter when it matters.
+    autoDeploy: false
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: MarketApi__BaseUrl
+        sync: false          # https://marketapp-api.onrender.com/ (HTTPS, trailing slash)
