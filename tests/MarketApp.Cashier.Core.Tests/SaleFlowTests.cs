@@ -21,6 +21,7 @@ public sealed class SaleFlowTests : IDisposable
     private static readonly DateTime Start = new(2026, 12, 7, 9, 0, 0, DateTimeKind.Utc);
     private DateTime now = Start;
     private readonly FakeApi api;
+    private readonly FakePrinter printer = new();
 
     public SaleFlowTests() => api = new FakeApi(() => now);
 
@@ -30,7 +31,7 @@ public sealed class SaleFlowTests : IDisposable
     {
         var context = new CashierContext(new DeviceStore(root), new CashierApiClient(new Uri("https://api.test/"), api), () => now,
             () => (long)(now - Start).TotalMilliseconds + 1_000_000);
-        var shell = new ShellViewModel(context, new FakePrinter());
+        var shell = new ShellViewModel(context, printer);
         shell.Lock.UserName = "manager"; shell.Lock.Password = "secret";
         await shell.Lock.SignInAsync();
         Assert.Null(shell.Lock.Error);
@@ -273,6 +274,30 @@ public sealed class SaleFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Confirming_a_return_prints_a_refund_slip_for_the_original_invoice()
+    {
+        var shell = await SignedInShell();
+        shell.Return.InvoiceNumber = FakeApi.SoldNumber;
+        await shell.Return.FindAsync();
+        Assert.Null(shell.Return.Error);
+        Assert.Single(shell.Return.Lines).IsSelected = true;
+        shell.Return.IsSound = true;
+        Assert.True(shell.Return.CanConfirm);
+
+        shell.Return.OpenConfirmCommand.Execute(null);
+        await Assert.IsType<ConfirmDialogViewModel>(shell.Dialog).ConfirmAsync();
+
+        var slip = Assert.Single(printer.Printed);
+        Assert.Equal((FakeApi.ReturnNumber, FakeApi.SoldNumber, 3000m, PaymentMethod.Cash), (slip.Number, slip.ReturnOf, slip.Total, slip.Method));
+        Assert.Equal(("شاحن USB مزدوج", 1m), (Assert.Single(slip.Lines).Name, slip.Lines[0].Quantity));
+        Assert.True(api.ReturnRestocked);
+        Assert.Null(shell.Dialog);
+        Assert.False(shell.ToastIsWarning);
+        Assert.Contains(FakeApi.ReturnNumber, shell.Toast);
+        Assert.False(shell.Return.HasCondition);              // the next return starts without a condition again
+    }
+
+    [Fact]
     public async Task Hold_parks_one_invoice_and_brings_it_back()
     {
         var shell = await SignedInShell();
@@ -287,9 +312,10 @@ public sealed class SaleFlowTests : IDisposable
 
     private sealed class FakePrinter : IReceiptPrinter
     {
+        public List<CashReceipt> Printed { get; } = [];
         public string PrinterName => "test";
         public bool IsReady => true;
-        public bool TryPrint(CashReceipt receipt, out string? error) { error = null; return true; }
+        public bool TryPrint(CashReceipt receipt, out string? error) { error = null; Printed.Add(receipt); return true; }
     }
 
     /// <summary>Just enough of the MarketApp API for the register.</summary>
@@ -299,7 +325,10 @@ public sealed class SaleFlowTests : IDisposable
         private static readonly Guid Branch = Guid.Parse("22222222-2222-2222-2222-222222222222");
         private static readonly Guid Store = Guid.Parse("33333333-3333-3333-3333-333333333333");
         private static readonly Guid User = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        public const string SoldNumber = "BH-20261207-0001", ReturnNumber = "BH-20261207-R001";
+        private static readonly Guid SoldLine = Guid.Parse("55555555-5555-5555-5555-555555555555");
         public bool Down { get; set; }
+        public bool? ReturnRestocked { get; private set; }
         public string? RegisterCode { get; set; }
         /// <summary>The server stops answering: the connect timeout fires as a cancellation.</summary>
         public bool Silent { get; set; }
@@ -325,11 +354,27 @@ public sealed class SaleFlowTests : IDisposable
                 _ when path.EndsWith("/registers/heartbeat") => new RegisterHeartbeatResultDto(clock(), 24, clock().AddHours(24)) { RegisterCode = RegisterCode },
                 _ when path.EndsWith("/sales/sync") => Sale(Record(SyncedSales, body).GetProperty("sale")),
                 _ when path.EndsWith("/sales") && request.Method == HttpMethod.Post => Sale(Record(PostedSales, body)),
+                _ when path.EndsWith("/returns") && request.Method == HttpMethod.Post => Return(body!.Value),
+                _ when path.EndsWith("/sales") => Page(Sold()),
                 _ when path.StartsWith("api/reports/my-day/") => new { day = "2026-12-07", salesCount = 3, salesSdg = 45000m, cashSdg = 20000m, bankakSdg = 25000m, returnsCount = 1, refundsSdg = 3000m },
                 "api/auth/logout" => new { },
                 _ => Page()
             };
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(result), Encoding.UTF8, "application/json") };
+        }
+
+        private static SaleDto Sold() =>
+            new(Guid.NewGuid(), SoldNumber, Guid.NewGuid(), Branch, Store, User, DateTime.UtcNow, DateTime.UtcNow, null, 3000m,
+                [new SaleLineDto(SoldLine, Charger, "شاحن USB مزدوج", "CH-USB-2P", 1, 3000m, 3000m)]) { PaymentMethod = PaymentMethod.Cash };
+
+        private ReturnDto Return(JsonElement body)
+        {
+            var line = body.GetProperty("lines")[0];
+            ReturnRestocked = line.GetProperty("restock").GetBoolean();
+            decimal qty = line.GetProperty("quantity").GetDecimal();
+            return new ReturnDto(Guid.NewGuid(), ReturnNumber, body.GetProperty("clientReturnId").GetGuid(), Guid.NewGuid(), User, clock(),
+                body.GetProperty("reason").GetString()!, qty * 3000m, [new ReturnLineDto(SoldLine, qty, ReturnRestocked.Value, qty * 3000m)])
+            { RefundMethod = (PaymentMethod)body.GetProperty("refundMethod").GetInt32() };
         }
 
         private static JsonElement Record(List<JsonElement> list, JsonElement? body) { list.Add(body!.Value); return body.Value; }
