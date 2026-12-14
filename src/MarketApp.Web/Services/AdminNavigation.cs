@@ -25,6 +25,8 @@ public static class AdminNavigation
     private static Link Rate => new("exchange-rates", "سعر الصرف", "currency_exchange", "الصرف");
     private static Link Users => new("users", "المستخدمون", "group");
     private static Link Audit => new("audit", "سجل التدقيق", "policy", "السجل");
+    // Full notifications centre; the top-bar bell only opens a short dropdown (Ahmed, 2026-12-14).
+    private static Link Notifications => new("notifications", "مركز الإشعارات", "notifications", "الإشعارات");
     // Reports catalog (approved 2026-12-11).
     private static Link ReportsHub => new("reports", "كل التقارير", "monitoring", "التقارير");
     private static Link OwnerNet => new("reports/owner-net", "صافي ربح المالك", "account_balance");
@@ -41,14 +43,14 @@ public static class AdminNavigation
         bool Allowed(Link l) => l.Url.Length == 0 || allowed.Contains(l.Url);
 
         var sections = persona.Sections
-            .Select(s => new Section(s.Label, s.Items.Where(Allowed).ToArray()))
+            .Select((s, i) => new Section(s.Label, (i == 0 ? s.Items.Append(Notifications) : s.Items).Where(Allowed).ToArray()))
             .Where(s => s.Items.Count > 0)
             .ToList();
 
         // Nothing that works today is hidden: pages without a designed screen yet stay reachable.
         var shown = sections.SelectMany(s => s.Items).Select(i => i.Url).ToHashSet(StringComparer.Ordinal);
         var rest = PortalNavigation.For(user)
-            .Where(i => !shown.Contains(i.Url) && i.Url is not ("account" or "notifications"))
+            .Where(i => !shown.Contains(i.Url) && i.Url is not "account")
             .Select(i => new Link(i.Url, i.Label, IconFor(i.Url)))
             .ToArray();
         if (rest.Length > 0) sections.Add(new Section("أقسام أخرى", rest));
@@ -97,7 +99,8 @@ public static class AdminNavigation
     }
 
     public static IReadOnlyList<Link> Bottom(Persona persona) =>
-        persona.Sections.SelectMany(s => s.Items).Take(3).ToArray();
+        // The bell already sits in the top bar on phones, so the centre does not take a bottom slot.
+        persona.Sections.SelectMany(s => s.Items).Where(i => i.Url != "notifications").Take(3).ToArray();
 
     public static string Initial(string? name)
     {

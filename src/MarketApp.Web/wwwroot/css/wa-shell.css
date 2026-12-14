@@ -168,6 +168,77 @@ html[data-theme="dark"] .wa-avatar-lg { background: var(--wa-brand-selected); co
     font-variant-numeric: tabular-nums;
 }
 
+/* Notification dropdown (bell). The full centre stays at /notifications. */
+.wa-notify { position: relative; display: inline-flex; }
+.wa-notify .notification-bell[aria-expanded="true"] { background: var(--wa-bg); }
+.wa-notify-scrim { position: fixed; inset: 0; z-index: 1; background: transparent; }
+.wa-notify-panel {
+    position: absolute; z-index: 2;
+    top: calc(100% + 8px); inset-inline-end: 0;
+    width: 380px; max-height: min(560px, calc(100vh - 80px));
+    display: flex; flex-direction: column;
+    background: var(--wa-surface); color: var(--wa-text);
+    border: 1px solid var(--wa-border); border-radius: var(--wa-radius);
+    box-shadow: var(--wa-shadow-pop);
+    overflow: hidden;
+}
+.wa-notify-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 14px; border-bottom: 1px solid var(--wa-divider);
+}
+.wa-notify-head strong { font-family: var(--wa-font-heading); font-size: 15px; }
+.wa-notify-pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--wa-err-bg); color: var(--wa-err); font-weight: 600; }
+.wa-notify-action {
+    margin-inline-start: auto;
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 32px; padding: 0 8px;
+    border: 0; border-radius: var(--wa-radius-sm);
+    background: transparent; color: var(--wa-brand-fg);
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.wa-notify-action .wa-icon { font-size: 18px; }
+.wa-notify-action:hover:not(:disabled) { background: var(--wa-brand-tint); }
+.wa-notify-action:disabled { color: var(--wa-disabled); cursor: default; }
+.wa-notify-body { overflow-y: auto; flex: 1; }
+.wa-notify-list { list-style: none; margin: 0; padding: 4px 0; }
+.wa-notify-item {
+    width: 100%;
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 10px 14px;
+    border: 0; background: transparent; color: inherit;
+    font: inherit; text-align: start; cursor: pointer;
+}
+.wa-notify-item:hover:not(:disabled) { background: var(--wa-row-hover); }
+.wa-notify-item.is-unread { background: var(--wa-brand-tint); }
+.wa-notify-item.is-unread:hover:not(:disabled) { background: var(--wa-brand-selected); }
+.wa-notify-item:focus-visible, .wa-notify-action:focus-visible, .wa-notify-foot a:focus-visible { outline: 2px solid var(--wa-focus); outline-offset: -2px; }
+.wa-notify-mark {
+    flex: none; width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--wa-info-bg); color: var(--wa-info); font-weight: 700; font-size: 13px;
+}
+.wa-notify-mark.is-important { background: var(--wa-warn-bg); color: var(--wa-warn); }
+.wa-notify-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wa-notify-title { font-size: 14px; line-height: 1.5; color: var(--wa-text); overflow-wrap: anywhere; }
+.wa-notify-item.is-unread .wa-notify-title { font-weight: 700; }
+.wa-notify-meta { font-size: 12px; color: var(--wa-text-3); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wa-notify-tag { color: var(--wa-warn); font-weight: 600; }
+.wa-notify-dot { flex: none; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--wa-brand-fg); }
+.wa-notify-state { margin: 0; padding: 28px 16px; text-align: center; color: var(--wa-text-3); font-size: 14px; }
+.wa-notify-state .wa-icon { font-size: 32px; display: block; margin: 0 auto 6px; }
+.wa-notify-state p { margin: 0; }
+.wa-notify-state.is-error { padding: 10px 14px; color: var(--wa-err); background: var(--wa-err-bg); text-align: start; }
+.wa-notify-foot { border-top: 1px solid var(--wa-divider); }
+.wa-notify-foot a {
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    height: 44px; color: var(--wa-brand-fg); font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.wa-notify-foot a:hover { background: var(--wa-row-hover); text-decoration: none; }
+.wa-notify-foot .wa-icon { font-size: 18px; }
+@media (max-width: 639px) {
+    .wa-notify-panel { position: fixed; top: 64px; inset-inline: 8px; width: auto; max-height: calc(100vh - 160px); }
+}
+
 .wa-scrim.workspace-backdrop:not([hidden]) { display: block; position: fixed; inset: 0; background: var(--wa-scrim); border: 0; z-index: 39; }
 .wa-scrim[hidden] { display: none; }
 

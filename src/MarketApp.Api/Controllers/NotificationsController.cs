@@ -54,6 +54,15 @@ public sealed class NotificationsController(AppDbContext db):ControllerBase
  }
  [HttpGet("counts")]
  public async Task<IActionResult> Counts(CancellationToken ct)=>Ok(new NotificationCounts(await Inbox().CountAsync(n=>n.ReadAtUtc==null&&n.ArchivedAtUtc==null,ct),await Inbox().CountAsync(n=>n.Severity!="Information"&&n.AcknowledgedAtUtc==null,ct)));
+ // Marks every unread card in the caller's inbox as read. Important cards still need their own acknowledgement.
+ [HttpPost("read-all")]
+ public async Task<IActionResult> ReadAll(CancellationToken ct){
+  var now=DateTime.UtcNow;
+  var rows=await Inbox().Where(n=>n.ReadAtUtc==null&&n.ArchivedAtUtc==null).ToListAsync(ct);
+  foreach(var n in rows)n.ReadAtUtc=now;
+  if(rows.Count>0)await db.SaveChangesAsync(ct);
+  return Ok(new NotificationReadAllResult(rows.Count));
+ }
  [HttpPost("{id:guid}/{operation}")]
  public async Task<IActionResult> Change(Guid id,string operation,CancellationToken ct){
   if(operation is not("read" or "acknowledge" or "archive" or "restore"))return BadRequest();

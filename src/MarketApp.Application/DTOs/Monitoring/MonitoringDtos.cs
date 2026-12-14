@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 namespace MarketApp.Application.DTOs.Monitoring;
 public sealed record NotificationDto(Guid Id,Guid AuditEventId,string Title,string Severity,string Link,DateTime CreatedAtUtc,DateTime? ReadAtUtc,DateTime? AcknowledgedAtUtc,DateTime? ArchivedAtUtc);
 public sealed record NotificationCounts(int Unread,int Unacknowledged);
+public sealed record NotificationReadAllResult(int Marked);
 public sealed record AuditDto(Guid Id,DateTime OccurredAtUtc,Guid? ActorId,string ActorName,string EntityType,string EntityId,Guid? BranchId,string Action,string Severity,string ChangesJson,string CorrelationId);
 public sealed record AuditReviewDto(Guid Id,Guid ReviewerId,DateTime CreatedAtUtc,string Status,string Note);
 public sealed record DeliveryHealth(int Pending,int Retrying,DateTime? OldestPendingAtUtc);

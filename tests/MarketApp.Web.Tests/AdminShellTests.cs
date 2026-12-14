@@ -62,7 +62,7 @@ public sealed partial class PortalWebTests
         var links = persona.Sections.SelectMany(s => s.Items).Select(i => i.Url).ToArray();
         Assert.All(links.Where(u => u.Length > 0), u => Assert.Contains(u, allowed));
         Assert.Equal(links.Length, links.Distinct().Count());
-        Assert.All(allowed.Where(u => u is not ("account" or "notifications")), u => Assert.Contains(u, links));
+        Assert.All(allowed.Where(u => u is not "account"), u => Assert.Contains(u, links));
     }
 
     [Theory]

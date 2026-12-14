@@ -55,5 +55,6 @@ public abstract class PortalPageBase:ComponentBase,IDisposable
     }
     protected static string Amount(decimal? n)=>n?.ToString("N2")??"غير متاح";
     protected static string Date(DateTime d)=>DateTime.SpecifyKind(d,DateTimeKind.Utc).ToString("yyyy-MM-dd HH:mm")+" UTC";
-    public void Dispose(){Lifetime.Cancel();Lifetime.Dispose();GC.SuppressFinalize(this);}
+    protected virtual void OnDisposing(){}
+    public void Dispose(){OnDisposing();Lifetime.Cancel();Lifetime.Dispose();GC.SuppressFinalize(this);}
 }
