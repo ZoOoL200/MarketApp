@@ -24,6 +24,7 @@ public static class AdminNavigation
     private static Link Suppliers => new("supplier-accounts", "الموردون", "handshake");
     private static Link Rate => new("exchange-rates", "سعر الصرف", "currency_exchange", "الصرف");
     private static Link Users => new("users", "المستخدمون", "group");
+    private static Link PasswordCodes => new("password-codes", "رموز كلمة المرور", "key", "الرموز");
     private static Link Audit => new("audit", "سجل التدقيق", "policy", "السجل");
     // Full notifications centre; the top-bar bell only opens a short dropdown (Ahmed, 2026-12-14).
     private static Link Notifications => new("notifications", "مركز الإشعارات", "notifications", "الإشعارات");
@@ -65,7 +66,7 @@ public static class AdminNavigation
                 new("المخزون", [Products, Stock, Transfers]),
                 new("المشتريات", [PurchaseInvoices, Suppliers]),
                 new("التقارير", [ReportsHub, OwnerNet, BranchPerformance, SalesAnalysis]),
-                new("الإعدادات والرقابة", [Rate, Users, Audit])]);
+                new("الإعدادات والرقابة", [Rate, Users, PasswordCodes, Audit])]);
         if (user.IsInRole(AppRoles.BranchManager))
             return new("manager", "مدير الفرع", [
                 new("فرعي", [Dash, new("my-requests", "طلباتي", "assignment", "طلباتي"), new("branch-stock", "مخزون الفرع", "inventory_2", "المخزون"), new("sales", "فواتير الفرع", "receipt_long", "الفواتير")]),
@@ -151,6 +152,7 @@ public static class AdminNavigation
         "branches" => "storefront",
         "inventory-locations" => "warehouse",
         "users" => "group",
+        "password-codes" => "key",
         "notifications" => "notifications",
         "audit" => "policy",
         "manager-ledger" => "account_balance_wallet",

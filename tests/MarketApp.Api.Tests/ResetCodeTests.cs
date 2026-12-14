@@ -70,4 +70,43 @@ public sealed partial class SalesApiTests
         Role(AppRoles.FinanceManager, _owner);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsync($"/api/users/{_seller}/reset-code", null)).StatusCode);
     }
+
+    [Fact]
+    public async Task Owner_issues_codes_for_staff_only_and_lists_only_staff()
+    {
+        await CreateTestAdministratorAsync();
+        await LoginAsTestAdministratorAsync();
+        // An owner who is not a system admin (the real setup: Ahmed administers, the owner owns).
+        var created = await _client.PostAsJsonAsync("/api/admin/stakeholders", StakeholderRequest());
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var ownerId = (await created.Content.ReadFromJsonAsync<UserDetailsDto>())!.Id;
+        var login = await _client.PostAsJsonAsync("/api/auth/login", new { userName = "createdowner", password = "OwnerTest123!" });
+        Assert.True(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync());
+        var auth = (await login.Content.ReadFromJsonAsync<AuthResponseDto>())!;
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+
+        // Staff can get a code; the owner never for self, another owner or the admin.
+        var ok = await _client.PostAsync($"/api/users/{_seller}/reset-code", null);
+        Assert.True(ok.IsSuccessStatusCode, await ok.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsync($"/api/users/{ownerId}/reset-code", null)).StatusCode);
+        Guid adminId;
+        await using (var db = NewDb()) adminId = (await db.Users.SingleAsync(u => u.UserName == "testadmin")).Id;
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsync($"/api/users/{adminId}/reset-code", null)).StatusCode);
+
+        // The list shows staff only: no owner, no admin, no self.
+        var list = await _client.GetAsync("/api/reset-code-targets?PageNumber=1&PageSize=50");
+        Assert.True(list.IsSuccessStatusCode, await list.Content.ReadAsStringAsync());
+        var page = (await list.Content.ReadFromJsonAsync<MarketApp.Application.Common.PagedResult<ResetTargetDto>>())!;
+        Assert.Contains(page.Items, t => t.Id == _seller);
+        Assert.DoesNotContain(page.Items, t => t.Id == ownerId || t.Id == adminId);
+        Assert.All(page.Items, t => Assert.DoesNotContain(AppRoles.Stakeholder, t.Roles));
+
+        // The system admin sees everyone but themselves, and can reset the owner.
+        await LoginAsTestAdministratorAsync();
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/users/{ownerId}/reset-code", null)).StatusCode);
+        var all = (await (await _client.GetAsync("/api/reset-code-targets?PageNumber=1&PageSize=50")).Content
+            .ReadFromJsonAsync<MarketApp.Application.Common.PagedResult<ResetTargetDto>>())!;
+        Assert.Contains(all.Items, t => t.Id == ownerId);
+        Assert.DoesNotContain(all.Items, t => t.Id == adminId);
+    }
 }

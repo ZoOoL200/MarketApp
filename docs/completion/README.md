@@ -58,7 +58,7 @@ dotnet run --project src/MarketApp.Web --launch-profile https
 
 Use the actual HTTPS addresses printed by your launch profiles if they differ. Trust the local development certificate with `dotnet dev-certs https --trust` if needed.
 
-There is no e-mail in the system (Ahmed 2026-12-14). A forgotten password is replaced by a one-time code: the system admin issues it from the Users screen (`POST /api/users/{id}/reset-code`, valid one hour, stored only as a hash, five wrong attempts burn it) and passes it on outside the app. The user opens «نسيت كلمة المرور؟» on the login page and sets a new password; all their sessions end.
+There is no e-mail in the system (Ahmed 2026-12-14). A forgotten password is replaced by a one-time code: the system admin issues it from the Users screen (`POST /api/users/{id}/reset-code` by the system admin (anyone) or the owner (staff only), valid one hour, stored only as a hash, five wrong attempts burn it) and passes it on outside the app. The user opens «نسيت كلمة المرور؟» on the login page and sets a new password; all their sessions end.
 
 Users with only Stakeholder can review purchasing/transfers but cannot perform those operational actions. Use SystemAdmin to assign PurchasingManager/WarehouseOperator to a stakeholder when that same person also performs those jobs. Existing users are not silently promoted. A receiving manager also needs a destination branch assignment.
 

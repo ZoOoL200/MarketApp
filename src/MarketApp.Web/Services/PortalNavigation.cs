@@ -45,6 +45,7 @@ new("accounting","تكلفة المخزون","استكمال التكاليف ا
 new("branches","الفروع","إدارة فروع المؤسسة","Stakeholder,SystemAdmin"),
 new("inventory-locations","المخازن ومواقع التخزين","إدارة المخازن ومواقع الفروع","Stakeholder,WarehouseOperator,BranchManager"),
 new("users","المستخدمون","الحسابات والصلاحيات والفروع","SystemAdmin"),
+new("password-codes","رموز كلمة المرور","إصدار رمز لمن نسي كلمة مروره","Stakeholder"),
 new("notifications","الإشعارات","التنبيهات والمتابعة","SystemAdmin,Stakeholder,PurchasingManager,WarehouseOperator,BranchManager,FinanceManager,SystemAuditor"),
 new("audit","سجل التدقيق","تاريخ العمليات ومراجعتها","SystemAuditor"),
 new("manager-ledger","مستحقات المدير","اعتماد الثلث وتوثيق الصرف والرصيد المتبقي","FinanceManager,BranchManager"),
