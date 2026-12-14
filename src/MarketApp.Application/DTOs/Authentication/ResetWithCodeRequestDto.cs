@@ -21,3 +21,6 @@ public class ResetWithCodeRequestDto
 }
 
 public sealed record ResetCodeDto(string Code, DateTime ExpiresAtUtc, string UserName, string FullName);
+
+// One account the caller may issue a reset code for (owner: staff only; system admin: everyone but self).
+public sealed record ResetTargetDto(Guid Id, string FullName, string UserName, string[] Roles, bool IsActive);

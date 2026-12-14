@@ -16,7 +16,9 @@ public sealed class OwnerObserverMiddleware(RequestDelegate next)
                 .GetMetadata<ControllerActionDescriptor>()?.ControllerTypeInfo.AsType();
             var method = context.Request.Method;
             var readRequest = HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
-            var personalRequest = controller == typeof(AuthController) || controller == typeof(NotificationsController);
+            var personalRequest = controller == typeof(AuthController) || controller == typeof(NotificationsController)
+                // The owner hands out password reset codes to staff (Ahmed 2026-12-14); the service limits the targets.
+                || controller == typeof(PasswordResetCodesController);
             if (!personalRequest && context.Request.Path.StartsWithSegments("/api"))
             {
                 // SystemAdmin is granted to the owner separately (Ahmed 2026-12-08) and lets the owner manage users.

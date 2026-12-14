@@ -1,0 +1,90 @@
+@page "/password-codes"
+@rendermode @(new InteractiveServerRenderMode(prerender:false))
+@inherits PortalPageBase
+@attribute [Authorize(Roles="Stakeholder")]
+@using MarketApp.Application.Common
+@using MarketApp.Application.DTOs.Authentication
+<PageTitle>رموز كلمة المرور | ود الاستاذ</PageTitle>
+<div class="wa-stack">
+    <div class="wa-page-head">
+        <div>
+            <h1>رموز كلمة المرور</h1>
+            <p>إذا نسي موظف كلمة مروره، أصدر له رمزاً وأرسله له بنفسك (واتساب أو مباشرة). يكتب الرمز في «نسيت كلمة المرور؟» ويختار كلمة جديدة. الرمز يصلح مرة واحدة وساعة واحدة.</p>
+        </div>
+    </div>
+    <PortalMessages Error="@Error" Success="@Success" Busy="@Busy"/>
+    <form class="wa-sales-filters" role="search" @onsubmit="SubmitSearch" @onsubmit:preventDefault>
+        <label class="wa-search wa-grow">
+            <span class="wa-icon" aria-hidden="true">search</span>
+            <span class="wa-sr">الاسم أو اسم المستخدم</span>
+            <input class="wa-input" type="search" placeholder="الاسم أو اسم المستخدم…" @bind="query" maxlength="200" />
+        </label>
+        <button type="submit" class="wa-btn wa-btn-secondary" disabled="@Busy">بحث</button>
+    </form>
+    @if (data is null)
+    {
+        <div class="wa-card"><div class="wa-card-body wa-muted">@(Busy ? "جارٍ التحميل…" : "تعذّر تحميل الحسابات.")</div></div>
+    }
+    else if (data.Items.Count == 0)
+    {
+        <div class="wa-card"><div class="wa-empty"><span class="wa-icon" aria-hidden="true">group</span><p>لا حسابات تطابق البحث.</p></div></div>
+    }
+    else
+    {
+        <section class="wa-card" aria-label="حسابات الموظفين">
+            @foreach (var u in data.Items)
+            {
+                <div class="wa-row">
+                    <span class="wa-strong"><bdi>@u.FullName</bdi> <span class="wa-muted"><bdi dir="ltr" class="wa-code">@u.UserName</bdi></span></span>
+                    <span>
+                        <ConfirmButton Class="wa-btn wa-btn-secondary wa-btn-sm" Disabled="@Busy" Title="@($"رمز استعادة كلمة المرور لـ {u.FullName}؟")"
+                                       Message="يظهر الرمز لك مرة واحدة فقط ويصلح ساعة واحدة. أرسله له بنفسك. كلمة مروره الحالية تبقى تعمل حتى يستخدم الرمز."
+                                       AcceptLabel="إصدار الرمز" OnConfirmed="() => Issue(u)">رمز استعادة</ConfirmButton>
+                    </span>
+                </div>
+            }
+        </section>
+        @if (data.TotalCount > 25)
+        {
+            <PortalPager Page="@pageNo" Total="@data.TotalCount" Busy="@Busy" Changed="ChangePage" />
+        }
+    }
+</div>
+@if (issued is { } shown)
+{
+    <dialog class="ux-dialog wa-dialog" aria-labelledby="code-title">
+        <div class="wa-dialog-body wa-stack">
+            <h2 id="code-title" tabindex="-1">رمز استعادة كلمة المرور لـ @shown.FullName</h2>
+            <p>أرسل الرمز له بنفسك. لا يظهر مرة أخرى ويصلح حتى @WaFormat.When(shown.ExpiresAtUtc).</p>
+            <div class="wa-secret"><bdi dir="ltr">@shown.Code</bdi></div>
+            <p class="wa-muted wa-note">اسم المستخدم: <bdi dir="ltr" class="wa-code">@shown.UserName</bdi></p>
+        </div>
+        <div class="wa-dialog-actions">
+            <button type="button" class="wa-btn wa-btn-primary" data-close-dialog @onclick="() => issued = null">أرسلت الرمز</button>
+        </div>
+    </dialog>
+}
+@code {
+    PagedResult<ResetTargetDto>? data;
+    ResetCodeDto? issued;
+    string query = "", search = "";
+    int pageNo = 1;
+
+    protected override Task LoadAsync() => Read();
+    async Task Read(int? requested = null)
+    {
+        var number = requested ?? pageNo;
+        data = await Api.GetAsync<PagedResult<ResetTargetDto>>(SessionKey,
+            $"api/reset-code-targets?PageNumber={number}&PageSize=25&Search={Uri.EscapeDataString(search)}", Lifetime.Token);
+        pageNo = number;
+    }
+    Task SubmitSearch() => RunAsync(async () => { search = query.Trim(); await Read(1); });
+    Task ChangePage(int number) => RunAsync(() => Read(number));
+    Task Issue(ResetTargetDto user) => RunAsync(async () =>
+    {
+        var result = await Api.PostAsync<ResetCodeDto>(SessionKey, $"api/users/{user.Id}/reset-code", null, Lifetime.Token);
+        if (result is null || string.IsNullOrEmpty(result.Code)) { Error = "لم يصل الرمز. أعد المحاولة."; return; }
+        issued = result;
+        Success = $"صدر رمز استعادة لـ {user.FullName}.";
+    });
+}

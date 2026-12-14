@@ -37,12 +37,21 @@ public class PasswordRecoveryService : IPasswordRecoveryService
     public async Task<ResetCodeDto> IssueCodeAsync(Guid userId, Guid actorId, CancellationToken cancellationToken = default)
     {
         var actor = await _userManager.FindByIdAsync(actorId.ToString());
-        if (actor is null || !actor.IsActive || !await _userManager.IsInRoleAsync(actor, AppRoles.SystemAdmin))
-            throw new RequestException(403, "An active SystemAdmin account is required.");
+        var isAdmin = actor is not null && actor.IsActive && await _userManager.IsInRoleAsync(actor, AppRoles.SystemAdmin);
+        var isOwner = actor is not null && actor.IsActive && await _userManager.IsInRoleAsync(actor, AppRoles.Stakeholder);
+        if (!isAdmin && !isOwner)
+            throw new RequestException(403, "An active owner or SystemAdmin account is required.");
         if (userId == actorId)
-            throw new RequestException(400, "لا تصدر رمزاً لحسابك. اطلبه من مدير نظام آخر.");
+            throw new RequestException(400, "لا تصدر رمزاً لحسابك. اطلبه من مدير النظام.");
         var user = await _userManager.FindByIdAsync(userId.ToString())
             ?? throw new RequestException(404, "User not found.");
+        // The system admin may issue for anyone; the owner only for staff (never for owners or admins).
+        if (!isAdmin)
+        {
+            var targetRoles = await _userManager.GetRolesAsync(user);
+            if (targetRoles.Count == 0 || !targetRoles.All(StaffRoles.Contains))
+                throw new RequestException(403, "يستطيع المالك إصدار رمز للموظفين فقط.");
+        }
         if (!user.IsActive) throw new RequestException(409, "فعّل الحساب أولاً.");
 
         var chars = new char[8];
@@ -61,6 +70,45 @@ public class PasswordRecoveryService : IPasswordRecoveryService
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new ResetCodeDto(code, expires, user.UserName!, user.FullName);
+    }
+
+    private static readonly HashSet<string> StaffRoles =
+    [
+        AppRoles.FinanceManager, AppRoles.SystemAuditor, AppRoles.PurchasingManager,
+        AppRoles.WarehouseOperator, AppRoles.BranchManager, AppRoles.Seller
+    ];
+
+    public async Task<MarketApp.Application.Common.PagedResult<ResetTargetDto>> TargetsAsync(
+        Guid actorId, MarketApp.Application.DTOs.Sales.PageQuery page, CancellationToken cancellationToken = default)
+    {
+        if (page.PageNumber < 1 || page.PageNumber > 1000000 || page.PageSize < 1 || page.PageSize > 100)
+            throw new RequestException(400, "Invalid page.");
+        var actor = await _userManager.FindByIdAsync(actorId.ToString());
+        var isAdmin = actor is not null && actor.IsActive && await _userManager.IsInRoleAsync(actor, AppRoles.SystemAdmin);
+        var isOwner = actor is not null && actor.IsActive && await _userManager.IsInRoleAsync(actor, AppRoles.Stakeholder);
+        if (!isAdmin && !isOwner) throw new RequestException(403, "An active owner or SystemAdmin account is required.");
+
+        var users = _context.Users.AsNoTracking().Where(u => u.Id != actorId && u.IsActive);
+        if (!isAdmin)
+        {
+            var staff = StaffRoles.ToArray();
+            users = users.Where(u =>
+                _context.UserRoles.Any(m => m.UserId == u.Id)
+                && !_context.UserRoles.Any(m => m.UserId == u.Id
+                    && !_context.Roles.Any(r => r.Id == m.RoleId && staff.Contains(r.Name!))));
+        }
+        var term = page.Search?.Trim();
+        if (!string.IsNullOrEmpty(term)) users = users.Where(u => u.FullName.Contains(term) || u.UserName!.Contains(term));
+        var count = await users.CountAsync(cancellationToken);
+        var rows = await users.OrderBy(u => u.FullName).ThenBy(u => u.Id)
+            .Skip((page.PageNumber - 1) * page.PageSize).Take(page.PageSize)
+            .Select(u => new { u.Id, u.FullName, u.UserName, u.IsActive }).ToListAsync(cancellationToken);
+        var ids = rows.Select(r => r.Id).ToArray();
+        var roles = await (from m in _context.UserRoles join r in _context.Roles on m.RoleId equals r.Id
+                           where ids.Contains(m.UserId) select new { m.UserId, r.Name }).ToListAsync(cancellationToken);
+        return new(rows.Select(r => new ResetTargetDto(r.Id, r.FullName, r.UserName!,
+            roles.Where(x => x.UserId == r.Id).Select(x => x.Name!).Order().ToArray(), r.IsActive)).ToList(),
+            count, page.PageNumber, page.PageSize);
     }
 
     public async Task<bool> ResetWithCodeAsync(ResetWithCodeRequestDto request, CancellationToken cancellationToken = default)
