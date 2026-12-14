@@ -10,7 +10,7 @@
       <TextBlock Text="معاينة الملصق" Style="{StaticResource ScreenTitle}"/>
       <TextBlock x:Name="Printer" Style="{StaticResource Muted}" Margin="0,6,0,16" TextWrapping="Wrap" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
       <Border Background="White" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-        <Image x:Name="Sample" Height="174" Stretch="Uniform" FlowDirection="LeftToRight" AutomationProperties.Name="الشعار والباركود ورمز المنتج"/>
+        <Image x:Name="Sample" Stretch="None" UseLayoutRounding="True" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="NearestNeighbor" FlowDirection="LeftToRight" AutomationProperties.Name="الشعار والباركود ورمز المنتج"/>
       </Border>
       <DockPanel Margin="0,20,0,8">
         <TextBlock Text="عدد النسخ" Style="{StaticResource Label}" VerticalAlignment="Center"/>
