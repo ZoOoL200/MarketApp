@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:MarketApp.Cashier.Core.ViewModels;assembly=MarketApp.Cashier.Core"
         xmlns:s="clr-namespace:MarketApp.Cashier.Core.Session;assembly=MarketApp.Cashier.Core"
-        Title="ود الاستاذ — الكاشير" Width="1366" Height="768" MinWidth="1100" MinHeight="680"
+        Title="ود الاستاذ — الكاشير" Width="1366" Height="768" MinWidth="900" MinHeight="560"
         WindowState="Maximized" WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft" WindowStyle="None"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="{StaticResource Body}" FontSize="15" UseLayoutRounding="True" SnapsToDevicePixels="True"

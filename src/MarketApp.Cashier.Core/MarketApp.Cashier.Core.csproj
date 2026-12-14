@@ -9,6 +9,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MarketApp.Cashier.Core.Tests" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <!-- Product photos are WebP on the server; SkiaSharp turns them into PNG for WPF (same version as Infrastructure). -->
+    <PackageReference Include="SkiaSharp" Version="4.153.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.153.1" />
     <ProjectReference Include="../MarketApp.Application/MarketApp.Application.csproj" />
   </ItemGroup>
 </Project>

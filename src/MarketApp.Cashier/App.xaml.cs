@@ -31,6 +31,7 @@ public partial class App : System.Windows.Application
         context = new CashierContext(device, new CashierApiClient(server));
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
         var shell = new ShellViewModel(context, new ReceiptPrinter(), version);
+        Converters.ProductPhoto.Resolve = shell.PhotoPath;
         var window = new MainWindow(shell);
         MainWindow = window;
         window.Show();

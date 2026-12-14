@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,6 +21,42 @@ public partial class SaleView : UserControl, IHasMainInput
         SearchBox.TextChanged += (_, _) => UpdatePopup();
         SearchBox.LostKeyboardFocus += (_, _) => Dispatcher.BeginInvoke(UpdatePopup);
         SearchBox.GotKeyboardFocus += (_, _) => UpdatePopup();
+        // Seen before the boxes' own handlers (which drop letters), so the whole scanned code is kept.
+        LinesScroll.AddHandler(PreviewTextInputEvent, new TextCompositionEventHandler(TrackBurst), true);
+    }
+
+    // ---- Barcode scanner while a quantity or price box has focus ----
+    // A scanner types the whole code in a few milliseconds and ends with Enter; a person types far slower.
+    private static readonly TimeSpan ScanGap = TimeSpan.FromMilliseconds(50);
+    private const int MinScanLength = 4;
+    private readonly StringBuilder burst = new();
+    private long lastKey;
+    private string beforeBurst = "";
+
+    private void TrackBurst(object sender, TextCompositionEventArgs e)
+    {
+        if (e.OriginalSource is not TextBox box || string.IsNullOrEmpty(e.Text)) return;
+        long now = Stopwatch.GetTimestamp();
+        if (burst.Length > 0 && Stopwatch.GetElapsedTime(lastKey, now) > ScanGap) burst.Clear();
+        if (burst.Length == 0) beforeBurst = box.Text;   // the value the box had before the scan started
+        burst.Append(e.Text);
+        lastKey = now;
+    }
+
+    /// <summary>Enter right after a fast burst: it was a scan, not a quantity or price. Restore the box and add the product.</summary>
+    private bool TryTakeScan(TextBox box)
+    {
+        bool scan = burst.Length >= MinScanLength && Stopwatch.GetElapsedTime(lastKey) <= ScanGap * 4;
+        string code = burst.ToString();
+        burst.Clear();
+        if (!scan || vm is null) return false;
+        box.Text = beforeBurst;
+        box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        vm.RefreshSummary();
+        int lines = vm.Lines.Count;
+        vm.AddScanned(code);
+        if (vm.Lines.Count == lines) FocusMain();   // a new line focuses its own price box (OnLineAdded)
+        return true;
     }
 
     private void Attach(SaleViewModel? next)
@@ -36,8 +74,19 @@ public partial class SaleView : UserControl, IHasMainInput
         SearchBox.SelectAll();
     }
 
-    private void UpdatePopup() =>
-        ResultsPopup.IsOpen = vm is not null && SearchBox.IsKeyboardFocused && vm.Query.Trim().Length > 0;
+    private void UpdatePopup()
+    {
+        bool open = vm is not null && SearchBox.IsKeyboardFocused && vm.Query.Trim().Length > 0;
+        if (open)
+        {
+            // A popup is its own window: on a small screen give it the same scale as the main window (MainWindow.FitToScreen).
+            double scale = MainWindow.UiScale;
+            ResultsPopup.Width = SearchBox.ActualWidth * scale;
+            if (ResultsPopup.Child is FrameworkElement child)
+                child.LayoutTransform = scale < 0.995 ? new ScaleTransform(scale, scale) : Transform.Identity;
+        }
+        ResultsPopup.IsOpen = open;
+    }
 
     private void SearchKeyDown(object sender, KeyEventArgs e)
     {
@@ -91,6 +140,7 @@ public partial class SaleView : UserControl, IHasMainInput
     private void QuantityKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter || sender is not TextBox box || box.DataContext is not SaleLineViewModel line) { LineBoxKeyDown(sender, e); return; }
+        if (TryTakeScan(box)) { e.Handled = true; return; }
         box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
         vm?.RefreshSummary();
         if (FindPriceBox(line) is { } price) { price.Focus(); price.SelectAll(); } else FocusMain();
@@ -101,6 +151,7 @@ public partial class SaleView : UserControl, IHasMainInput
     private void LineBoxKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key is not (Key.Enter or Key.Escape)) return;
+        if (e.Key == Key.Enter && sender is TextBox scanned && TryTakeScan(scanned)) { e.Handled = true; return; }
         if (sender is TextBox box) box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
         vm?.RefreshSummary();
         FocusMain();

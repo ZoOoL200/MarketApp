@@ -39,6 +39,7 @@ public sealed class CashierContext : IDisposable
         Numbers = new OfflineNumbers(DataFolder);
         Window = new SellingWindow(Path.Combine(DataFolder, "heartbeat.json"), UtcNow, tickNow);
         RegisterId = device.RegisterId();
+        Photos = new PhotoCache(DataFolder, (p, ct) => Api.PhotoAsync(p.Id, p.PhotoId!.Value, ct));
     }
 
     public CashierApiClient Api { get; }
@@ -47,6 +48,8 @@ public sealed class CashierContext : IDisposable
     public SaleOutbox Outbox { get; }
     public OfflineNumbers Numbers { get; }
     public SellingWindow Window { get; }
+    /// <summary>Product photos saved on this PC (downloaded in the background after each catalog refresh).</summary>
+    public PhotoCache Photos { get; }
     public Guid RegisterId { get; }
     public string RegisterName { get; set; } = Environment.MachineName;
     public SignedInUser? User { get; private set; }
@@ -99,6 +102,8 @@ public sealed class CashierContext : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(CatalogFile)!);
         File.WriteAllBytes(CatalogFile + ".tmp", JsonSerializer.SerializeToUtf8Bytes(new CachedCatalog(CatalogLoadedAtUtc.Value, catalog.Values.ToList())));
         File.Move(CatalogFile + ".tmp", CatalogFile, overwrite: true);
+        var snapshot = catalog.Values.ToList();
+        _ = Task.Run(() => Photos.SyncAsync(snapshot));
     }
 
     private void LoadCachedCatalog()

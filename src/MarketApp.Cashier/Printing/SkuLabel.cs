@@ -33,7 +33,10 @@ internal static class SkuLabel
     {
         var symbols = Encode(sku);
         var dialog = new PrintDialog();
+        // Labels go to their own printer, never the receipt printer: the last label printer chosen is offered again.
+        if (LoadLabelPrinter() is { } remembered) dialog.PrintQueue = remembered;
         if (dialog.ShowDialog() != true) return 0;
+        SaveLabelPrinter(dialog.PrintQueue);
 
         // The preview is authoritative. Send one page per label in a single job.
         var ticket = dialog.PrintTicket;
@@ -52,6 +55,34 @@ internal static class SkuLabel
         var pages = new Pages(label, printable, sheet, preview.Copies);
         dialog.PrintDocument(pages, $"MarketApp SKU {sku}");
         return preview.Copies;
+    }
+
+    private static readonly string LabelPrinterFile =
+        System.IO.Path.Combine(MarketApp.Cashier.Core.Device.DeviceStore.DefaultRoot, "label-printer.txt");
+
+    private static System.Printing.PrintQueue? LoadLabelPrinter()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(LabelPrinterFile)) return null;
+            string name = System.IO.File.ReadAllText(LabelPrinterFile).Trim();
+            if (name.Length == 0) return null;
+            var server = new System.Printing.LocalPrintServer();   // not disposed: the returned queue belongs to it
+            return server.GetPrintQueues([System.Printing.EnumeratedPrintQueueTypes.Local, System.Printing.EnumeratedPrintQueueTypes.Connections])
+                .FirstOrDefault(q => string.Equals(q.FullName, name, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception e) when (e is System.Printing.PrintSystemException or System.IO.IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static void SaveLabelPrinter(System.Printing.PrintQueue? queue)
+    {
+        if (queue is null) return;
+        try
+        {
+            System.IO.Directory.CreateDirectory(MarketApp.Cashier.Core.Device.DeviceStore.DefaultRoot);
+            System.IO.File.WriteAllText(LabelPrinterFile, queue.FullName);
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
     }
 
     internal static DrawingGroup CreateLabel(string sku, Size available) =>
