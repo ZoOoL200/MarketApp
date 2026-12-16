@@ -25,7 +25,7 @@ For the **trial period only**. Later the same two Docker images move to a paid h
    - `PhotoStorage__ServiceUrl`, `__AccessKeyId`, `__SecretAccessKey`: from Supabase
    - Web: `MarketApi__BaseUrl` = the API URL with a trailing slash
    Delete `deployment-secrets.txt` after copying.
-5. **First owner account** (the initializer is Development-only): Claude, over Remote Control on your PC, runs the one-time initialization against the new database with temporary `BootstrapStakeholder` secrets, then removes them. The database password never goes through the chat.
+5. **First account**: the API creates the first SystemAdmin by itself at start-up when none exists, from `BootstrapSystemAdmin__UserName` and `BootstrapSystemAdmin__Password` (set in the Render dashboard, never in Git). Sign in with it, then create the owner and everyone else inside the app. After the first sign-in change that password from the Account page.
 6. **Smoke test (Claude):** `/health/live`, login, create a product with a photo, a sale and a return on a test branch, then delete nothing: test data is removed by recreating the empty database before the opening balances.
 
 ## Each later release
