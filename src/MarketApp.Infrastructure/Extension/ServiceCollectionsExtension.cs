@@ -111,6 +111,7 @@ public static class ServiceCollectionsExtension
         services.AddScoped<IAuthSessionService, AuthSessionService>();
 
         services.AddScoped<IPasswordRecoveryService, PasswordRecoveryService>();
+        services.AddScoped<MarketApp.Infrastructure.OpeningImport.OpeningValidator>();
 
         services.AddScoped<
             IUserManagementService,
