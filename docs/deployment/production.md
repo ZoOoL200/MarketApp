@@ -2,6 +2,8 @@
 
 This is an operator checklist for the implemented API, not confirmation that a public deployment already exists. Finish the local acceptance tests and PostgreSQL-specific tests before using real branch data. The app does not automatically migrate a database on startup.
 
+For the Render + Supabase trial see [render-trial.md](render-trial.md).
+
 ## Runtime and configuration
 
 Use .NET 10, PostgreSQL, and the same reviewed package versions as the solution. Publish from the existing project:
