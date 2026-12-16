@@ -33,6 +33,12 @@ services:
         sync: false
       - key: DataProtection__CertificatePassword
         sync: false
+      - key: BootstrapSystemAdmin__AutoCreate
+        value: "true"        # creates the first SystemAdmin when none exists; safe to leave on (no-op afterwards)
+      - key: BootstrapSystemAdmin__UserName
+        sync: false          # e.g. admin
+      - key: BootstrapSystemAdmin__Password
+        sync: false          # strong password, set only here in the dashboard
       - key: PhotoStorage__Provider
         value: S3
       - key: PhotoStorage__BucketName

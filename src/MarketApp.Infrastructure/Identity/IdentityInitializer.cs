@@ -131,11 +131,18 @@ public class IdentityInitializer
         var userName =
             GetRequiredSetting("BootstrapSystemAdmin", "UserName").Trim();
 
+        // E-mail is not used by the app any more (Ahmed 2026-12-14), so Email and FullName are optional here.
         var email =
-            GetRequiredSetting("BootstrapSystemAdmin", "Email").Trim();
+            (_configuration["BootstrapSystemAdmin:Email"] is { Length: > 0 } configuredEmail
+                && !string.IsNullOrWhiteSpace(configuredEmail)
+                ? configuredEmail
+                : $"{userName}@marketapp.local").Trim();
 
         var fullName =
-            GetRequiredSetting("BootstrapSystemAdmin", "FullName").Trim();
+            (_configuration["BootstrapSystemAdmin:FullName"] is { } configuredName
+                && !string.IsNullOrWhiteSpace(configuredName)
+                ? configuredName
+                : "مدير النظام").Trim();
 
         // Preserve the password exactly as configured.
         var password =

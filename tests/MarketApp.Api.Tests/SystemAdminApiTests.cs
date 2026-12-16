@@ -366,4 +366,36 @@ public sealed partial class SalesApiTests
                 "ChangedTest456!"));
         }
     }
+
+    [Fact]
+    public async Task SystemAdmin_initialization_works_with_only_a_user_name_and_password()
+    {
+        await using (var db = NewDb())
+        {
+            await db.UserRoles.ExecuteDeleteAsync();
+            await db.Roles.ExecuteDeleteAsync();
+        }
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["BootstrapSystemAdmin:UserName"] = "admin",
+                ["BootstrapSystemAdmin:Password"] = "InitialTest123!"
+            })
+            .Build();
+
+        using var scope = _host.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var initializer = new IdentityInitializer(
+            scope.ServiceProvider.GetRequiredService<MarketApp.Infrastructure.Persistence.AppDbContext>(),
+            users,
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>(),
+            configuration);
+
+        await initializer.InitializeSystemAdminAsync();
+
+        var administrator = Assert.Single(await users.GetUsersInRoleAsync(AppRoles.SystemAdmin));
+        Assert.Equal("admin", administrator.UserName);
+        Assert.True(await users.CheckPasswordAsync(administrator, "InitialTest123!"));
+    }
 }

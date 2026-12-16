@@ -98,6 +98,24 @@ if (initializationCount == 1)
     return;
 }
 
+// Ahmed 2026-12-17: a fresh database gets its first SystemAdmin automatically. Opt-in with
+// BootstrapSystemAdmin:AutoCreate=true plus UserName and Password (secrets in the host's dashboard, never in Git).
+// It does nothing when a SystemAdmin already exists, and a failure here never stops the API from starting.
+if (app.Configuration.GetValue<bool>("BootstrapSystemAdmin:AutoCreate"))
+{
+    try
+    {
+        await using var bootstrapScope = app.Services.CreateAsyncScope();
+        var message = await bootstrapScope.ServiceProvider
+            .GetRequiredService<IdentityInitializer>().InitializeSystemAdminAsync();
+        app.Logger.LogInformation("First SystemAdmin check: {Message}", message);
+    }
+    catch (Exception exception)
+    {
+        app.Logger.LogError("First SystemAdmin was not created: {Reason}", exception.Message);
+    }
+}
+
 // Configure the HTTP request pipeline.
 app.UseForwardedHeaders();
 
