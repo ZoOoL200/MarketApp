@@ -7,7 +7,7 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile
     region: frankfurt
-    plan: starter            # always on: cashiers sync and send heartbeats; a sleeping API makes branches slow
+    plan: free               # TRIAL ONLY (Ahmed 2026-12-17, no payment): sleeps after 15 min idle, first request takes ~1 min. Switch to starter before real branches use it.
     healthCheckPath: /health/live
     autoDeploy: false        # deploy by hand: a release with a migration needs the SQL script applied first
     envVars:
