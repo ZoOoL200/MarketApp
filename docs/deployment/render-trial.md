@@ -7,7 +7,7 @@ For the **trial period only**. Later the same two Docker images move to a paid h
 | Piece | Where | Notes |
 |---|---|---|
 | Database | Supabase PostgreSQL (new project, Frankfurt `eu-central-1`) | Connect through the **Session pooler** (IPv4, port 5432): Render cannot use Supabase's direct IPv6 host |
-| API | Render Web Service, `Dockerfile`, Starter plan | Health check `/health/live`; deploy by hand (`autoDeploy: false`) |
+| API | Render Web Service, `Dockerfile`, Free plan for the trial (sleeps when idle; switch to Starter before real use) | Health check `/health/live`; deploy by hand (`autoDeploy: false`) |
 | Web | Render Web Service, `Dockerfile.Web`, Free plan | Sessions are kept in memory: one instance only, and a restart signs users out |
 | Photos | Supabase Storage bucket `product-photos` (private) via S3 API | Render's disk is wiped on every deploy, so photos must not use `Local` |
 | Cashier | Windows app on each branch PC | First run: `MarketApp.Cashier.exe https://<api>.onrender.com/` (saved afterwards) |
