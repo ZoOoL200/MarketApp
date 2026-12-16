@@ -115,6 +115,7 @@ public sealed partial class SalesApiTests : IDisposable
                 options.AddPolicy("AuthenticatedUser", p => p.RequireAuthenticatedUser());
             });
             services.AddScoped<AppDbContext>(_ => NewDb());
+            services.AddScoped<MarketApp.Infrastructure.OpeningImport.OpeningValidator>();
             services.AddScoped(typeof(IGeneralRepository<>), typeof(GeneralRepository<>));
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.ApplicationServices();
